@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -12,7 +12,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useApp } from '@/context/AppContext';
 import { NetworkLogo } from '@/components/brand/NetworkLogo';
 import { GoogleMark } from '@/icons/GoogleMark';
 import { useAuth } from '@/context/AuthProvider';
@@ -25,38 +24,50 @@ export default function Login() {
     [email, setEmail] = useState(''),
     [password, setPassword] = useState(''),
     [name, setName] = useState(''),
-    [code, setCode] = useState(''),
+    [confirmation, setConfirmation] = useState(''),
+    [remember, setRemember] = useState(true),
+    [signupEmail, setSignupEmail] = useState<string|null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
+  const submitting=useRef(false);
   const { signIn, signUp, signInWithSocial, resetPassword, configured,
     apiIssue,validationError,authFailure,revalidate,signOut } = useAuth();
   const submit = async () => {
-    if (busy) return;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (busy || submitting.current || !configured || !email.trim() || !password) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError('Please enter a valid email address.');
       return;
     }
-    if (password.length < 12) {
+    if (register && !name.trim()) {
+      setError('Veuillez renseigner votre nom.');
+      return;
+    }
+    if (register && password.length < 12) {
       setError('Your password must contain at least 12 characters.');
       return;
     }
+    if(register && password!==confirmation){
+      setError('Les mots de passe ne correspondent pas.');
+      return;
+    }
+    submitting.current=true;
     setError('');
     setBusy(true);
     try {
       if (register) {
         const result = await signUp(name, email, password);
         if (result === 'email_confirmation_required') {
-          setError('Account created. Please confirm your email before signing in.');
+          setSignupEmail(email.trim());
+          setPassword('');setConfirmation('');
           return;
         }
-      } else await signIn(email, password);
+      } else await signIn(email, password, remember);
       router.replace('/discover');
     } catch (e) {
       const key = e instanceof Error ? e.message : 'request_failed';
       const errors: Record<string, string> = {
         invalid_credentials: 'Wrong email or password.',
         rate_limited: 'Too many attempts. Please try again in 15 minutes.',
-        beta_invite_required: 'An invitation code is required for the private beta.',
         email_unavailable: 'This email already has an account. Please sign in.',
         invalid_registration: 'Please enter your name, email and a stronger password.',
         registration_failed: 'Registration could not be completed.',
@@ -69,9 +80,23 @@ export default function Login() {
       };
       setError(errors[key] || key);
     } finally {
+      submitting.current=false;
       setBusy(false);
     }
   };
+  if(signupEmail!==null)return (
+    <SafeAreaView style={[s.safe,{backgroundColor:theme.background}]}>
+      <ScrollView contentContainerStyle={[s.root,{width:'100%',maxWidth:480,alignSelf:'center',justifyContent:'center',gap:14}]}>
+        <NetworkLogo/>
+        <Ionicons name="mail-outline" size={48} color={theme.accent}/>
+        <Text accessibilityRole="header" style={{fontSize:PAGE_TITLE_FONT_SIZE,lineHeight:PAGE_TITLE_LINE_HEIGHT,fontWeight:'700',color:theme.foreground,textAlign:'center'}}>Demande d'inscription réussie</Text>
+        <Text style={{fontSize:15,lineHeight:23,color:theme.foreground,textAlign:'center'}}>Veuillez vérifier votre boîte mail et suivre le lien de confirmation pour finaliser votre inscription.</Text>
+        <Text style={{fontSize:14,color:theme.muted,textAlign:'center'}}>{signupEmail}</Text>
+        <Text style={{fontSize:12,color:theme.muted,textAlign:'center'}}>Si vous ne voyez pas le message, vérifiez vos courriers indésirables.</Text>
+        <Pressable accessibilityRole="button" onPress={()=>{setSignupEmail(null);setRegister(false);setError('');}} style={[s.continue,{backgroundColor:theme.dark?'#F7F4ED':'#242322'}]}><Text style={[s.continueLabel,{color:theme.dark?'#242322':'#FFFFFF'}]}>Retour à la connexion</Text></Pressable>
+      </ScrollView>
+    </SafeAreaView>
+  );
   return (
     <SafeAreaView style={[s.safe,{backgroundColor:theme.background}]}>
       <KeyboardAvoidingView
@@ -131,7 +156,9 @@ export default function Login() {
             onChangeText={setEmail}
             keyboardType="email-address"
             autoCapitalize="none"
-            autoComplete="email"
+            autoComplete={register?'email':'username'}
+            returnKeyType={register?'next':'go'}
+            onSubmitEditing={()=>{if(!register&&email.trim()&&password)void submit();}}
             placeholder="email@domain.com"
             placeholderTextColor={theme.muted}
             style={[s.input,{backgroundColor:theme.surface,borderColor:theme.border,color:theme.foreground}]}
@@ -142,20 +169,31 @@ export default function Login() {
             secureTextEntry
             autoCapitalize="none"
             autoComplete={register ? 'new-password' : 'current-password'}
-            placeholder="Mot de passe (12 caractères minimum)"
+            returnKeyType={register?'next':'go'}
+            onSubmitEditing={()=>{if(!register&&email.trim()&&password)void submit();}}
+            placeholder={register?'Mot de passe (12 caractères minimum)':'Mot de passe'}
             placeholderTextColor={theme.muted}
             style={[s.input,{backgroundColor:theme.surface,borderColor:theme.border,color:theme.foreground}]}
           />
           {register ? (
             <TextInput
-              value={code}
-              onChangeText={setCode}
+              value={confirmation}
+              onChangeText={setConfirmation}
+              secureTextEntry
               autoCapitalize="none"
-              placeholder="Code d'invitation bêta"
+              autoComplete="new-password"
+              returnKeyType="go"
+              onSubmitEditing={()=>{if(email.trim()&&password&&confirmation)void submit();}}
+              placeholder="Confirmer le mot de passe"
               placeholderTextColor={theme.muted}
               style={[s.input,{backgroundColor:theme.surface,borderColor:theme.border,color:theme.foreground}]}
             />
-          ) : null}
+          ) : (
+            <Pressable accessibilityRole="checkbox" accessibilityLabel="Se souvenir de moi" accessibilityState={{checked:remember,disabled:busy}} disabled={busy} onPress={()=>setRemember(v=>!v)} style={{alignSelf:'flex-start',flexDirection:'row',alignItems:'center',gap:8,minHeight:44}}>
+              <Ionicons name={remember?'checkbox-outline':'square-outline'} size={22} color={remember?theme.accent:theme.muted}/>
+              <Text style={{fontSize:14,color:theme.foreground}}>Se souvenir de moi</Text>
+            </Pressable>
+          )}
           {error ? <Text style={[s.error,{color:theme.dark?'#FFB0C8':'#A91C58'}]}>{error}</Text> : null}
           {!configured ? (
             <Text style={s.error}>
@@ -177,6 +215,7 @@ export default function Login() {
           <Pressable
             onPress={() => {
               setRegister(!register);
+              setPassword('');setConfirmation('');
               setError('');
             }}
             style={{ paddingVertical: 17 }}
@@ -239,7 +278,8 @@ const s = StyleSheet.create({
     width: '100%',
     borderRadius: 7,
     paddingHorizontal: 12,
-    fontSize: 12,
+    // iOS Safari magnifies fields below 16 CSS px. Keep pinch zoom accessible.
+    fontSize: 16,
     marginBottom: 10,
   },
   error: { color: '#D71D77', fontSize: 11, alignSelf: 'flex-start', marginTop: 5 },

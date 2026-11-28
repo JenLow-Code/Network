@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {User,Session} from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
-import {authConfigured,supabase} from '@/lib/supabaseClient';
+import {authConfigured,supabase,setRememberSession} from '@/lib/supabaseClient';
 import {setAccessToken} from '@/lib/api/session';
 import {API_BASE} from '@/lib/authApi';
 import {api,exchangeSupabaseBearer,latestAuthBridgeFailure,onSessionChange} from '@/lib/api/client';
@@ -33,7 +33,7 @@ type AuthContext={
   revalidate:()=>Promise<void>;
   completeOAuthSession:(session:Session)=>Promise<boolean>;
   noteActivity:()=>void;
-  signIn:(email:string,password:string)=>Promise<void>;
+  signIn:(email:string,password:string,remember?:boolean)=>Promise<void>;
   signUp:(name:string,email:string,password:string)=>
     Promise<'confirmed'|'email_confirmation_required'>;
   signInWithSocial:(provider:Social)=>Promise<void>;
@@ -314,7 +314,8 @@ export function AuthProvider({children}:{children:React.ReactNode}){
     user:session?.user??null,session,initialized,
     configured:authConfigured,validationError,apiIssue,authFailure,revalidate,
     completeOAuthSession:verify,noteActivity,
-    async signIn(email,password){
+    async signIn(email,password,remember=true){
+      setRememberSession(remember);
       const {data,error}=await client().auth.signInWithPassword({
         email:email.trim().toLowerCase(),password,
       });
@@ -322,6 +323,8 @@ export function AuthProvider({children}:{children:React.ReactNode}){
       if(!await verify(data.session))throw new Error('jenlow_api_unavailable');
     },
     async signUp(name,email,password){
+      // Keep PKCE confirmation verifier available if mail opens another tab.
+      setRememberSession(true);
       const {data,error}=await client().auth.signUp({
         email:email.trim().toLowerCase(),password,
         options:{data:{display_name:name.trim()},emailRedirectTo:Platform.OS==='web'?'https://network.jenlow.net/auth/callback':Linking.createURL('auth/callback',{scheme:'jenlownetwork'})},
@@ -332,6 +335,7 @@ export function AuthProvider({children}:{children:React.ReactNode}){
       return data.session?'confirmed':'email_confirmation_required';
     },
     async signInWithSocial(provider){
+      setRememberSession(true);
       const auth=client();
       if(provider==='apple'&&Platform.OS!=='ios'&&Platform.OS!=='web')
         throw new Error('apple_sign_in_requires_ios');
@@ -358,6 +362,7 @@ export function AuthProvider({children}:{children:React.ReactNode}){
         throw new Error('jenlow_api_unavailable');
     },
     async resetPassword(email){
+      setRememberSession(true);
       const callback=Platform.OS==='web'?'https://network.jenlow.net/auth/recovery':Linking.createURL('auth/recovery',{scheme:'jenlownetwork'});
       const {error}=await client().auth.resetPasswordForEmail(
         email.trim().toLowerCase(),{redirectTo:callback});

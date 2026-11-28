@@ -53,8 +53,8 @@ export default function PasswordRecovery(){
    <Text style={{fontSize:23,fontWeight:'700',color:theme.foreground}}>Nouveau mot de passe</Text>
    {message?<Text accessibilityRole="alert" style={{color:theme.foreground,textAlign:'center'}}>{message}</Text>:null}
    {ready?<View style={{width:'100%',maxWidth:420,gap:12}}>
-     <TextInput value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" placeholder="Nouveau mot de passe" placeholderTextColor={theme.muted} style={{padding:14,borderWidth:1,borderColor:theme.border,borderRadius:8,color:theme.foreground}}/>
-     <TextInput value={confirmation} onChangeText={setConfirmation} secureTextEntry autoComplete="new-password" placeholder="Confirmer le mot de passe" placeholderTextColor={theme.muted} style={{padding:14,borderWidth:1,borderColor:theme.border,borderRadius:8,color:theme.foreground}}/>
+     <TextInput value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" placeholder="Nouveau mot de passe" placeholderTextColor={theme.muted} style={{fontSize:16,padding:14,borderWidth:1,borderColor:theme.border,borderRadius:8,color:theme.foreground}}/>
+     <TextInput value={confirmation} onChangeText={setConfirmation} secureTextEntry autoComplete="new-password" placeholder="Confirmer le mot de passe" placeholderTextColor={theme.muted} style={{fontSize:16,padding:14,borderWidth:1,borderColor:theme.border,borderRadius:8,color:theme.foreground}}/>
      <Pressable disabled={busy} accessibilityRole="button" onPress={()=>void update()} style={{padding:14,backgroundColor:'#CB245C',borderRadius:8,alignItems:'center',opacity:busy?.55:1}}>
        <Text style={{color:'#fff',fontWeight:'600'}}>{busy?'Enregistrement…':'Enregistrer le mot de passe'}</Text>
      </Pressable>
