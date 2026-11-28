@@ -15,7 +15,8 @@ const choices: { id: Language; label: string }[] = [
 ];
 export function Settings({onMusicLayoutChange}: {onMusicLayoutChange?:(value:MusicLibraryLayout)=>void}) {
   const { language, setLanguage, t, tr } = useLocale();
-  const { logout, email } = useApp();
+  const app = useApp();
+  const { email } = app;
   const [musicLayout, setMusicLayout] = useState<MusicLibraryLayout>('cards');
   useEffect(() => {
     let live = true;
@@ -123,6 +124,12 @@ export function Settings({onMusicLayoutChange}: {onMusicLayoutChange?:(value:Mus
             </Pressable>
           ))}
         </View>
+        <Text style={{color:foreground,fontSize:16,fontWeight:'700',marginTop:30,marginBottom:12}}>Confidentialité du profil</Text>
+        {!app.profileReady?<Text style={{color:muted}}>Préférences du profil indisponibles.</Text>:<View style={{borderWidth:1,borderColor:border,borderRadius:12,overflow:'hidden'}}>
+          {([{id:'public',label:'Public'},{id:'members',label:'Membres JenLow Network'},{id:'private',label:'Privé'}] as const).map(option=><Pressable key={option.id} accessibilityRole="radio" accessibilityState={{checked:app.profileVisibility===option.id,disabled:app.profileSaving||app.profileLoading}} disabled={app.profileSaving||app.profileLoading} onPress={()=>void app.edit({profileVisibility:option.id})} style={{padding:14,flexDirection:'row',justifyContent:'space-between',alignItems:'center',borderBottomWidth:1,borderColor:border}}><Text style={{color:foreground}}>{option.label}</Text><Ionicons name={app.profileVisibility===option.id?'radio-button-on':'radio-button-off'} size={20} color={app.profileVisibility===option.id?'#CB245C':muted}/></Pressable>)}
+          {([{key:'showChurch',label:'Afficher ma communauté',checked:app.showChurch},{key:'discoverable',label:'Autoriser la découverte de mon profil',checked:app.discoverable}] as const).map(option=><Pressable key={option.key} accessibilityRole="switch" accessibilityState={{checked:option.checked,disabled:app.profileSaving||app.profileLoading}} disabled={app.profileSaving||app.profileLoading} onPress={()=>void app.edit({[option.key]:!option.checked})} style={{padding:14,flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8}}><Text style={{color:foreground,flex:1}}>{option.label}</Text><Ionicons name={option.checked?'checkbox-outline':'square-outline'} size={20} color={option.checked?'#CB245C':muted}/></Pressable>)}
+        </View>}
+        {app.profileSaving?<Text style={{color:muted,marginTop:6}}>Enregistrement…</Text>:null}
         <Text style={{ color:foreground, fontSize: 16, fontWeight: '700', marginTop: 34, marginBottom: 12 }}>
           {t('account')}
         </Text>
