@@ -1,0 +1,32 @@
+name: Network profile integration
+on:
+  push:
+    paths: ['api/network/**','.github/workflows/network-profile.yml']
+  pull_request:
+    paths: ['api/network/**','.github/workflows/network-profile.yml']
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: JenLow-Code/core
+          ref: a5d5ab0c3876510e44c333d8512fc49349554eb9
+          path: .core
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          cp api/network/src/index.ts .core/middleware/test/fixtures/networkGateway.ts
+          cp api/network/src/profile.ts .core/middleware/test/fixtures/profile.ts
+          cp api/network/test/profile.test.ts .core/middleware/test/networkProfile.test.ts
+      - run: npm install --no-audit --no-fund
+        working-directory: .core/middleware
+      - run: npm run typecheck && npm test
+        working-directory: .core/middleware
