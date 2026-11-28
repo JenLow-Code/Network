@@ -1,4 +1,4 @@
-import React,{createContext,useContext,useEffect,useState} from 'react';
+import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
 import {Alert,Platform} from 'react-native';
 import {useAuth} from './AuthProvider';
 import {api} from '@/lib/api/client';
@@ -10,7 +10,8 @@ export type FireFolder = { id: string; name: string; publicationIds: string[]; v
 export type FireBibleVerse = {
   id: string; reference: string; edition: string; text: string; addedAt: string;
 };
-type ProfileChanges = { name: string; bio: string; city: string; church: string };
+type ProfileVisibility='public'|'members'|'private';
+type ProfileChanges = { name: string; bio: string; city: string; church: string; profileVisibility:ProfileVisibility; showChurch:boolean; discoverable:boolean };
 type AppState = {
   rejectedContacts: string[];
   rejectContact: (name: string) => void;
@@ -24,6 +25,13 @@ type AppState = {
   logout: () => void;
   edit: (patch: Partial<ProfileChanges>) => Promise<boolean>;
   profileError:string|null;
+  profileLoading:boolean;
+  profileReady:boolean;
+  profileSaving:boolean;
+  profileVisibility:ProfileVisibility|null;
+  showChurch:boolean;
+  discoverable:boolean;
+  reloadProfile:()=>Promise<void>;
   firePublications:Publication[];
   prayerPublications:Publication[];
   fireError:string|null;
@@ -61,7 +69,7 @@ type AppState = {
 const Context = createContext<AppState | null>(null);
 
 type Repeat='once'|'daily'|'weekly';
-type ProfileResponse={user:{email:string;displayName:string;bio?:string|null;city?:string|null;church?:string|null}};
+type ProfileResponse={user:{email:string;displayName:string;bio?:string|null;city?:string|null;church?:string|null;profileVisibility:ProfileVisibility;showChurch:boolean;discoverable:boolean}};
 type PrayerRecord={repeat:Repeat;startDate:string|null;item:ApiFeedItem};
 const unavailable=()=>{
   const message='Cette action nécessite un service serveur qui n’est pas encore disponible.';
@@ -82,6 +90,9 @@ function AccountProvider({children}:{children:React.ReactNode}){
   const email=user?.email||'';
   const [profile,setProfile]=useState<ProfileResponse['user']|null>(null);
   const [profileError,setProfileError]=useState<string|null>(null);
+  const [profileLoading,setProfileLoading]=useState(!!email);
+  const [profileSaving,setProfileSaving]=useState(false);
+  const profileOperation=useRef(false);
   const [firePublications,setFirePublications]=useState<Publication[]>([]);
   const [fireFolders,setFireFolders]=useState<FireFolder[]>([]);
   const [fireError,setFireError]=useState<string|null>(null);
@@ -105,12 +116,20 @@ function AccountProvider({children}:{children:React.ReactNode}){
     const visible=new Set(toPublications(response.items.map(p=>p.item)).map(p=>p.id));
     setPrayers(response.items.filter(p=>visible.has(p.item.id)));setPrayersReady(true);setPrayerError(null);
   };
+  const reloadProfile=async()=>{
+    if(!email||profileOperation.current)return;
+    profileOperation.current=true;setProfileLoading(true);setProfileError(null);
+    try{
+      const result=await api<ProfileResponse>('/api/me',{auth:'required'});
+      if(result.user.email.toLowerCase()!==email.toLowerCase())throw Error('identity_mismatch');
+      if(!['public','members','private'].includes(result.user.profileVisibility)||typeof result.user.showChurch!=='boolean'||typeof result.user.discoverable!=='boolean')throw Error('profile_contract_invalid');
+      setProfile(result.user);
+    }catch{setProfileError('Profil serveur indisponible.');}
+    finally{profileOperation.current=false;setProfileLoading(false);}
+  };
   useEffect(()=>{
     if(!email)return;
-    void api<ProfileResponse>('/api/me',{auth:'required'}).then(result=>{
-      if(result.user.email.toLowerCase()!==email.toLowerCase())throw Error('identity_mismatch');
-      setProfile(result.user);
-    }).catch(()=>setProfileError('Profil serveur indisponible.'));
+    void reloadProfile();
     void loadFire().catch(()=>setFireError('Liste Fire indisponible.'));
     void loadPrayers().catch(()=>setPrayerError('Liste de prière indisponible.'));
   },[email]);
@@ -130,15 +149,19 @@ function AccountProvider({children}:{children:React.ReactNode}){
   const folderPath=(id:string)=>'/api/me/fire/folders/'+encode(id);
   const publicationPath=(id:string)=>'/api/publications/'+encode(id);
   const value:AppState={
-    signedIn:!!user,email,name:profile?.displayName||(typeof user?.user_metadata?.display_name==='string'?user.user_metadata.display_name:''),bio:profile?.bio||'',city:profile?.city||'',church:profile?.church||'',profileError,
+    signedIn:!!user,email,name:profile?.displayName||'',bio:profile?.bio||'',city:profile?.city||'',church:profile?.church||'',profileError,
+    profileLoading,profileSaving,profileReady:!!profile,profileVisibility:profile?.profileVisibility??null,showChurch:profile?.showChurch??false,discoverable:profile?.discoverable??false,reloadProfile,
     login:unavailable,logout:()=>{void signOut();},
     edit:async patch=>{
+      if(!profile||profileOperation.current)return false;
+      profileOperation.current=true;setProfileSaving(true);
       try{
         const {name,...fields}=patch;
         const response=await api<ProfileResponse>('/api/me',{auth:'required',method:'PATCH',body:{...fields,...(name!==undefined?{displayName:name}:{})}});
         if(response.user.email.toLowerCase()!==email.toLowerCase())throw Error('identity_mismatch');
         setProfile(response.user);setProfileError(null);return true;
       }catch{setProfileError('Modification du profil non confirmée.');failure('Le profil n’a pas pu être enregistré.');return false;}
+      finally{profileOperation.current=false;setProfileSaving(false);}
     },
     rejectedContacts:[],rejectContact:unavailable,messages:[],send:unavailable,
     fireIds,fireFolders,firePublications,fireError,fireBibleVerses:[],

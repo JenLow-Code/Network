@@ -63,16 +63,16 @@ export default function Profile() {
     if(target)jump(target.id);
   },[section]);
 
-  const [edit,setEdit]=useState<'bio'|'city'|'church'|null>(null);
+  const [edit,setEdit]=useState<'name'|'bio'|'city'|'church'|null>(null);
   const [draft,setDraft]=useState('');
-  const start = (key: 'bio' | 'city' | 'church') => {
+  const start = (key: 'name' | 'bio' | 'city' | 'church') => {
     setEdit(key);
     setDraft(app[key] || '');
   };
   const save = async () => {
-    if (edit && await app.edit({ [edit]: draft })) setEdit(null);
+    if (edit && !app.profileSaving && await app.edit({ [edit]: draft })) setEdit(null);
   };
-  const field = (key: 'bio' | 'city' | 'church', label: string) => (
+  const field = (key: 'name' | 'bio' | 'city' | 'church', label: string) => (
     <View style={{ marginTop: 16, width: '100%' }}>
       <Text style={{ fontSize: 12, color: theme.muted, marginBottom: 5 }}>{label}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
@@ -97,6 +97,8 @@ export default function Profile() {
           </Text>
         )}
         <Pressable
+          disabled={app.profileSaving}
+          accessibilityState={{disabled:app.profileSaving}}
           onPress={edit === key ? save : () => start(key)}
           style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
         >
@@ -131,15 +133,16 @@ export default function Profile() {
             <Avatar size={94} />
           )}
           <Text style={{ fontSize: 26, fontWeight: '700', color: theme.foreground, marginTop: 12 }}>
-            {app.name}
+            {app.profileLoading?'Chargement…':app.name||'Profil indisponible'}
           </Text>
         </View>
+        {app.profileError?<View style={{alignItems:'center',gap:6,marginTop:10}}><Text style={{color:theme.muted}}>{app.profileError}</Text><Pressable disabled={app.profileLoading||app.profileSaving} accessibilityRole="button" onPress={()=>void app.reloadProfile()}><Text style={{color:theme.foreground,fontWeight:'600'}}>Réessayer</Text></Pressable></View>:null}
         <View style={{alignItems:'center',marginTop:12,gap:4}}>
           {app.bio?.trim()?<Text style={{fontSize:14,color:theme.muted,textAlign:'center',maxWidth:440}}>{app.bio}</Text>:null}
           {app.church?.trim()?<Text style={{fontSize:12,color:theme.muted}}>{app.church}</Text>:null}
           <View style={{flexDirection:'row',alignItems:'center',justifyContent:'center',
             flexWrap:'wrap',gap:8,marginTop:9}}>
-            <Pressable onPress={()=>start('bio')} accessibilityRole="button"
+            <Pressable disabled={!app.profileReady||app.profileSaving||app.profileLoading} onPress={()=>start('name')} accessibilityRole="button"
               accessibilityLabel="Modifier ma présentation"
               style={{minHeight:40,paddingHorizontal:10,flexDirection:'row',
                 alignItems:'center',gap:6}}>
@@ -147,7 +150,7 @@ export default function Profile() {
               <Text style={{fontSize:12,color:theme.foreground,fontWeight:'600'}}>Modifier</Text>
             </Pressable>
             <View style={{width:1,height:19,backgroundColor:theme.border}}/>
-            <Pressable onPress={()=>router.push('/profile-preview')} accessibilityRole="button"
+            <Pressable disabled={!app.profileReady||app.profileLoading} onPress={()=>router.push('/profile-preview')} accessibilityRole="button"
               accessibilityLabel="Voir mon profil public tel que les autres le voient"
               style={{minHeight:39,paddingVertical:8,paddingHorizontal:13,
                 flexDirection:'row',alignItems:'center',gap:8,borderWidth:1,
@@ -165,7 +168,7 @@ export default function Profile() {
           </Pressable>
         </View>
         {edit!==null?<View style={{backgroundColor:theme.surface,borderWidth:1,borderColor:theme.border,borderRadius:12,padding:15,marginTop:10}}>
-          {field('bio','Ma description')}{field('city','Ma ville')}{field('church','Ma communauté')}
+          {field('name','Mon nom affiché')}{field('bio','Ma description')}{field('city','Ma ville')}{field('church','Ma communauté')}
           <Pressable onPress={()=>setEdit(null)} style={{padding:10,alignItems:'center'}}><Text style={{color:theme.muted}}>Fermer</Text></Pressable>
         </View>:null}
         <View style={{marginTop:ws.desktop?32:25,marginBottom:6}}>

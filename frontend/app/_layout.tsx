@@ -71,7 +71,7 @@ function ThemedStack() {
   const desktop=Platform.OS==='web'&&workspaceLayout(width).desktop;
   const path=usePathname();
   const {user,initialized,validationError,revalidate,noteActivity}=useAuth();
-  const isAuthRoute=path==='/'||path==='/login'||path==='/auth/callback';
+  const isAuthRoute=path==='/'||path==='/login'||path==='/auth/callback'||path==='/auth/recovery';
   const locked=(!user||validationError)&&!isAuthRoute;
   const {items:dreams}=useDreams();
   const parts=path.split('/').filter(Boolean);
@@ -155,6 +155,7 @@ function ThemedStack() {
               <Stack.Screen name="index"/>
               <Stack.Screen name="login"/>
               <Stack.Screen name="auth/callback"/>
+              <Stack.Screen name="auth/recovery"/>
               <Stack.Protected guard={!!user&&!validationError} redirectTo="/login">
                 {PRIVATE_SCREENS.map(name=>
                   <Stack.Screen key={name} name={name}/>)}

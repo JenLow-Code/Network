@@ -4,8 +4,9 @@
  * No functional endpoint is forwarded until the Network backend is installed
  * and its resource authorization contract is verified.
  */
+import {handleOwnProfile,type ProfileDatabase} from './profile';
 type Fetcher={fetch(request:Request):Promise<Response>};
-type Env={SECURITY?:Fetcher;ALLOWED_ORIGIN?:string};
+type Env={SECURITY?:Fetcher;ALLOWED_ORIGIN?:string;PROFILE_DB?:ProfileDatabase};
 const routes=new Map<string,{method:string;path:string}>([
   ['/core/identity',{method:'GET',path:'/v1/auth/me'}],
   ['/core/auth/supabase/exchange',{method:'POST',path:'/v1/auth/supabase/exchange'}],
@@ -27,7 +28,7 @@ export async function handle(request:Request,env:Env):Promise<Response>{
     for(const k of ['access-control-allow-origin','access-control-allow-credentials','access-control-allow-methods','access-control-allow-headers','access-control-expose-headers','access-control-max-age'])h.delete(k);
     if(allowed&&origin){
       h.set('Access-Control-Allow-Origin',origin);h.set('Vary','Origin');
-      h.set('Access-Control-Allow-Methods','GET,POST,OPTIONS');
+      h.set('Access-Control-Allow-Methods','GET,POST,PATCH,OPTIONS');
       h.set('Access-Control-Allow-Headers','Authorization,Content-Type');
       h.set('Access-Control-Expose-Headers','X-Request-Id');
     }
@@ -37,12 +38,18 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   const json=(data:unknown,status=200)=>finish(Response.json(data,{status}));
   const error=(code:string,status:number)=>json({error:{code,requestId}},status);
   if(origin&&!allowed)return error('origin_not_allowed',403);
+  const profileRoute=url.pathname==='/api/me'||(url.pathname==='/network/profile'&&!!env.PROFILE_DB);
   const route=routes.get(url.pathname);
   if(request.method==='OPTIONS'){
-    if(!route)return error('route_not_found',404);
+    if(!route&&!profileRoute)return error('route_not_found',404);
     return finish(new Response(null,{status:204}));
   }
   if(url.pathname==='/health'&&request.method==='GET')return json({status:'ok',product:'network',security:env.SECURITY?'bound':'not_configured',functionalBackend:'not_connected'});
+  if(profileRoute){
+    if(request.method!=='GET'&&request.method!=='PATCH')return error('method_not_allowed',405);
+    if(!env.SECURITY||!env.PROFILE_DB)return error('profile_service_unavailable',503);
+    return finish(await handleOwnProfile(request,env.PROFILE_DB,env.SECURITY,url.pathname==='/network/profile',requestId));
+  }
   if(!route)return error('route_not_found',404);
   if(request.method!==route.method)return error('method_not_allowed',405);
   if(!env.SECURITY)return error('security_service_unavailable',503);

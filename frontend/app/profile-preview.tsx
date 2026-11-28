@@ -84,11 +84,12 @@ export default function ProfilePreview() {
          </Text>
        </View>
      </View>
+     {!app.profileReady||app.profileVisibility==='private'?<Text style={{color:theme.muted,marginTop:22}}>{!app.profileReady?'Profil serveur indisponible.':'Votre profil est privé.'}</Text>:<>
      <View style={{alignItems:'center',gap:8,marginTop:29,marginBottom:25}}>
        {avatar?<Image source={{uri:avatar}} style={{width:102,height:102,borderRadius:51}}/>:<Avatar size={102}/>}
        <Text style={{color:theme.foreground,fontSize:24,fontWeight:'800'}}>{app.name}</Text>
        {!!app.bio&&<Text style={{fontSize:14,color:theme.muted,lineHeight:22,textAlign:'center',maxWidth:430}}>{app.bio}</Text>}
-       {/* Church visibility must be supplied by a server public-profile projection. */}
+       {app.showChurch&&!!app.church?<Text style={{fontSize:12,color:theme.muted}}>{app.church}</Text>:null}
      </View>
      <Text style={{fontWeight:'700',fontSize:18,color:theme.foreground,marginBottom:14}}>Mes talents</Text>
      <View style={{flexDirection:'row',flexWrap:'wrap',gap:10,marginBottom:25}}>
@@ -101,6 +102,7 @@ export default function ProfilePreview() {
      <SemenceSharesFeed mine publicOnly roundedCards/>
      {feedError?<Text style={{fontSize:12,color:theme.muted}}>Publications indisponibles.</Text>:posts.length>0?<ProfilePublicationFeed grid items={posts} contentWidth={contentWidth} roundedCards featuredId={featuredId}/>:
        <Text style={{fontSize:12,color:theme.muted,lineHeight:19}}>Aucune publication publique disponible dans cet aperçu pour le moment.</Text>}
+     </>}
    </ScrollView>
    <Modal visible={selectedTalent!==null} transparent animationType="fade"
      onRequestClose={()=>setSelectedTalent(null)}>

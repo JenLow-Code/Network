@@ -30,6 +30,7 @@ jobs:
           test "$(git -C .core rev-parse HEAD)" = "$(jq -r .commit core.lock.json)"
           test ! -e .core/middleware/src/services/notifications.ts
           cp api/network/src/index.ts .core/middleware/test/fixtures/networkGateway.ts
+          cp api/network/src/profile.ts .core/middleware/test/fixtures/profile.ts
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

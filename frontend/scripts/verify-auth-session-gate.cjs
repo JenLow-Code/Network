@@ -8,6 +8,7 @@ const supabase=read('src/lib/supabaseClient.ts');
 const api=read('src/lib/api/client.ts');
 const login=read('app/login.tsx');
 const oauth=read('app/auth/callback.tsx');
+const recovery=read('app/auth/recovery.tsx');
 // Fail closed when a developer adds a new screen and forgets to protect it.
 const appDir=path.join(__dirname,'..','app');
 function allScreens(dir,prefix=''){
@@ -22,13 +23,18 @@ function allScreens(dir,prefix=''){
 const list=layout.match(/const PRIVATE_SCREENS=\[([\s\S]*?)\] as const;/);
 assert.ok(list,'Expo private screen registry is missing');
 const protectedScreens=new Set([...list[1].matchAll(/'([^']+)'/g)].map(m=>m[1]));
-const allowedPublic=new Set(['index','login','auth/callback']);
+const allowedPublic=new Set(['index','login','auth/callback','auth/recovery']);
 const uncovered=allScreens(appDir).filter(route=>
   !allowedPublic.has(route)&&!protectedScreens.has(route));
 assert.deepEqual(uncovered,[],'Every file-based private route must be protected');
 
 const profile=read('app/profile.tsx');
 const checks=[
+  ['Registration has password confirmation, no beta code and a dedicated email-confirmation screen',login.includes('password!==confirmation')&&login.includes('Demande d\'inscription réussie')&&!login.includes('setCode')&&!login.includes('Code d\'invitation')],
+  ['Login accepts valid existing passwords without applying the signup minimum and supports Enter',login.includes('register && password.length < 8')&&login.includes('onSubmitEditing')&&login.includes('email.trim()&&password')],
+  ['Remember me controls session storage, never password storage',login.includes('signIn(email, password, remember)')&&provider.includes('setRememberSession(remember)')&&supabase.includes('storage: authStorage')&&supabase.includes('window.sessionStorage')&&supabase.includes('nativeTemporary')],
+  ['Login controls avoid iOS small-font automatic zoom',login.includes('fontSize: 16')],
+  ['Password recovery has a dedicated PKCE callback and only enables password change after verified recovery exchange',provider.includes("https://network.jenlow.net/auth/recovery")&&layout.includes("path==='/auth/recovery'")&&recovery.includes('exchangeCodeForSession(code)')&&recovery.includes('await completeOAuthSession(data.session)')&&recovery.includes('await supabase.auth.updateUser({password})')&&recovery.includes('await signOut()')&&recovery.includes('if(!ready||saving.current)')],
   ['Visible personal profile logout calls the real auth provider and prevents duplicate submission',
     profile.includes("accessibilityLabel={t('logout')}")&&profile.includes('await auth.signOut()')&&profile.includes('disabled={signingOut}')&&profile.includes('name="log-out-outline"')],
   ['Every private screen requires the unified API-verified identity',
