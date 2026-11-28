@@ -324,7 +324,7 @@ export function AuthProvider({children}:{children:React.ReactNode}){
     async signUp(name,email,password){
       const {data,error}=await client().auth.signUp({
         email:email.trim().toLowerCase(),password,
-        options:{data:{display_name:name.trim()}},
+        options:{data:{display_name:name.trim()},emailRedirectTo:Platform.OS==='web'?'https://network.jenlow.net/auth/callback':Linking.createURL('auth/callback',{scheme:'jenlownetwork'})},
       });
       if(error)throw error;
       if(data.session&&!await verify(data.session))
@@ -358,7 +358,7 @@ export function AuthProvider({children}:{children:React.ReactNode}){
         throw new Error('jenlow_api_unavailable');
     },
     async resetPassword(email){
-      const callback=Linking.createURL('auth/callback',{scheme:'jenlownetwork'});
+      const callback=Platform.OS==='web'?'https://network.jenlow.net/auth/recovery':Linking.createURL('auth/recovery',{scheme:'jenlownetwork'});
       const {error}=await client().auth.resetPasswordForEmail(
         email.trim().toLowerCase(),{redirectTo:callback});
       if(error)throw error;
