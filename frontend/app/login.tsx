@@ -42,8 +42,8 @@ export default function Login() {
       setError('Veuillez renseigner votre nom.');
       return;
     }
-    if (register && password.length < 12) {
-      setError('Your password must contain at least 12 characters.');
+    if (register && password.length < 8) {
+      setError('Your password must contain at least 8 characters.');
       return;
     }
     if(register && password!==confirmation){
@@ -171,7 +171,7 @@ export default function Login() {
             autoComplete={register ? 'new-password' : 'current-password'}
             returnKeyType={register?'next':'go'}
             onSubmitEditing={()=>{if(!register&&email.trim()&&password)void submit();}}
-            placeholder={register?'Mot de passe (12 caractères minimum)':'Mot de passe'}
+            placeholder={register?'Mot de passe (8 caractères minimum)':'Mot de passe'}
             placeholderTextColor={theme.muted}
             style={[s.input,{backgroundColor:theme.surface,borderColor:theme.border,color:theme.foreground}]}
           />

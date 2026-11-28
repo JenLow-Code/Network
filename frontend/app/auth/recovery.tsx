@@ -37,7 +37,7 @@ export default function PasswordRecovery(){
  const update=async()=>{
    if(!ready||saving.current)return;
    if(!supabase||!recoveryUser.current||user?.id!==recoveryUser.current){setReady(false);setMessage('La session de récupération a changé. Demandez un nouveau lien.');return;}
-   if(password.length<12||password.length>128||password!==confirmation){setMessage('Les deux mots de passe doivent correspondre (12 à 128 caractères).');return;}
+   if(password.length<8||password.length>128||password!==confirmation){setMessage('Les deux mots de passe doivent correspondre (8 à 128 caractères).');return;}
    saving.current=true;setBusy(true);setMessage('');
    try{
      const {data,error:identityError}=await supabase.auth.getUser();
