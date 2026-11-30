@@ -2,7 +2,7 @@ import { Text, TextInput } from '@/i18n/LocalizedText';
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { api } from '@/lib/api/client';
+import { api, ApiRequestError } from '@/lib/api/client';
 import { useApp } from '@/context/AppContext';
 import { useAppTheme } from '@/theme/AppTheme';
 import { CompactTalentRow } from '@/components/talent/CompactTalentRow';
@@ -12,10 +12,10 @@ import { TranslatorLanguageFields } from '@/components/talent/TranslatorLanguage
 import type { TalentIllustration } from '@/components/talent/TalentArt';
 
 type Talent = { talentId: string; name: string; level: number; interests: string[]; description?: string; sourceLanguage?: string; targetLanguage?: string };
-type ApiTalent={talentId:string;name:string;level:number;description?:string|null;canTeach:boolean;wantsToLearn:boolean;wantsTandem:boolean};
+type ApiTalent={talentId:string;name:string;level:number;description?:string|null;canTeach:boolean;wantsToLearn:boolean;wantsTandem:boolean;sourceLanguage?:string|null;targetLanguage?:string|null};
 type CatalogueTalent={id:string;name:string};
-const fromApi=(t:ApiTalent):Talent=>({talentId:t.talentId,name:t.name,level:t.level-1,description:t.description??'',interests:[...(t.wantsTandem?['Tandem']:[]),...(t.canTeach?['Enseigner']:[]),...(t.wantsToLearn?['Apprendre']:[])]});
-const toApi=(draft:{level:number;description?:string;interests:string[]})=>({level:draft.level+1,description:draft.description??'',canTeach:draft.interests.includes('Enseigner'),wantsToLearn:draft.interests.includes('Apprendre'),wantsTandem:draft.interests.includes('Tandem')});
+const fromApi=(t:ApiTalent):Talent=>({talentId:t.talentId,name:t.name,level:t.level-1,description:t.description??'',sourceLanguage:t.sourceLanguage??undefined,targetLanguage:t.targetLanguage??undefined,interests:[...(t.wantsTandem?['Tandem']:[]),...(t.canTeach?['Enseigner']:[]),...(t.wantsToLearn?['Apprendre']:[])]});
+const toApi=(draft:{level:number;description?:string;interests:string[];sourceLanguage?:string;targetLanguage?:string})=>({level:draft.level+1,description:draft.description??'',canTeach:draft.interests.includes('Enseigner'),wantsToLearn:draft.interests.includes('Apprendre'),wantsTandem:draft.interests.includes('Tandem'),...(draft.sourceLanguage&&draft.targetLanguage?{sourceLanguage:draft.sourceLanguage.trim(),targetLanguage:draft.targetLanguage.trim()}:{})});
 const levels = [
   { name: 'Grand débutant', color: '#287D58' },
   { name: 'Quelques notions', color: '#2ECA65' },
@@ -73,11 +73,11 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
   const saveTalent=async(remove=false)=>{
     if(!editDraft||busy)return;
     if(!remove&&editDraft.level<0){setError('Choisis ton niveau.');return;}
-    if(!remove&&editDraft.name.toLocaleLowerCase('fr')==='traducteur'){setError('La persistance des langues de traduction n’est pas encore disponible.');return;}
+    if(!remove&&editDraft.name.toLocaleLowerCase('fr')==='traducteur'&&(!editDraft.sourceLanguage?.trim()||!editDraft.targetLanguage?.trim())){setError('Indique les deux langues de traduction.');return;}
     setBusy(true);setError('');
     try{const result=await api<{items:ApiTalent[]}>('/api/me/talents/'+encodeURIComponent(editDraft.talentId),{auth:'required',method:remove?'DELETE':'PATCH',...(remove?{}:{body:toApi(editDraft)})});
       setTalents(result.items.map(fromApi));setSelectedTalent(null);setEditDraft(null);
-    }catch{setError('Modification non confirmée par le serveur. Réessaie plus tard.');}finally{setBusy(false);}
+    }catch(e){setError(e instanceof ApiRequestError&&e.status===404?'Talent introuvable ou service indisponible. Recharge la page.':'Modification non confirmée par le serveur. Réessaie plus tard.');}finally{setBusy(false);}
   };
   // Use the same visible and accessible level selector when creating or editing.
   const levelPicker=(value:number,onChange:(next:number)=>void)=>
@@ -240,18 +240,16 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
               if(newLevel<0){setError('Choisis ton niveau.');return;}
               const translator=newTalent.trim().toLocaleLowerCase('fr')==='traducteur';
               if(translator&&(!newSourceLanguage.trim()||!newTargetLanguage.trim())){setAddLanguageError(true);return;}
-              if(translator){setError('La persistance des langues de traduction n’est pas encore disponible.');return;}
               setBusy(true);setError('');
               try{
                 const catalogue=await api<{items:CatalogueTalent[]}>('/api/talents?q='+encodeURIComponent(newTalent.trim()),{auth:'required'});
                 const match=catalogue.items.find(t=>t.name.trim().toLocaleLowerCase('fr')===newTalent.trim().toLocaleLowerCase('fr'));
-                if(!match){setError('Ce talent n’est pas encore enregistré dans le catalogue serveur.');return;}
-                const draft={level:newLevel,description:newDescription.trim(),interests:newInterests};
-                const result=await api<{items:ApiTalent[]}>('/api/me/talents',{auth:'required',method:'POST',body:{talentId:match.id,...toApi(draft)}});
+                const draft={level:newLevel,description:newDescription.trim(),interests:newInterests,sourceLanguage:translator?newSourceLanguage.trim():undefined,targetLanguage:translator?newTargetLanguage.trim():undefined};
+                const result=await api<{items:ApiTalent[]}>('/api/me/talents',{auth:'required',method:'POST',body:{...(match?{talentId:match.id}:{name:newTalent.trim()}),...toApi(draft)}});
                 setTalents(result.items.map(fromApi));setLoaded(true);
                 setNewTalent('');setNewLevel(-1);setNewDescription('');setNewInterests([]);
                 setNewSourceLanguage('');setNewTargetLanguage('');setAddLanguageError(false);setAddTalentOpen(false);setTalentPickerOpen(false);
-              }catch{setError('Création non confirmée par le serveur. Réessaie plus tard.');}finally{setBusy(false);}
+              }catch(e){setError(e instanceof ApiRequestError&&e.code==='talent_duplicate_or_limit'?'Ce talent existe déjà ou la limite est atteinte.':'Création non confirmée par le serveur. Réessaie plus tard.');}finally{setBusy(false);}
             }} style={{backgroundColor:'#242322',borderRadius:10,padding:14,alignItems:'center'}}>
               <Text style={{color:'#FFFFFF',fontSize:13,fontWeight:'700'}}>Ajouter à mon profil</Text>
             </Pressable>
