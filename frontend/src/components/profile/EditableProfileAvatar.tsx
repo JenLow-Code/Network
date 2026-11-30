@@ -28,13 +28,13 @@ async function preparePhoto(file:File):Promise<string>{
 export function EditableProfileAvatar({fallback,email}:{fallback?:string;email:string}){
  const theme=useAppTheme();
  const [avatar,setAvatar]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const mounted=useRef(false),account=useRef(email),locked=useRef(false);
+ const mounted=useRef(false),account=useRef(email),locked=useRef(false),revision=useRef(0);
  account.current=email;
  useEffect(()=>{
-   mounted.current=true;let active=true;setAvatar(null);setError('');setBusy(false);locked.current=false;
+   mounted.current=true;let active=true;const loadRevision=++revision.current;setAvatar(null);setError('');setBusy(false);locked.current=false;
    void api<{avatar:string|null}>('/api/me/avatar',{auth:'required'}).then(result=>{
-     if(active&&!locked.current)setAvatar(result.avatar||null);
-   }).catch(()=>{if(active)setError('Photo du profil indisponible.');});
+     if(active&&revision.current===loadRevision)setAvatar(result.avatar||null);
+   }).catch(()=>{if(active&&revision.current===loadRevision)setError('Photo du profil indisponible.');});
    return()=>{active=false;mounted.current=false;};
  },[email]);
  const choose=()=>{
@@ -44,7 +44,7 @@ export function EditableProfileAvatar({fallback,email}:{fallback?:string;email:s
    const input=document.createElement('input');input.type='file';input.accept='image/*';
    input.onchange=async()=>{
      const file=input.files?.[0];if(!file||locked.current||!mounted.current||account.current!==owner)return;
-     locked.current=true;setBusy(true);setError('');
+     locked.current=true;revision.current++;setBusy(true);setError('');
      try{
        const image=await preparePhoto(file);
        if(!mounted.current||account.current!==owner)return;
