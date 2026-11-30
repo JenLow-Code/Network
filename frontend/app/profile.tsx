@@ -63,24 +63,40 @@ export default function Profile() {
     if(target)jump(target.id);
   },[section]);
 
-  const [edit,setEdit]=useState<'name'|'bio'|'city'|'church'|null>(null);
+  const [nameEditing,setNameEditing]=useState(false);
+  const [nameDraft,setNameDraft]=useState('');
+  const [nameSaving,setNameSaving]=useState(false);
+  const nameSaveLock=useRef(false);
+  const startNameEdit=()=>{
+    if(nameSaveLock.current)return;
+    setNameDraft(app.name);
+    setNameEditing(true);
+  };
+  const saveName=async()=>{
+    const name=nameDraft.trim();
+    if(!name||nameSaveLock.current)return;
+    if(name===app.name){setNameEditing(false);return;}
+    nameSaveLock.current=true;
+    setNameSaving(true);
+    try{if(await app.edit({name}))setNameEditing(false);}
+    finally{nameSaveLock.current=false;setNameSaving(false);}
+  };
+  const [edit,setEdit]=useState<'bio'|'city'|'church'|null>(null);
   const [draft,setDraft]=useState('');
-  const start = (key: 'name' | 'bio' | 'city' | 'church') => {
+  const start = (key: 'bio' | 'city' | 'church') => {
     setEdit(key);
     setDraft(app[key] || '');
   };
   const save = async () => {
-    if (!edit || (edit === 'name' && !draft.trim())) return;
-    if (await app.edit({ [edit]: edit === 'name' ? draft.trim() : draft })) setEdit(null);
+    if (edit && await app.edit({ [edit]: draft })) setEdit(null);
   };
-  const field = (key: 'name' | 'bio' | 'city' | 'church', label: string) => (
+  const field = (key: 'bio' | 'city' | 'church', label: string) => (
     <View style={{ marginTop: 16, width: '100%' }}>
       <Text style={{ fontSize: 12, color: theme.muted, marginBottom: 5 }}>{label}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
         {edit === key ? (
           <TextInput
             value={draft}
-            accessibilityLabel={label}
             onChangeText={setDraft}
             multiline={key === 'bio'}
             style={{
@@ -100,10 +116,7 @@ export default function Profile() {
         )}
         <Pressable
           onPress={edit === key ? save : () => start(key)}
-          accessibilityRole="button"
-          accessibilityLabel={edit === key ? 'Enregistrer : ' + label : 'Modifier : ' + label}
-          disabled={edit === key && key === 'name' && !draft.trim()}
-          style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', opacity: edit === key && key === 'name' && !draft.trim() ? 0.4 : 1 }}
+          style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
         >
           <Ionicons
             name={edit === key ? 'checkmark' : 'pencil-outline'}
@@ -135,17 +148,34 @@ export default function Profile() {
           ) : (
             <Avatar size={94} />
           )}
-          <Text style={{ fontSize: 26, fontWeight: '700', color: theme.foreground, marginTop: 12 }}>
-            {app.name}
-          </Text>
+          {nameEditing?<View style={{flexDirection:'row',alignItems:'center',gap:4,marginTop:12,maxWidth:'100%'}}>
+            <TextInput autoFocus value={nameDraft} onChangeText={setNameDraft}
+              editable={!nameSaving} accessibilityLabel="Mon nom" returnKeyType="done"
+              onSubmitEditing={()=>void saveName()}
+              style={{minWidth:80,flexShrink:1,fontSize:26,fontWeight:'700',color:theme.foreground,borderBottomWidth:1,borderColor:theme.border,paddingVertical:2,textAlign:'center'}}/>
+            <Pressable onPress={()=>void saveName()} disabled={nameSaving||!nameDraft.trim()}
+              accessibilityRole="button" accessibilityLabel="Enregistrer mon nom"
+              style={{width:44,height:44,alignItems:'center',justifyContent:'center',opacity:!nameDraft.trim()?.4:1}}>
+              {nameSaving?<ActivityIndicator size="small" color={theme.muted}/>:<Ionicons name="checkmark" size={20} color={theme.foreground}/>}
+            </Pressable>
+            <Pressable onPress={()=>setNameEditing(false)} disabled={nameSaving}
+              accessibilityRole="button" accessibilityLabel="Annuler la modification du nom"
+              style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}>
+              <Ionicons name="close-outline" size={20} color={theme.muted}/>
+            </Pressable>
+          </View>:<Pressable onPress={startNameEdit} accessibilityRole="button" accessibilityLabel="Modifier mon nom" style={{marginTop:12}}>
+            <Text style={{fontSize:26,fontWeight:'700',color:theme.foreground}}>
+              {app.name||'À compléter'}
+            </Text>
+          </Pressable>}
         </View>
         <View style={{alignItems:'center',marginTop:12,gap:4}}>
           {app.bio?.trim()?<Text style={{fontSize:14,color:theme.muted,textAlign:'center',maxWidth:440}}>{app.bio}</Text>:null}
           {app.church?.trim()?<Text style={{fontSize:12,color:theme.muted}}>{app.church}</Text>:null}
           <View style={{flexDirection:'row',alignItems:'center',justifyContent:'center',
             flexWrap:'wrap',gap:8,marginTop:9}}>
-            <Pressable onPress={()=>start('name')} accessibilityRole="button"
-              accessibilityLabel="Modifier mon profil"
+            <Pressable onPress={()=>start('bio')} accessibilityRole="button"
+              accessibilityLabel="Modifier ma présentation"
               style={{minHeight:40,paddingHorizontal:10,flexDirection:'row',
                 alignItems:'center',gap:6}}>
               <Ionicons name="pencil-outline" size={14} color={theme.muted}/>
@@ -170,7 +200,7 @@ export default function Profile() {
           </Pressable>
         </View>
         {edit!==null?<View style={{backgroundColor:theme.surface,borderWidth:1,borderColor:theme.border,borderRadius:12,padding:15,marginTop:10}}>
-          {field('name','Mon nom')}{field('bio','Ma description')}{field('city','Ma ville')}{field('church','Ma communauté')}
+          {field('bio','Ma description')}{field('city','Ma ville')}{field('church','Ma communauté')}
           <Pressable onPress={()=>setEdit(null)} style={{padding:10,alignItems:'center'}}><Text style={{color:theme.muted}}>Fermer</Text></Pressable>
         </View>:null}
         <View style={{marginTop:ws.desktop?32:25,marginBottom:6}}>
