@@ -103,26 +103,37 @@ export function usePublication(id: string | undefined) {
   return { item:item?.id===id?item:null, detail:item?.id===id?detail:null, state, retry: load };
 }
 
-/** Public profile by handle plus its one-column publication feed. */
+/** Server-authorized profile and publication feed; self preview never includes locked drafts. */
 export function useMemberProfile(handle: string | undefined) {
   const [profile, setProfile] = useState<ApiProfile | null>(null);
   const [posts, setPosts] = useState<Publication[]>([]);
   const [state, setState] = useState<LoadState | 'not_found'>('loading');
+  const requestId = useRef(0);
   const load = useCallback(async () => {
+    const id=++requestId.current;
+    setProfile(null);setPosts([]);setState('loading');
     if (!handle) return;
-    setState('loading');
     try {
       const [p, feed] = await Promise.all([
         api<{ profile: ApiProfile }>(`/api/users/${encodeURIComponent(handle)}`),
         api<{ items: ApiFeedItem[] }>(`/api/users/${encodeURIComponent(handle)}/publications?limit=50`),
       ]);
-      const mapped = toPublications(feed.items);
+      if(requestId.current!==id)return;
+      if (isRetiredFixture(p.profile)) {setState('not_found');return;}
+      let projected=p.profile;
+      if(projected.isSelf){
+        const own=await api<{items:{talentId:string;visibility:string}[]}>('/api/me/talents',{auth:'required'});
+        if(requestId.current!==id)return;
+        const visible=new Set(own.items.filter(t=>t.visibility==='public'||t.visibility==='members').map(t=>t.talentId));
+        projected={...projected,talents:projected.talents.filter(t=>visible.has(t.talentId))};
+      }
+      const mapped = toPublications(feed.items.filter(item=>!item.locked&&item.visibility!=='private'&&(!projected.isSelf||item.visibility==='public')));
       mapped.forEach(x => cache.set(x.id, x));
-      if (isRetiredFixture(p.profile)) { setProfile(null); setPosts([]); setState('not_found'); return; }
-      setProfile(p.profile);
+      setProfile(projected);
       setPosts(mapped);
       setState('ready');
     } catch (e) {
+      if(requestId.current!==id)return;
       setProfile(null);
       setPosts([]);
       setState(e instanceof ApiRequestError && e.status === 404 ? 'not_found' : 'error');
@@ -130,6 +141,8 @@ export function useMemberProfile(handle: string | undefined) {
   }, [handle]);
   useEffect(() => {
     void load();
+    return()=>{requestId.current++;};
   }, [load]);
-  return { profile, posts, state, retry: load };
+  const current=profile?.handle.toLocaleLowerCase()===handle?.toLocaleLowerCase()?profile:null;
+  return { profile:current, posts:current?posts:[], state:!current&&state==='ready'?'loading' as const:state, retry: load };
 }
