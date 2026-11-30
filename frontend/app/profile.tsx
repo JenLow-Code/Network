@@ -1,10 +1,11 @@
-import {Text,TextInput} from '@/i18n/LocalizedText';
-import React,{useRef,useState} from 'react';
-import {ActivityIndicator,Image,Pressable,ScrollView,View,useWindowDimensions} from 'react-native';
+import {Text} from '@/i18n/LocalizedText';
+import React,{useState} from 'react';
+import {ActivityIndicator,Pressable,ScrollView,View,useWindowDimensions} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {Ionicons} from '@expo/vector-icons';
 import {router,useLocalSearchParams} from 'expo-router';
-import {Avatar} from '@/components/ui/Avatar';
+import {InlineProfileField} from '@/components/profile/InlineProfileField';
+import {EditableProfileAvatar} from '@/components/profile/EditableProfileAvatar';
 import {Nav} from '@/components/navigation/Nav';
 import {PageHeader} from '@/components/navigation/PageHeader';
 import {useApp} from '@/context/AppContext';
@@ -25,37 +26,18 @@ const personal=[
   {id:'prayers',title:'Mes prières',subtitle:'Mon cheminement spirituel',icon:'heart-outline',color:'#C83D77'},
   {id:'fire',title:'Ma Fire List',subtitle:'Retrouver mes inspirations',icon:'flame-outline',color:'#CB245C'},
 ] as const;
-type Field='name'|'bio'|'church'|'city';
+type Field='name'|'bio'|'church';
 export default function Profile(){
   const app=useApp(),auth=useAuth(),theme=useAppTheme(),{t}=useLocale();
   const {width}=useWindowDimensions(),ws=workspaceLayout(width);
   const {section}=useLocalSearchParams<{section?:string}>();
   const [canvasWidth,setCanvasWidth]=useState(0);
   const contentWidth=canvasWidth||Math.max(100,Math.min(ws.maxWidth??width,width-(ws.desktop?236:0))-ws.contentGutter-ws.gutter);
-  const [edit,setEdit]=useState<Field|null>(null),[draft,setDraft]=useState(''),[saving,setSaving]=useState(false);
-  const saveLock=useRef(false);
   const [signingOut,setSigningOut]=useState(false);
-  const start=(key:Field)=>{if(saveLock.current)return;setDraft(app[key]||'');setEdit(key);};
-  const save=async()=>{
-    if(!edit||saveLock.current||(edit==='name'&&!draft.trim()))return;
-    if(draft.trim()===app[edit]){setEdit(null);return;}
-    saveLock.current=true;setSaving(true);
-    try{if(await app.edit({[edit]:draft.trim()}))setEdit(null);}
-    finally{saveLock.current=false;setSaving(false);}
-  };
   const signOut=async()=>{if(signingOut)return;setSigningOut(true);try{await auth.signOut();}finally{setSigningOut(false);}};
   const field=(key:Field,label:string,placeholder:string,size:number,bold=false)=>(
-    edit===key?<View style={{flexDirection:'row',alignItems:'center',gap:4,width:'100%',maxWidth:440,justifyContent:'center'}}>
-      <TextInput autoFocus value={draft} onChangeText={setDraft} editable={!saving} accessibilityLabel={label}
-        multiline={key==='bio'} returnKeyType={key==='bio'?'default':'done'} onSubmitEditing={key==='bio'?undefined:()=>void save()}
-        style={{flex:1,minWidth:80,fontSize:size,fontWeight:bold?'700':'400',color:theme.foreground,borderBottomWidth:1,borderColor:theme.border,paddingVertical:4,textAlign:'center'}}/>
-      <Pressable onPress={()=>void save()} disabled={saving||(key==='name'&&!draft.trim())} accessibilityRole="button" accessibilityLabel={'Enregistrer : '+label} style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}>
-        {saving?<ActivityIndicator size="small" color={theme.muted}/>:<Ionicons name="checkmark" size={20} color={theme.foreground}/>}
-      </Pressable>
-      <Pressable onPress={()=>setEdit(null)} disabled={saving} accessibilityRole="button" accessibilityLabel="Annuler" style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}><Ionicons name="close-outline" size={20} color={theme.muted}/></Pressable>
-    </View>:<Pressable onPress={()=>start(key)} accessibilityRole="button" accessibilityLabel={'Modifier : '+label} style={{maxWidth:440,minHeight:26,justifyContent:'center'}}>
-      <Text style={{fontSize:size,fontWeight:bold?'700':'400',color:bold?theme.foreground:theme.muted,textAlign:'center'}}>{app[key]||placeholder}</Text>
-    </Pressable>
+    <InlineProfileField key={key} value={app[key]} label={label} placeholder={placeholder} size={size}
+      bold={bold} multiline={key==='bio'} required={key==='name'} onSave={value=>app.edit({[key]:value})}/>
   );
   const avatar=typeof auth.user?.user_metadata?.avatar_url==='string'?auth.user.user_metadata.avatar_url:undefined;
   const open=(id:string)=>{
@@ -79,7 +61,6 @@ export default function Profile(){
           </>:null}
           {section==='publications'?<ProfilePublications contentWidth={contentWidth}/>:null}
           {section==='settings'?<>
-            <View style={{gap:4}}><Text style={{fontSize:12,color:theme.muted}}>Ma ville</Text>{field('city','Ma ville','À compléter',14)}</View>
             <Settings/>
             <Pressable accessibilityRole="button" accessibilityLabel={t('logout')} accessibilityState={{disabled:signingOut,busy:signingOut}} disabled={signingOut} onPress={()=>void signOut()} style={{minHeight:44,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:8}}>
               {signingOut?<ActivityIndicator size="small" color={theme.muted}/>:<Ionicons name="log-out-outline" size={20} color={theme.foreground}/>}<Text style={{fontSize:14,color:theme.foreground,fontWeight:'600'}}>{t('logout')}</Text>
@@ -87,7 +68,7 @@ export default function Profile(){
           </>:null}
         </View>:<>
           <View style={{alignItems:'center',gap:5,marginTop:8}}>
-            {avatar?<Image source={{uri:avatar}} style={{width:94,height:94,borderRadius:47,borderWidth:1,borderColor:theme.border}}/>:<Avatar size={94}/>}
+            <EditableProfileAvatar email={app.email} fallback={avatar}/>
             {field('name','Mon nom','À compléter',26,true)}
             {field('bio','Ma présentation','Ajouter une présentation',14)}
             {field('church','Mon église','Ajouter mon église',12)}
@@ -98,14 +79,19 @@ export default function Profile(){
           </Pressable>
           <View style={{borderTopWidth:1,borderColor:theme.border,paddingTop:17,gap:12,marginTop:5}}>
             <Text accessibilityRole="header" style={{fontSize:20,fontWeight:'700',color:theme.foreground}}>Mon espace personnel</Text>
-            {personal.map(item=><Pressable key={item.id} onPress={()=>open(item.id)} accessibilityRole="button" style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:57}}>
-              <View style={{width:44,height:44,borderRadius:10,backgroundColor:item.color+'20',alignItems:'center',justifyContent:'center'}}><Ionicons name={item.icon} size={23} color={item.color}/></View>
-              <View style={{flex:1,gap:3}}><Text style={{fontSize:15,fontWeight:'600',color:theme.foreground}}>{item.title}</Text><Text style={{fontSize:12,color:theme.muted}}>{item.subtitle}</Text></View>
-              <Ionicons name="chevron-forward" size={18} color={theme.muted}/>
-            </Pressable>)}
+            <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>
+              {personal.map(item=><Pressable key={item.id} onPress={()=>open(item.id)} accessibilityRole="button" accessibilityLabel={item.title}
+                style={{width:Math.floor((contentWidth-(contentWidth>=850?30:10))/(contentWidth>=850?4:2)),minHeight:108,padding:12,borderWidth:1,borderColor:theme.border,borderRadius:12,backgroundColor:theme.surface,gap:8}}>
+                <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
+                  <View style={{width:38,height:38,borderRadius:11,backgroundColor:theme.background,justifyContent:'center',alignItems:'center'}}><Ionicons name={item.icon} size={21} color={item.color}/></View>
+                  <Ionicons name="chevron-forward-outline" size={17} color={theme.muted}/>
+                </View>
+                <View style={{gap:4}}><Text style={{fontSize:14,fontWeight:'700',color:theme.foreground}}>{item.title}</Text><Text style={{fontSize:11,color:theme.muted}}>{item.subtitle}</Text></View>
+              </Pressable>)}
+            </View>
           </View>
           <Pressable onPress={()=>open('settings')} accessibilityRole="button" style={{marginTop:12,borderTopWidth:1,borderColor:theme.border,paddingVertical:17,flexDirection:'row',alignItems:'center',gap:10}}>
-            <Ionicons name="settings-outline" size={20} color={theme.muted}/><Text style={{flex:1,fontSize:13,color:theme.muted}}>Paramètres du compte</Text><Ionicons name="chevron-forward" size={15} color={theme.muted}/>
+            <Text style={{flex:1,fontSize:13,color:theme.muted}}>Paramètres du compte</Text><Ionicons name="settings-outline" size={18} color={theme.muted}/>
           </Pressable>
         </>}
       </View>
