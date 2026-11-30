@@ -1,0 +1,29 @@
+name: Network talent integration
+on:
+  pull_request:
+    paths: ['api/network/**','.github/workflows/network-talents.yml','frontend/src/components/profile/ProfileTalents.tsx']
+  push:
+    paths: ['api/network/**','.github/workflows/network-talents.yml']
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: JenLow-Code/core
+          ref: 90c50afbd38c019ba5077732e017750efc994e04
+          path: .core
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npx --yes --package typescript@5.8.3 tsc --strict --target ES2022 --module commonjs --lib ES2022,DOM --outDir /tmp/network-talent-check api/network/src/index.ts api/network/src/profile.ts
+      - run: node --test api/network/test/talents.test.cjs
+        env:
+          NETWORK_GATEWAY_JS: /tmp/network-talent-check/index.js
+          NETWORK_TALENT_SQL: ${{ github.workspace }}/.core/database/network/0001_profile_talents.sql
