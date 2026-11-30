@@ -97,9 +97,6 @@ export function Settings({onMusicLayoutChange}: {onMusicLayoutChange?:(value:Mus
             </Pressable>
           ))}
         </View>
-        <Text style={{ fontSize: 11, color: muted, marginTop: 8 }}>
-          Le choix est enregistré et appliqué à la navigation.
-        </Text>
         <Text style={{ fontSize: 16, fontWeight: '700', color: foreground, marginTop: 30, marginBottom: 10 }}>
           Affichage de mes morceaux
         </Text>

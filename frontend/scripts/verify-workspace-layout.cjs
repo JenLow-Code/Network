@@ -23,7 +23,7 @@ const pages=[
   'app/import-verse.tsx',
   'app/music/new.tsx',
   'app/music-proposal/[id].tsx',
-  'app/member/[name].tsx',
+  'src/components/profile/PublicMemberProfileScreen.tsx',
   'app/my-dream/new.tsx',
   'app/my-dream-participants/[id].tsx',
   'app/my-dream/flower/[id].tsx',
@@ -389,12 +389,36 @@ if(require('node:fs').existsSync(join(base,'../middleware/src/services/notificat
   process.exitCode=1;
 }
 
-// Personal profile: navigation stays on the same scroll view; legacy links redirect.
+// Personal profile: compact identity, distinct workspaces, and retained legacy deep links.
 const personalProfile=read('app/profile.tsx');
-if(!personalProfile.includes('onPress={()=>jump(link.id)}')||!personalProfile.includes('anchors.current[item.id]')||!personalProfile.includes('<ProfileTalents contentWidth={contentWidth}/>' )||!['profile-talents','profile-publications','prayers','settings'].every(route=>read('app/'+route+'.tsx').includes('pathname:\'/profile\''))){
-  console.error('Personal profile must retain its integrated sections and legacy anchor redirects.');process.exitCode=1;
+const publicProfile=read('src/components/profile/PublicMemberProfileScreen.tsx');
+const compactTalents=read('src/components/talent/CompactTalentRow.tsx');
+const previewRoute=read('app/profile-preview.tsx');
+const memberRoute=read('app/member/[name].tsx');
+const ordered=(source,needles)=>needles.every((needle,i)=>source.includes(needle)&&(i===0||source.indexOf(needle)>source.indexOf(needles[i-1])));
+if(!ordered(personalProfile,["field('name'","field('bio'","field('church'",'<ProfileTalents key=','Voir mon profil public','Mon espace personnel','>Paramètres du compte</Text>'])||
+   personalProfile.includes('anchors.current')||
+   !["'/music-library'","'/fire'","section==='prayers'","section==='settings'","section==='bible'"].every(s=>personalProfile.includes(s))||
+   !['profile-talents','profile-publications','prayers','settings'].every(route=>read('app/'+route+'.tsx').includes("pathname:'/profile'"))){
+  console.error('Personal profile must retain inline identity, compact talents, workspaces, footer settings and legacy links.');process.exitCode=1;
 }
-
+if(![previewRoute,memberRoute].every(source=>source.includes('<PublicMemberProfileScreen'))||
+   !ordered(publicProfile,['profile.displayName}</Text>','profile.bio}</Text>','profile.church}</Text>','<CompactTalentRow','Ajouter au cercle','>Message</Text>','<SemenceSharesFeed','<ProfilePublicationFeed'])||
+   !compactTalents.includes('horizontal showsHorizontalScrollIndicator={false}')||
+   !compactTalents.includes("justifyContent:'center'")||
+   !compactTalents.includes('<TalentLevelDots')||
+   !talentCreation.includes('<CompactTalentRow')||
+   !talentCreation.includes('visible={managing&&!addTalentOpen&&selectedTalent===null}')){
+  console.error('Public and personal profile identity must share the centered compact talent presentation.');process.exitCode=1;
+}
+const publicProfileHook=read('src/lib/api/hooks.ts');
+if(!publicProfileHook.includes("!item.locked&&item.visibility!=='private'")||
+   !publicProfileHook.includes("!projected.isSelf||item.visibility==='public'")||
+   !publicProfileHook.includes("t.visibility==='public'||t.visibility==='members'")||
+   !publicProfile.includes('publicOnly={self}')||
+   !publicProfile.includes('disabled={self||busy')){
+  console.error('Public profile privacy or self-preview action guard regression.');process.exitCode=1;
+}
 
 // JenLow Aspirations: shared hand-and-star glyph in both desktop and mobile nav.
 // Navigation destinations, selected states, and accessible labels remain owned by Nav.
