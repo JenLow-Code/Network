@@ -63,22 +63,24 @@ export default function Profile() {
     if(target)jump(target.id);
   },[section]);
 
-  const [edit,setEdit]=useState<'bio'|'city'|'church'|null>(null);
+  const [edit,setEdit]=useState<'name'|'bio'|'city'|'church'|null>(null);
   const [draft,setDraft]=useState('');
-  const start = (key: 'bio' | 'city' | 'church') => {
+  const start = (key: 'name' | 'bio' | 'city' | 'church') => {
     setEdit(key);
     setDraft(app[key] || '');
   };
   const save = async () => {
-    if (edit && await app.edit({ [edit]: draft })) setEdit(null);
+    if (!edit || (edit === 'name' && !draft.trim())) return;
+    if (await app.edit({ [edit]: edit === 'name' ? draft.trim() : draft })) setEdit(null);
   };
-  const field = (key: 'bio' | 'city' | 'church', label: string) => (
+  const field = (key: 'name' | 'bio' | 'city' | 'church', label: string) => (
     <View style={{ marginTop: 16, width: '100%' }}>
       <Text style={{ fontSize: 12, color: theme.muted, marginBottom: 5 }}>{label}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
         {edit === key ? (
           <TextInput
             value={draft}
+            accessibilityLabel={label}
             onChangeText={setDraft}
             multiline={key === 'bio'}
             style={{
@@ -98,7 +100,10 @@ export default function Profile() {
         )}
         <Pressable
           onPress={edit === key ? save : () => start(key)}
-          style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
+          accessibilityRole="button"
+          accessibilityLabel={edit === key ? 'Enregistrer : ' + label : 'Modifier : ' + label}
+          disabled={edit === key && key === 'name' && !draft.trim()}
+          style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', opacity: edit === key && key === 'name' && !draft.trim() ? 0.4 : 1 }}
         >
           <Ionicons
             name={edit === key ? 'checkmark' : 'pencil-outline'}
@@ -139,8 +144,8 @@ export default function Profile() {
           {app.church?.trim()?<Text style={{fontSize:12,color:theme.muted}}>{app.church}</Text>:null}
           <View style={{flexDirection:'row',alignItems:'center',justifyContent:'center',
             flexWrap:'wrap',gap:8,marginTop:9}}>
-            <Pressable onPress={()=>start('bio')} accessibilityRole="button"
-              accessibilityLabel="Modifier ma présentation"
+            <Pressable onPress={()=>start('name')} accessibilityRole="button"
+              accessibilityLabel="Modifier mon profil"
               style={{minHeight:40,paddingHorizontal:10,flexDirection:'row',
                 alignItems:'center',gap:6}}>
               <Ionicons name="pencil-outline" size={14} color={theme.muted}/>
@@ -165,7 +170,7 @@ export default function Profile() {
           </Pressable>
         </View>
         {edit!==null?<View style={{backgroundColor:theme.surface,borderWidth:1,borderColor:theme.border,borderRadius:12,padding:15,marginTop:10}}>
-          {field('bio','Ma description')}{field('city','Ma ville')}{field('church','Ma communauté')}
+          {field('name','Mon nom')}{field('bio','Ma description')}{field('city','Ma ville')}{field('church','Ma communauté')}
           <Pressable onPress={()=>setEdit(null)} style={{padding:10,alignItems:'center'}}><Text style={{color:theme.muted}}>Fermer</Text></Pressable>
         </View>:null}
         <View style={{marginTop:ws.desktop?32:25,marginBottom:6}}>
