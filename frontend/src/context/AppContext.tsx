@@ -1,4 +1,4 @@
-import React,{createContext,useContext,useEffect,useState} from 'react';
+import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
 import {Alert,Platform} from 'react-native';
 import {useAuth} from './AuthProvider';
 import {api} from '@/lib/api/client';
@@ -81,6 +81,9 @@ function AccountProvider({children}:{children:React.ReactNode}){
   const {user,signOut}=useAuth();
   const email=user?.email||'';
   const [profile,setProfile]=useState<ProfileResponse['user']|null>(null);
+  const profileWrites=useRef<Promise<unknown>>(Promise.resolve());
+  const profileAlive=useRef(true);
+  useEffect(()=>{profileAlive.current=true;return()=>{profileAlive.current=false;};},[]);
   const [profileError,setProfileError]=useState<string|null>(null);
   const [firePublications,setFirePublications]=useState<Publication[]>([]);
   const [fireFolders,setFireFolders]=useState<FireFolder[]>([]);
@@ -132,13 +135,19 @@ function AccountProvider({children}:{children:React.ReactNode}){
   const value:AppState={
     signedIn:!!user,email,name:profile?.displayName||(typeof user?.user_metadata?.display_name==='string'?user.user_metadata.display_name:''),bio:profile?.bio||'',city:profile?.city||'',church:profile?.church||'',profileError,
     login:unavailable,logout:()=>{void signOut();},
-    edit:async patch=>{
-      try{
-        const {name,...fields}=patch;
-        const response=await api<ProfileResponse>('/api/me',{auth:'required',method:'PATCH',body:{...fields,...(name!==undefined?{displayName:name}:{})}});
-        if(response.user.email.toLowerCase()!==email.toLowerCase())throw Error('identity_mismatch');
-        setProfile(response.user);setProfileError(null);return true;
-      }catch{setProfileError('Modification du profil non confirmée.');failure('Le profil n’a pas pu être enregistré.');return false;}
+    edit:patch=>{
+      const save=async()=>{
+        if(!profileAlive.current)return false;
+        try{
+          const {name,...fields}=patch;
+          const response=await api<ProfileResponse>('/api/me',{auth:'required',method:'PATCH',body:{...fields,...(name!==undefined?{displayName:name}:{})}});
+          if(!profileAlive.current||response.user.email.toLowerCase()!==email.toLowerCase())return false;
+          setProfile(response.user);setProfileError(null);return true;
+        }catch{if(profileAlive.current)setProfileError('Modification du profil non confirmée.');return false;}
+      };
+      const next=profileWrites.current.then(save,save);
+      profileWrites.current=next;
+      return next;
     },
     rejectedContacts:[],rejectContact:unavailable,messages:[],send:unavailable,
     fireIds,fireFolders,firePublications,fireError,fireBibleVerses:[],
