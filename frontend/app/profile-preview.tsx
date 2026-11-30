@@ -1,133 +1,35 @@
-import React, { useEffect, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { useApp } from '@/context/AppContext';
-import { useAuth } from '@/context/AuthProvider';
-import { useAppTheme } from '@/theme/AppTheme';
-import {workspaceCanvas,workspaceLayout} from '@/theme/workspaceLayout';
-import { PageHeader } from '@/components/navigation/PageHeader';
-import { Nav } from '@/components/navigation/Nav';
-import { Avatar } from '@/components/ui/Avatar';
-import { ProfileTalentTile } from '@/components/talent/ProfileTalentTile';
-import { ProfilePublicationFeed } from '@/components/publication/PublicationGallery';
-import SemenceSharesFeed from '@/components/dream/SemenceSharesFeed';
-import type { TalentIllustration } from '@/components/talent/TalentArt';
-import { api } from '@/lib/api/client';
-import { toPublications, type ApiFeedItem } from '@/lib/api/adapters';
-import type { Publication } from '@/domain/publication';
+import React,{useEffect,useState} from 'react';
+import {ActivityIndicator,Pressable,ScrollView,Text,useWindowDimensions} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {PublicMemberProfileScreen} from '@/components/profile/PublicMemberProfileScreen';
+import {useApp} from '@/context/AppContext';
+import {useAppTheme} from '@/theme/AppTheme';
+import {workspaceCanvas} from '@/theme/workspaceLayout';
+import {PageHeader} from '@/components/navigation/PageHeader';
+import {Nav} from '@/components/navigation/Nav';
+import {api} from '@/lib/api/client';
 
-type Talent = { name:string; level:number; interests:string[]; description?:string };
-type ApiTalent={name:string;level:number;description?:string|null;visibility:string;canTeach:boolean;wantsToLearn:boolean;wantsTandem:boolean};
-const levels=['Grand débutant','Quelques notions','Intermédiaire','Avancé','Professionnel'];
-function art(name:string):TalentIllustration|undefined {
- const s=name.toLowerCase();
- if(s.includes('batt'))return 'drums';
- if(s.includes('chant')||s.includes('voix'))return 'singing';
- if(s.includes('piano'))return 'piano';
- if(s.includes('photo'))return 'camera';
- if(s.includes('guit'))return 'acoustic-guitar';
- if(s.includes('violon'))return 'violin';
- if(s.includes('basse'))return 'bass';
- if(s.includes('saxo'))return 'saxophone';
- if(s.includes('tromp'))return 'trumpet';
- return undefined;
-}
-export default function ProfilePreview() {
- const app=useApp(),auth=useAuth(),theme=useAppTheme();
- const {width}=useWindowDimensions();
- const ws=workspaceLayout(width);
- const viewport=Math.max(0,width-(ws.desktop?212:0));
- const contentWidth=Math.max(0,Math.min(viewport,ws.maxWidth??viewport)-2*ws.gutter);
- const columns=contentWidth<350?2:contentWidth<850?3:4;
- const tileWidth=Math.floor((contentWidth-10*(columns-1))/columns);
- const [talents,setTalents]=useState<Talent[]>([]);
- const [featuredId,setFeaturedId]=useState<string|null>(null);
- const [selectedTalent,setSelectedTalent]=useState<Talent|null>(null);
- const [serverPublications,setServerPublications]=useState<Publication[]>([]);
- const [feedError,setFeedError]=useState(false);
- const [talentError,setTalentError]=useState(false);
- useEffect(()=>{
-   let active=true;
-   setServerPublications([]);setFeedError(false);
-   void api<{items:ApiFeedItem[]}>('/api/me/publications?limit=100',{auth:'required'})
-     .then(result=>{
-       if(active)setServerPublications(toPublications(
-         (result.items||[]).filter(item=>item.visibility==='public')));
-     }).catch(()=>{if(active)setFeedError(true);});
-   return ()=>{active=false;};
- },[app.email]);
- const avatar=typeof auth.user?.user_metadata?.avatar_url==='string'?auth.user.user_metadata.avatar_url:undefined;
- const posts=serverPublications;
- useEffect(()=>{
-   let live=true;setTalents([]);setFeaturedId(null);setTalentError(false);
-   void api<{items:ApiTalent[]}>('/api/me/talents',{auth:'required'}).then(result=>{
-     if(live)setTalents(result.items.filter(t=>t.visibility==='public'||t.visibility==='members').map(t=>({name:t.name,level:t.level-1,description:t.description??undefined,interests:[...(t.wantsTandem?['Tandem']:[]),...(t.canTeach?['Enseigner']:[]),...(t.wantsToLearn?['Apprendre']:[])]})));
-   }).catch(()=>{if(live)setTalentError(true);});
-   void api<{item?:{id:string}|null}>('/api/me/featured-post',{auth:'required'}).then(result=>{if(live)setFeaturedId(result.item?.id??null);}).catch(()=>{});
-   return()=>{live=false;};
- },[app.email]);
- return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
-   <ScrollView contentContainerStyle={{...workspaceCanvas(width),paddingTop:12,
-     paddingBottom:85}}>
-     <PageHeader title="Mon profil public" onBack={()=>router.back()}/>
-     <View style={{flexDirection:'row',alignItems:'center',gap:10,marginTop:14}}>
-       <View style={{width:34,height:34,borderRadius:17,
-         borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface,
-         alignItems:'center',justifyContent:'center'}}>
-         <Ionicons name="eye-outline" size={17} color={theme.muted}/>
-       </View>
-       <View style={{flex:1,gap:3}}>
-         <Text style={{color:theme.muted,fontSize:11}}>
-           Tel que les autres membres le voient
-         </Text>
-       </View>
-     </View>
-     <View style={{alignItems:'center',gap:8,marginTop:29,marginBottom:25}}>
-       {avatar?<Image source={{uri:avatar}} style={{width:102,height:102,borderRadius:51}}/>:<Avatar size={102}/>}
-       <Text style={{color:theme.foreground,fontSize:24,fontWeight:'800'}}>{app.name}</Text>
-       {!!app.bio&&<Text style={{fontSize:14,color:theme.muted,lineHeight:22,textAlign:'center',maxWidth:430}}>{app.bio}</Text>}
-       {/* Church visibility must be supplied by a server public-profile projection. */}
-     </View>
-     <Text style={{fontWeight:'700',fontSize:18,color:theme.foreground,marginBottom:14}}>Mes talents</Text>
-     <View style={{flexDirection:'row',flexWrap:'wrap',gap:10,marginBottom:25}}>
-       {talents.map((t,i)=><ProfileTalentTile key={i} title={t.name}
-         level={levels[t.level]||'À définir'} art={art(t.name)} width={tileWidth}
-         onPress={()=>setSelectedTalent(t)}/>)}
-     </View>
-     {talentError?<Text style={{fontSize:12,color:theme.muted,marginBottom:25}}>Talents indisponibles.</Text>:talents.length===0?<Text style={{fontSize:12,color:theme.muted,marginBottom:25}}>Aucun talent enregistré.</Text>:null}
-     <Text style={{fontWeight:'700',fontSize:18,color:theme.foreground,marginBottom:14}}>Mes publications</Text>
-     <SemenceSharesFeed mine publicOnly roundedCards/>
-     {feedError?<Text style={{fontSize:12,color:theme.muted}}>Publications indisponibles.</Text>:posts.length>0?<ProfilePublicationFeed grid items={posts} contentWidth={contentWidth} roundedCards featuredId={featuredId}/>:
-       <Text style={{fontSize:12,color:theme.muted,lineHeight:19}}>Aucune publication publique disponible dans cet aperçu pour le moment.</Text>}
-   </ScrollView>
-   <Modal visible={selectedTalent!==null} transparent animationType="fade"
-     onRequestClose={()=>setSelectedTalent(null)}>
-     <View style={{flex:1,backgroundColor:'rgba(0,0,0,.57)',justifyContent:'center',padding:19}}>
-       <Pressable onPress={()=>setSelectedTalent(null)} style={{position:'absolute',top:0,bottom:0,left:0,right:0}}/>
-       <View style={{padding:23,borderRadius:15,backgroundColor:theme.surface,
-         maxWidth:430,width:'100%',alignSelf:'center',gap:11}}>
-         <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
-           <Text style={{color:theme.foreground,fontSize:22,fontWeight:'700'}}>
-             {selectedTalent?.name}
-           </Text>
-           <Pressable onPress={()=>setSelectedTalent(null)} accessibilityLabel="Fermer">
-             <Ionicons name="close-outline" size={22} color={theme.foreground}/>
-           </Pressable>
-         </View>
-         <Text style={{color:theme.muted,fontSize:12}}>
-           Niveau : {selectedTalent?levels[selectedTalent.level]||'À définir':''}
-         </Text>
-         {!!selectedTalent?.description&&<Text style={{color:theme.foreground,fontSize:13,lineHeight:21}}>
-           {selectedTalent.description}
-         </Text>}
-         {!!selectedTalent?.interests?.length&&<Text style={{color:theme.muted,fontSize:12}}>
-           Recherche : {selectedTalent.interests.join(' · ')}
-         </Text>}
-       </View>
-     </View>
-   </Modal>
-   <Nav/>
- </SafeAreaView>;
+/** Resolve only the authenticated account's server handle, never its display name. */
+export default function ProfilePreview(){
+  const {email}=useApp(),theme=useAppTheme();
+  const {width}=useWindowDimensions();
+  const [handle,setHandle]=useState<string|null>(null);
+  const [failed,setFailed]=useState(false);
+  const [attempt,setAttempt]=useState(0);
+  useEffect(()=>{
+    let active=true;setHandle(null);setFailed(false);
+    void api<{user:{handle:string;email:string}}>('/api/me',{auth:'required'}).then(result=>{
+      if(!active)return;
+      if(!result.user?.handle||result.user.email.toLowerCase()!==email.toLowerCase()){setFailed(true);return;}
+      setHandle(result.user.handle);
+    }).catch(()=>{if(active)setFailed(true);});
+    return()=>{active=false;};
+  },[email,attempt]);
+  if(handle)return <PublicMemberProfileScreen key={handle} handle={handle}/>;
+  return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
+    <ScrollView contentContainerStyle={{...workspaceCanvas(width),paddingTop:12,paddingBottom:85,gap:16}}>
+      <PageHeader title="Profil public"/>
+      {failed?<><Text style={{color:theme.muted}}>Impossible de charger l’aperçu public.</Text><Pressable onPress={()=>setAttempt(v=>v+1)} accessibilityRole="button"><Text style={{color:'#CB245C'}}>Réessayer</Text></Pressable></>:<ActivityIndicator color={theme.foreground}/>}
+    </ScrollView><Nav/>
+  </SafeAreaView>;
 }
