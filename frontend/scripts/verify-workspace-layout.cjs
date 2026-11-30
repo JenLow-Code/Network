@@ -450,3 +450,19 @@ if(/<Image|LinearGradient|filter=|blur\(/.test(aspirationIcon)){
 
 // The private profile is a collection of bookmarks, never a full Bible reader.
 if(!personalProfile.includes('<ProfileMarkedVerses/>')||personalProfile.includes('<BibleLibraryScreen')||!personalProfile.includes('borderWidth:1,borderColor:theme.border')||!read('src/components/profile/ProfileMarkedVerses.tsx').includes('fireBibleVerses')||!read('src/components/profile/ProfileBible.tsx').includes('initialLocation={location}')){console.error('Personal Bible bookmark navigation or section border regression.');process.exitCode=1;}
+
+
+// Accepted Network identity interactions must survive visual redesigns.
+const inlineIdentity=read('src/components/profile/InlineProfileField.tsx');
+const avatarEditor=read('src/components/profile/EditableProfileAvatar.tsx');
+const profileContext=read('src/context/AppContext.tsx');
+if(!personalProfile.includes('<EditableProfileAvatar')||!personalProfile.includes('<InlineProfileField')||
+   !inlineIdentity.includes('onBlur={close}')||!inlineIdentity.includes('setTimeout(()=>void flush(),850)')||
+   !inlineIdentity.includes('onPress={()=>{latest.current=value')||
+   !avatarEditor.includes("input.type='file'")||!avatarEditor.includes("'/api/me/avatar',{method:'PATCH'")||
+   !avatarEditor.includes('result.avatar!==image')||!profileContext.includes('profileWrites.current.then(save,save)')||
+   !personalProfile.includes("flexDirection:'row',flexWrap:'wrap',gap:10")||
+   !personalProfile.includes('contentWidth>=850?4:2')||
+   !personalProfile.includes('>Paramètres du compte</Text><Ionicons name="settings-outline"')){
+  console.error('Approved profile photo, inline autosave, personal workspace tile or settings placement regression.');process.exitCode=1;
+}
