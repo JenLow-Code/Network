@@ -321,7 +321,7 @@ const talentCreationGuards=[
   ['levelPicker(editDraft.level', 'editing retains level selector'],
   ['setNewLevel(-1);setNewDescription(\'\')', 'creation draft reset'],
   ['maxHeight:\'88%\'', 'creation form remains scrollable on small screens'],
-  ["method:'POST',body:{talentId:match.id,...toApi(draft)}", 'creation requires server confirmation'],
+  ["method:'POST',body:{...(match?{talentId:match.id}:{name:newTalent.trim()}),...toApi(draft)}", 'creation requires server confirmation'],
   ["method:remove?'DELETE':'PATCH'", 'editing and deletion use authenticated API'],
   ['setTalents(result.items.map(fromApi))', 'only confirmed server records replace the list'],
 ];
