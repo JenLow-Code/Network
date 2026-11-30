@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { api } from '@/lib/api/client';
 import { useApp } from '@/context/AppContext';
 import { useAppTheme } from '@/theme/AppTheme';
+import { CompactTalentRow } from '@/components/talent/CompactTalentRow';
 import { ProfileTalentTile } from '@/components/talent/ProfileTalentTile';
 import { DREAM_TALENT_CHOICES } from '@/components/dream/dreamTalentCatalog';
 import { TranslatorLanguageFields } from '@/components/talent/TranslatorLanguageFields';
@@ -42,10 +43,11 @@ const talentArt = (name: string): TalentIllustration | undefined => {
  return undefined;
 };
 
-export function ProfileTalents({contentWidth}: {contentWidth:number}) {
+export function ProfileTalents({contentWidth, initiallyManaging=false}: {contentWidth:number;initiallyManaging?:boolean}) {
   const app=useApp(),theme=useAppTheme();
   const [talents, setTalents] = useState<Talent[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [managing,setManaging]=useState(initiallyManaging);
   const [newTalent, setNewTalent] = useState('');
   const [newLevel,setNewLevel]=useState(-1);
   const [newDescription,setNewDescription]=useState('');
@@ -109,8 +111,7 @@ export function ProfileTalents({contentWidth}: {contentWidth:number}) {
     </View>;
   const columns=contentWidth<350?2:contentWidth<650?3:4;
   const cardWidth=Math.max(76,Math.min(168,Math.floor((contentWidth-10*(columns-1))/columns)));
-  return <>
-      <View style={{gap:8}}>
+  const manager=<View style={{gap:8}}>
         <Text style={{fontSize:12,color:theme.muted,lineHeight:18}}>Mes talents à partager, à transmettre ou à faire grandir.</Text>
         {error&&!addTalentOpen&&selectedTalent===null?<Text accessibilityRole="alert" style={{color:theme.muted,fontSize:12}}>{error}</Text>:null}
         {loaded&&talents.length===0?<Text style={{fontSize:13,color:theme.foreground}}>Quels talents aimerais-tu faire grandir ?</Text>:null}
@@ -130,7 +131,21 @@ export function ProfileTalents({contentWidth}: {contentWidth:number}) {
             <Ionicons name="add" size={25} color="#27845B"/><Text style={{fontSize:11,fontWeight:'600',color:theme.foreground,marginTop:6,textAlign:'center'}}>Ajouter un talent</Text>
           </Pressable>
         </View>
-      </View>
+      </View>;
+  return <>
+      <CompactTalentRow talents={talents.map(t=>({id:t.talentId,name:t.name,level:levels[t.level]?.name||'À définir',art:talentArt(t.name)}))} onSelect={openTalent}/>
+      <Pressable onPress={()=>setManaging(true)} accessibilityRole="button" style={{alignSelf:'center',flexDirection:'row',alignItems:'center',gap:4,minHeight:44}}>
+        <Text style={{fontSize:12,color:theme.muted}}>Gérer mes talents</Text><Ionicons name="chevron-forward" size={13} color={theme.muted}/>
+      </Pressable>
+      {error&&!managing&&!addTalentOpen&&selectedTalent===null?<Text accessibilityRole="alert" style={{color:theme.muted,textAlign:'center'}}>{error}</Text>:null}
+      <Modal visible={managing&&!addTalentOpen&&selectedTalent===null} transparent animationType="fade" onRequestClose={()=>setManaging(false)}>
+        <View style={{flex:1,justifyContent:'center',backgroundColor:'rgba(0,0,0,.56)',padding:18}}>
+          <ScrollView keyboardShouldPersistTaps="handled" style={{maxHeight:'85%',width:'100%',maxWidth:510,alignSelf:'center',backgroundColor:theme.surface,borderRadius:15}} contentContainerStyle={{padding:18,gap:12}}>
+            <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={{fontSize:20,fontWeight:'700',color:theme.foreground}}>Mes talents</Text><Pressable onPress={()=>setManaging(false)} accessibilityLabel="Fermer"><Ionicons name="close-outline" size={24} color={theme.foreground}/></Pressable></View>
+            {manager}
+          </ScrollView>
+        </View>
+      </Modal>
       <Modal visible={addTalentOpen} transparent animationType="fade"
         onRequestClose={()=>setAddTalentOpen(false)}>
         <View style={{flex:1,backgroundColor:'rgba(0,0,0,.56)',justifyContent:'center',padding:19}}>
