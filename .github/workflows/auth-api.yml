@@ -40,6 +40,13 @@ jobs:
         working-directory: .core/middleware
       - name: Bundle Network gateway
         run: .core/middleware/node_modules/.bin/esbuild api/network/src/index.ts --bundle --format=esm --platform=neutral --outfile=/tmp/network-gateway.js --log-level=warning
+      - name: Record verified gateway bundle for release
+        run: |
+          sha256sum /tmp/network-gateway.js
+          echo NETWORK_BUNDLE_BEGIN
+          base64 -w 0 /tmp/network-gateway.js
+          echo
+          echo NETWORK_BUNDLE_END
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
