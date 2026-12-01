@@ -344,3 +344,66 @@ export async function handleCommunication(request:Request,db:ProfileDatabase,sec
   throw error(404,'route_not_found');
  }catch(e){const failure=e instanceof InputError?e:error(503,'communication_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
 }
+
+
+// Direct text chat, scoped to a mutually accepted personal-code relationship.
+type DirectRow={id:string;contact_id:string;peer_id:string;peer_name:string;peer_handle:string;peer_image:string|null;created_at:string};
+const directFrom=" FROM net_conversations v JOIN net_contacts c ON c.id=v.contact_id AND c.status='accepted' JOIN net_conversation_members m ON m.conversation_id=v.id AND m.profile_id=? JOIN net_identity_profiles n ON n.id=CASE WHEN c.profile_a=m.profile_id THEN c.profile_b ELSE c.profile_a END "+activeJoin+" LEFT JOIN net_profile_avatars a ON a.profile_id=n.id WHERE "+activeNetwork;
+const directSelect="SELECT v.id,v.contact_id,v.created_at,n.id AS peer_id,n.display_name AS peer_name,n.handle AS peer_handle,CASE WHEN n.profile_visibility<>'private' THEN a.image ELSE NULL END AS peer_image";
+const findDirect=(db:ProfileDatabase,profileId:string,conversationId:string)=>db.prepare(directSelect+directFrom+" AND v.id=?").bind(profileId,conversationId).first<DirectRow>();
+const directProjection=(row:DirectRow)=>({id:row.id,type:'direct',title:row.peer_name,members:[{id:row.peer_id,handle:row.peer_handle,displayName:row.peer_name,avatarUrl:row.peer_image}],createdAt:row.created_at.replace(' ','T')+'Z'});
+async function directList(db:ProfileDatabase,id:string){
+ type ListRow=DirectRow&{preview:string|null;sent_at:string|null;unread:number;last_seq:number|null};
+ const rows=await db.prepare(directSelect+",(SELECT body FROM net_messages WHERE conversation_id=v.id ORDER BY seq DESC LIMIT 1) AS preview,(SELECT sent_at FROM net_messages WHERE conversation_id=v.id ORDER BY seq DESC LIMIT 1) AS sent_at,(SELECT MAX(seq) FROM net_messages WHERE conversation_id=v.id) AS last_seq,(SELECT COUNT(*) FROM net_messages x WHERE x.conversation_id=v.id AND x.sender_id<>m.profile_id AND x.seq>COALESCE((SELECT last_seq FROM net_conversation_reads WHERE conversation_id=v.id AND profile_id=m.profile_id),0)) AS unread"+directFrom+" ORDER BY COALESCE(last_seq,0) DESC,v.created_at DESC LIMIT 200").bind(id).all<ListRow>();
+ const items=rows.results.map(row=>({...directProjection(row),lastMessage:row.preview!==null?{preview:row.preview.slice(0,160),sentAt:row.sent_at?.replace(' ','T')+'Z'}:null,lastActivityAt:(row.sent_at||row.created_at).replace(' ','T')+'Z',unread:row.unread}));
+ return {items,unread:items.reduce((sum,row)=>sum+row.unread,0)};
+}
+export async function handleConversations(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
+ try{
+  const identity=await authenticate(request,security);
+  const own=await load(db,identity);if(!own)throw error(403,'network_identity_required');
+  const id=own.id,path=new URL(request.url).pathname,method=request.method;
+  if(path==='/api/conversations'){
+   if(method==='GET')return Response.json(await directList(db,id));
+   const b=await readJson(request,512) as {handle?:unknown};
+   if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).length!==1||typeof b.handle!=='string'||!b.handle||b.handle.length>160)throw error(400,'invalid_conversation');
+   const peer=await db.prepare("SELECT n.id FROM net_identity_profiles n "+activeJoin+" WHERE n.handle=? COLLATE NOCASE AND "+activeNetwork).bind(b.handle).first<{id:string}>();
+   if(!peer||peer.id===id)throw error(403,'contact_required');
+   const contact=await relation(db,id,peer.id);
+   if(contact?.status!=='accepted')throw error(403,'contact_required');
+   const result=await db.prepare("INSERT INTO net_conversations(id,contact_id) SELECT ?,id FROM net_contacts WHERE id=? AND status='accepted' ON CONFLICT(contact_id) DO NOTHING").bind(crypto.randomUUID(),contact.id).run();
+   if(!result.success)throw error(503,'conversation_unavailable');
+   const v=await db.prepare("SELECT id FROM net_conversations WHERE contact_id=?").bind(contact.id).first<{id:string}>();
+   if(!v||!await findDirect(db,id,v.id))throw error(403,'contact_required');
+   return Response.json({conversationId:v.id});
+  }
+  const match=/^\/api\/conversations\/([0-9a-f-]{36})(?:\/(messages|read))?$/.exec(path);
+  if(!match)throw error(404,'conversation_not_found');
+  const v=await findDirect(db,id,match[1]);if(!v)throw error(404,'conversation_not_found');
+  if(!match[2])return Response.json({conversation:directProjection(v)});
+  if(match[2]==='read'){
+   const b=await readJson(request,256) as {through?:unknown};
+   if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).length!==1||typeof b.through!=='number'||!Number.isSafeInteger(b.through)||b.through<1)throw error(400,'invalid_read_position');
+   const message=await db.prepare("SELECT seq FROM net_messages WHERE conversation_id=? AND seq=?").bind(v.id,b.through).first<{seq:number}>();
+   if(!message)throw error(404,'message_not_found');
+   const result=await db.prepare("INSERT INTO net_conversation_reads(conversation_id,profile_id,last_seq) VALUES(?,?,?) ON CONFLICT(conversation_id,profile_id) DO UPDATE SET last_seq=MAX(last_seq,excluded.last_seq),updated_at=CURRENT_TIMESTAMP").bind(v.id,id,message.seq).run();
+   if(!result.success)throw error(503,'conversation_unavailable');
+   return Response.json({read:true});
+  }
+  if(method==='POST'){
+   const b=await readJson(request,20000) as {type?:unknown;body?:unknown;clientMessageId?:unknown};
+   if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!['type','body','clientMessageId'].includes(k))||b.type!=='text'||typeof b.body!=='string'||!b.body.trim()||b.body.trim().length>4000||typeof b.clientMessageId!=='string'||!b.clientMessageId||b.clientMessageId.length>100)throw error(400,'invalid_message');
+   const body=b.body.trim();
+   const result=await db.prepare("INSERT INTO net_messages(id,conversation_id,sender_id,client_message_id,body) SELECT ?,v.id,?,?,? FROM net_conversations v JOIN net_contacts c ON c.id=v.contact_id AND c.status='accepted' JOIN net_conversation_members m ON m.conversation_id=v.id AND m.profile_id=? WHERE v.id=? ON CONFLICT(conversation_id,sender_id,client_message_id) DO NOTHING").bind(crypto.randomUUID(),id,b.clientMessageId,body,id,v.id).run();
+   if(!result.success)throw error(503,'message_unavailable');
+   const message=await db.prepare("SELECT id,body FROM net_messages WHERE conversation_id=? AND sender_id=? AND client_message_id=?").bind(v.id,id,b.clientMessageId).first<{id:string;body:string}>();
+   if(!message)throw error(403,'contact_required');
+   if(message.body!==body)throw error(409,'message_id_conflict');
+   return Response.json({message:{id:message.id}},result.meta?.changes===1?201:200);
+  }
+  const rawLimit=Number(new URL(request.url).searchParams.get('limit')||100);
+  const limit=Number.isInteger(rawLimit)?Math.min(100,Math.max(1,rawLimit)):100;
+  const rows=await db.prepare("SELECT x.seq,x.id,x.body,x.sender_id,x.sent_at,n.display_name FROM net_messages x JOIN net_identity_profiles n ON n.id=x.sender_id WHERE x.conversation_id=? ORDER BY x.seq DESC LIMIT ?").bind(v.id,limit).all<{seq:number;id:string;body:string;sender_id:string;sent_at:string;display_name:string}>();
+  return Response.json({items:rows.results.map(x=>({id:x.id,seq:x.seq,body:x.body,sentAt:x.sent_at.replace(' ','T')+'Z',mine:x.sender_id===id,sender:{displayName:x.display_name}}))});
+ }catch(e){const failure=e instanceof InputError?e:error(503,'conversation_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
+}
