@@ -16,15 +16,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: JenLow-Code/core
-          ref: 24a51a54d2e457a195fb0c92de77af69c365848e
+          ref: 43e8726818f40d448239aeceefbd4a4dc9afab10
           path: .core
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npx --yes --package typescript@5.8.3 tsc --strict --target ES2022 --module commonjs --lib ES2022,DOM --outDir /tmp/network-talent-check api/network/src/index.ts api/network/src/profile.ts
-      - run: node --test api/network/test/talents.test.cjs api/network/test/contacts.test.cjs
+      - run: node --test api/network/test/talents.test.cjs api/network/test/contacts.test.cjs api/network/test/communication.test.cjs
         env:
           NETWORK_GATEWAY_JS: /tmp/network-talent-check/index.js
           NETWORK_TALENT_SQL: ${{ github.workspace }}/.core/database/network/0001_profile_talents.sql
           NETWORK_CONTACT_SQL: ${{ github.workspace }}/.core/database/network/0002_contact_codes.sql
+          NETWORK_PREFERENCES_SQL: ${{ github.workspace }}/.core/database/network/0003_preferences_notifications.sql
+          NETWORK_CONVERSATIONS_SQL: ${{ github.workspace }}/.core/database/network/0004_direct_conversations.sql
