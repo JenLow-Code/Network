@@ -442,3 +442,37 @@ export async function handleConversations(request:Request,db:ProfileDatabase,sec
   return Response.json({items:rows.results.map(x=>({id:x.id,seq:x.seq,body:x.body,sentAt:x.sent_at.replace(' ','T')+'Z',mine:x.sender_id===id,sender:{displayName:x.display_name}}))});
  }catch(e){const failure=e instanceof InputError?e:error(503,'conversation_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
 }
+
+// Private Bible bookmarks. Stored text is the reader's private snapshot, never a public publication.
+const bookmarkBooks:Record<string,string>={"Gen":"Genèse","Exod":"Exode","Lev":"Lévitique","Num":"Nombres","Deut":"Deutéronome","Josh":"Josué","Judg":"Juges","Ruth":"Ruth","1Sam":"1 Samuel","2Sam":"2 Samuel","1Kgs":"1 Rois","2Kgs":"2 Rois","1Chr":"1 Chroniques","2Chr":"2 Chroniques","Ezra":"Esdras","Neh":"Néhémie","Esth":"Esther","Job":"Job","Ps":"Psaumes","Prov":"Proverbes","Eccl":"Ecclésiaste","Song":"Cantique des cantiques","Isa":"Ésaïe","Jer":"Jérémie","Lam":"Lamentations","Ezek":"Ézéchiel","Dan":"Daniel","Hos":"Osée","Joel":"Joël","Amos":"Amos","Obad":"Abdias","Jonah":"Jonas","Mic":"Michée","Nah":"Nahum","Hab":"Habacuc","Zeph":"Sophonie","Hag":"Aggée","Zech":"Zacharie","Mal":"Malachie","Matt":"Matthieu","Mark":"Marc","Luke":"Luc","John":"Jean","Acts":"Actes","Rom":"Romains","1Cor":"1 Corinthiens","2Cor":"2 Corinthiens","Gal":"Galates","Eph":"Éphésiens","Phil":"Philippiens","Col":"Colossiens","1Thess":"1 Thessaloniciens","2Thess":"2 Thessaloniciens","1Tim":"1 Timothée","2Tim":"2 Timothée","Titus":"Tite","Phlm":"Philémon","Heb":"Hébreux","Jas":"Jacques","1Pet":"1 Pierre","2Pet":"2 Pierre","1John":"1 Jean","2John":"2 Jean","3John":"3 Jean","Jude":"Jude","Rev":"Apocalypse"};
+const bookmarkPath='/api/me/bible/bookmarks';
+function parseBookmarkId(value:unknown){
+ if(typeof value!=='string')throw error(400,'invalid_bookmark');
+ const match=/^bible:LSG1910:([A-Za-z0-9]+):([1-9][0-9]{0,2}):([1-9][0-9]{0,2})$/.exec(value);
+ if(!match||!Object.hasOwn(bookmarkBooks,match[1])||Number(match[2])>150||Number(match[3])>200)throw error(400,'invalid_bookmark');
+ return {id:value,reference:bookmarkBooks[match[1]]+' '+match[2]+':'+match[3]};
+}
+async function readBookmarks(db:ProfileDatabase,id:string){
+ const rows=await db.prepare("SELECT verse_id AS id,reference,edition,verse_text AS text,added_at FROM net_bible_bookmarks WHERE profile_id=? ORDER BY added_at DESC,verse_id").bind(id).all<{id:string;reference:string;edition:string;text:string;added_at:string}>();
+ return {items:rows.results.map(({added_at,...v})=>({...v,addedAt:added_at.replace(' ','T')+'Z'}))};
+}
+export async function handleBibleBookmarks(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
+ try{
+  const identity=await authenticate(request,security),own=await load(db,identity);if(!own)throw error(403,'network_identity_required');
+  const path=new URL(request.url).pathname;
+  if(request.method==='POST'){
+   const v=await readJson(request,20000) as Record<string,unknown>;
+   if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length!==2||typeof v.text!=='string'||!v.text.trim()||v.text.length>4000||v.text.includes('\\u0000'))throw error(400,'invalid_bookmark');
+   const {id,reference}=parseBookmarkId(v.id);
+   const result=await db.prepare("INSERT INTO net_bible_bookmarks(profile_id,verse_id,reference,edition,verse_text) SELECT ?,?,?,'Louis Segond 1910',? WHERE (SELECT COUNT(*) FROM net_bible_bookmarks WHERE profile_id=?)<2000 ON CONFLICT(profile_id,verse_id) DO NOTHING").bind(own.id,id,reference,v.text.trim(),own.id).run();
+   if(!result.success)throw error(503,'bookmarks_unavailable');
+   if(!await db.prepare("SELECT verse_id FROM net_bible_bookmarks WHERE profile_id=? AND verse_id=?").bind(own.id,id).first())throw error(409,'bookmark_limit');
+  }else if(request.method==='DELETE'){
+   let value:string;try{value=decodeURIComponent(path.slice(bookmarkPath.length+1));}catch{throw error(400,'invalid_bookmark');}
+   const {id}=parseBookmarkId(value);
+   const result=await db.prepare("DELETE FROM net_bible_bookmarks WHERE profile_id=? AND verse_id=?").bind(own.id,id).run();
+   if(!result.success)throw error(503,'bookmarks_unavailable');
+  }
+  return Response.json(await readBookmarks(db,own.id));
+ }catch(e){const failure=e instanceof InputError?e:error(503,'bookmarks_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
+}
