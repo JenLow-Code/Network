@@ -31,14 +31,14 @@ test('contact codes and consent: real SQLite, two accounts, privacy and cross-pr
  assert.equal((await call('POST','/api/me/contact-code','tools')).status,403);
  assert.equal((await call('GET','/api/users/bob','a')).status,404);
  const a=await ok('POST','/api/me/contact-code','a'),b=await ok('POST','/api/me/contact-code','b');
- assert.match(b.code,/^[0-9A-F]{4}(-[0-9A-F]{4}){4}$/);assert.notEqual(a.code,b.code);
+ assert.match(b.code,/^[0-9]{4}-[A-HJ-NP-Z]{4}$/);assert.notEqual(a.code,b.code);
  assert.equal((await ok('POST','/api/me/contact-code','b')).code,b.code);
- assert.equal((await call('POST','/api/contacts/lookup','a',{code:a.code})).status,400);
- assert.equal((await call('POST','/api/contacts/lookup','a',{code:'bob'})).status,400);
- assert.equal((await call('POST','/api/contacts/lookup','a',{code:'0000-0000-0000-0000-0000'})).status,404);
- const preview=await ok('POST','/api/contacts/lookup','a',{code:b.code.toLowerCase()});
- assert.equal(preview.member.displayName,'Bob');assert.equal(preview.member.avatarUrl,null);assert.ok(!('email' in preview.member));assert.ok(!('bio' in preview.member));
- const req=await ok('POST','/api/contacts/requests','a',{code:b.code},201),id=req.request.id;
+ assert.equal((await call('POST','/api/contacts/lookup','a',{code:b.code})).status,404);
+ assert.equal((await call('POST','/api/contacts/requests','a',{code:a.code})).status,400);
+ assert.equal((await call('POST','/api/contacts/requests','a',{code:'bob'})).status,400);
+ const unused=['0000-AAAA','0001-AAAA','0002-AAAA','0003-AAAA'].find(x=>x!==a.code&&x!==b.code);
+ assert.equal((await call('POST','/api/contacts/requests','a',{code:unused})).status,404);
+ const req=await ok('POST','/api/contacts/requests','a',{code:b.code.toLowerCase()},201),id=req.request.id;
  assert.equal(req.request.status,'pending');
  assert.equal((await call('POST','/api/contacts/requests','b',{code:a.code})).status,409);
  assert.equal((await call('PATCH','/api/contacts/requests/'+id,'a',{decision:'accept'})).status,404);
@@ -65,5 +65,10 @@ test('contact codes and consent: real SQLite, two accounts, privacy and cross-pr
  assert.equal((await ok('GET','/api/contacts','a')).requests.length,0);
  assert.equal((await ok('GET','/api/contacts','c')).items.length,0);
  assert.equal((await call('POST','/api/contacts/requests','a',{code:cc.code})).status,409);
+ // Attempts are persisted and enforced for a separate account, even for nonexistent codes.
+ const own=await ok('POST','/api/me/contact-code','c');
+ const missing=['0000-AAAA','0001-AAAA','0002-AAAA','0003-AAAA'].find(x=>![a.code,b.code,own.code].includes(x));
+ for(let i=0;i<10;i++)assert.equal((await call('POST','/api/contacts/requests','c',{code:missing})).status,404);
+ assert.equal((await call('POST','/api/contacts/requests','c',{code:missing})).status,429);
  raw.close();
 });
