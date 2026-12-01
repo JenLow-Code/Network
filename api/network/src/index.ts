@@ -44,7 +44,7 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   const talentDetail=/^\/api\/me\/talents\/[^/]+$/.test(url.pathname);
   const talentCatalogue=url.pathname==='/api/talents';
   const talentRoute=talentCollection||talentDetail||talentCatalogue;
-  const contactMethod=url.pathname==='/api/me/contact-code'||url.pathname==='/api/contacts/lookup'||url.pathname==='/api/contacts/requests'?'POST':url.pathname==='/api/contacts'?'GET':/^\/api\/contacts\/requests\/[0-9a-f-]{36}$/.test(url.pathname)?'PATCH':null;
+  const contactMethod=url.pathname==='/api/me/contact-code'||url.pathname==='/api/contacts/requests'?'POST':url.pathname==='/api/contacts'?'GET':/^\/api\/contacts\/requests\/[0-9a-f-]{36}$/.test(url.pathname)?'PATCH':null;
   const memberRoute=/^\/api\/users\/[^/]+$/.test(url.pathname);
   const route=routes.get(url.pathname);
   if(request.method==='OPTIONS'){
