@@ -3,7 +3,7 @@ import React,{useState} from 'react';
 import {ActivityIndicator,Pressable,ScrollView,View,useWindowDimensions} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {Ionicons} from '@expo/vector-icons';
-import {router,useLocalSearchParams} from 'expo-router';
+import {Redirect,router,useLocalSearchParams} from 'expo-router';
 import {InlineProfileField} from '@/components/profile/InlineProfileField';
 import {NetworkContactCode} from '@/components/profile/NetworkContactCode';
 import {EditableProfileAvatar} from '@/components/profile/EditableProfileAvatar';
@@ -18,7 +18,6 @@ import {ProfileTalents} from '@/components/profile/ProfileTalents';
 import {ProfilePublications} from '@/components/profile/ProfilePublications';
 import {MusicLibrary} from '@/components/profile/ProfileMusic';
 import {Prayers} from '@/components/profile/ProfilePrayers';
-import {ProfileMarkedVerses} from '@/components/profile/ProfileMarkedVerses';
 import {Settings} from '@/components/profile/ProfileSettings';
 import {personalFeatures} from '@/domain/personalShortcuts';
 import {openPersonalFeature} from '@/components/navigation/openPersonalFeature';
@@ -39,6 +38,7 @@ export default function Profile(){
   const personal=personalFeatures;
   const detail=section==='music'||section==='bible'||section==='prayers'||section==='settings'||section==='publications';
   const title=section==='settings'?'Paramètres du compte':section==='publications'?'Mes publications':personalFeatures.find(p=>p.id===section)?.title||'Mon profil';
+  if(section==='bible')return <Redirect href="/bible-library"/>;
   return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{...workspaceCanvas(width),paddingTop:12,paddingBottom:ws.desktop?100:75,gap:16}}>
       <PageHeader title={detail?title:'Mon profil'}/>
@@ -46,11 +46,6 @@ export default function Profile(){
         {detail?<View style={{gap:16}}>
           {section==='music'?<MusicLibrary embedded contentWidth={contentWidth}/>:null}
           {section==='prayers'?<Prayers/>:null}
-          {section==='bible'?<>
-            <Pressable onPress={()=>router.push('/bible-library')} accessibilityRole="button" style={{flexDirection:'row',alignItems:'center',gap:10,padding:14,borderWidth:1,borderColor:theme.border,borderRadius:10}}>
-              <Ionicons name="book-outline" size={23} color="#B88962"/><Text style={{flex:1,fontSize:15,fontWeight:'600',color:theme.foreground}}>Lire la Bible</Text><Ionicons name="chevron-forward" size={17} color={theme.muted}/>
-            </Pressable><ProfileMarkedVerses/>
-          </>:null}
           {section==='publications'?<ProfilePublications contentWidth={contentWidth}/>:null}
           {section==='settings'?<>
             <Settings/>

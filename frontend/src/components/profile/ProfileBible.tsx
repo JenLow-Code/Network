@@ -8,7 +8,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { PageHeader } from '@/components/navigation/PageHeader';
 import { Nav } from '@/components/navigation/Nav';
 import { useAppTheme } from '@/theme/AppTheme';
-import { useApp } from '@/context/AppContext';
+import { useApp, type FireBibleVerse } from '@/context/AppContext';
+import {ProfileMarkedVerses,markedVerseLocation} from './ProfileMarkedVerses';
 import { workspaceCanvas } from '@/theme/workspaceLayout';
 import BiblePassagePicker from '@/components/bible/BiblePassagePicker';
 import BibleSaveDestinationModal from '@/components/bible/BibleSaveDestinationModal';
@@ -24,7 +25,9 @@ export function BibleLibraryScreen(){
   const {width,height}=useWindowDimensions();
   const compact=width<720;
   const [complete,setComplete]=useState(false);
-  const {fireBibleVerses,saveBibleVerseToFire}=useApp();
+  const {fireBibleVerses,saveBibleVerseToFire,bibleBookmarks}=useApp();
+  const [bookmarksOpen,setBookmarksOpen]=useState(false);
+  const [readerRevision,setReaderRevision]=useState(0);
   const params=useLocalSearchParams<{book?:string;chapter?:string;verse?:string}>();
   const book=BIBLE_BOOKS.find(([code])=>code===params.book)?.[0];
   const chapter=Number(params.chapter),verse=Number(params.verse);
@@ -63,10 +66,20 @@ export function BibleLibraryScreen(){
   };
   const selectedId=selected?'bible:'+BIBLE_EDITION_CODE+':'+selected.bookCode+':'+selected.chapter+':'+selected.verse:'';
   const marked=fireBibleVerses.some(item=>item.id===selectedId);
-  const mark=()=>{
-    if(!selected||marked)return;
-    saveBibleVerseToFire({id:selectedId,reference:bibleReference(selected),edition:BIBLE_EDITION,text:selected.text,addedAt:new Date().toISOString()});
-    setNotice('Verset marqué : retrouve-le dans Ma Bible sur ton profil et dans ta liste Fire.');setSavedTarget(null);
+  const mark=async()=>{
+    if(!selected||marked||bibleBookmarks.busy)return;
+    const ok=await saveBibleVerseToFire({id:selectedId,reference:bibleReference(selected),edition:BIBLE_EDITION,text:selected.text,addedAt:new Date().toISOString()});
+    setNotice(ok?'Verset marqué : retrouve-le dans Ma Bible et dans ta liste Fire.':'Enregistrement du verset non confirmé. Réessaie.');setSavedTarget(null);
+  };
+  const toggleBookmarks=()=>{
+    if(!bookmarksOpen){setLanguageOpen(false);void bibleBookmarks.refresh();}
+    setBookmarksOpen(v=>!v);
+  };
+  const openBookmark=(saved:FireBibleVerse)=>{
+    const target=markedVerseLocation(saved);
+    if(!target.book||!target.chapter||!target.verse){setNotice('Référence du verset indisponible.');return;}
+    setSelected(null);setNotice('');setSavedTarget(null);setBookmarksOpen(false);
+    router.setParams(target);setReaderRevision(v=>v+1);
   };
   const share=()=>{
     if(!selected)return;
@@ -116,6 +129,12 @@ export function BibleLibraryScreen(){
               <Ionicons name={complete?'checkmark-circle-outline':'download-outline'}
                 size={19} color={complete?theme.muted:theme.foreground}/>}
           </Pressable>
+          <Pressable onPress={toggleBookmarks} accessibilityRole="button"
+            accessibilityLabel={bookmarksOpen?'Revenir à la lecture':'Voir mes versets marqués'}
+            accessibilityState={{expanded:bookmarksOpen}}
+            style={{width:36,height:36,borderRadius:9,borderWidth:1,borderColor:bookmarksOpen?theme.accent:theme.border,backgroundColor:theme.surface,alignItems:'center',justifyContent:'center'}}>
+            <Ionicons name={bookmarksOpen?'bookmark':'bookmark-outline'} size={19} color={bookmarksOpen?theme.accent:theme.foreground}/>
+          </Pressable>
         </View>
         {languageOpen?<View style={{borderWidth:1,borderColor:theme.border,
           backgroundColor:theme.surface,borderRadius:10,paddingVertical:4,
@@ -142,19 +161,25 @@ export function BibleLibraryScreen(){
       </View>
 
       {/* The search, book navigation and chapter occupy the first usable space. */}
-      <BiblePassagePicker key={location?location.bookCode+':'+location.chapter+':'+location.verse:'default'}
+      {bookmarksOpen?<View style={{gap:12}}>
+        <Text accessibilityRole="header" style={{fontSize:18,fontWeight:'700',color:theme.foreground}}>Mes versets marqués</Text>
+        <ProfileMarkedVerses showAll onOpen={openBookmark}/>
+      </View>:null}
+      <View style={{display:bookmarksOpen?'none':'flex'}}>
+      <BiblePassagePicker key={readerRevision+':'+(location?location.bookCode+':'+location.chapter+':'+location.verse:'default')}
         initialLocation={location}
         onSelect={verse=>{setSelected(verse);setNotice('');setSavedTarget(null);}}
         showHeading={false} showHint={false}
         selectedPassage={selected}
         readerMaxHeight={Math.min(660,Math.max(280,height-(compact?280:215)))}/>
+      </View>
 
-      {notice&&!selected?<Text accessibilityRole="alert"
+      {notice&&(!selected||bookmarksOpen)?<Text accessibilityRole="alert"
         style={{fontSize:12,lineHeight:19,color:theme.muted}}>{notice}</Text>:null}
     </>;
     const selection=<>
     {/* The selection remains visible while the chapter scrolls independently. */}
-    {selected?<View style={{backgroundColor:theme.surface,borderTopWidth:1,
+    {selected&&!bookmarksOpen?<View style={{backgroundColor:theme.surface,borderTopWidth:1,
       borderTopColor:theme.border}}>
       <View style={{...workspaceCanvas(width),paddingTop:10,paddingBottom:11,
         flexDirection:compact?'column':'row',gap:compact?9:16,
@@ -188,7 +213,7 @@ export function BibleLibraryScreen(){
           </Pressable>:null}
         </View>
         <View style={{flexDirection:'row',gap:8,alignItems:'center',flexWrap:'wrap'}}>
-          <Pressable onPress={mark} disabled={marked} accessibilityRole="button" accessibilityLabel={marked?'Verset déjà marqué':'Marquer le verset dans Ma Bible et Fire'} accessibilityState={{disabled:marked,selected:marked}} style={{minHeight:42,paddingHorizontal:12,borderWidth:1,borderColor:theme.border,borderRadius:9,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6}}>
+          <Pressable onPress={()=>void mark()} disabled={marked||bibleBookmarks.busy} accessibilityRole="button" accessibilityLabel={marked?'Verset déjà marqué':'Marquer le verset dans Ma Bible et Fire'} accessibilityState={{disabled:marked||bibleBookmarks.busy,selected:marked}} style={{minHeight:42,paddingHorizontal:12,borderWidth:1,borderColor:theme.border,borderRadius:9,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6}}>
             <Ionicons name={marked?'bookmark':'bookmark-outline'} size={17} color={theme.accent}/><Text style={{fontSize:12,fontWeight:'700',color:theme.foreground}}>{marked?'Marqué':'Marquer'}</Text>
           </Pressable>
           <Pressable onPress={share} accessibilityRole="button"

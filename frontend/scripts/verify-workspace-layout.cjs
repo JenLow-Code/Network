@@ -448,8 +448,11 @@ if(/<Image|LinearGradient|filter=|blur\(/.test(aspirationIcon)){
   process.exitCode=1;
 }
 
-// The private profile is a collection of bookmarks, never a full Bible reader.
-if(!personalProfile.includes('<ProfileMarkedVerses/>')||personalProfile.includes('<BibleLibraryScreen')||!personalProfile.includes('borderWidth:1,borderColor:theme.border')||!read('src/components/profile/ProfileMarkedVerses.tsx').includes('fireBibleVerses')||!read('src/components/profile/ProfileBible.tsx').includes('initialLocation={location}')){console.error('Personal Bible bookmark navigation or section border regression.');process.exitCode=1;}
+// Direct reader access, shared actual bookmark list, and legacy profile redirect.
+const bibleReader=read('src/components/profile/ProfileBible.tsx');
+const markedVerses=read('src/components/profile/ProfileMarkedVerses.tsx');
+const bibleEntry=read('src/components/navigation/openPersonalFeature.ts');
+if(!bibleEntry.includes("case 'bible':router.push('/bible-library')")||!personalProfile.includes('<Redirect href="/bible-library"/>')||personalProfile.includes('<BibleLibraryScreen')||!markedVerses.includes('fireBibleVerses')||!markedVerses.includes('showAll||all?verses:verses.slice(0,3)')||!bibleReader.includes('<ProfileMarkedVerses showAll onOpen={openBookmark}/>')||!bibleReader.includes('initialLocation={location}')||!bibleReader.includes('router.setParams(target)')||bibleReader.indexOf('onPress={toggleBookmarks}')<bibleReader.indexOf('onPress={download}')||!read('src/context/AppContext.tsx').includes('fireBibleVerses:bibleBookmarks.items')||!read('src/lib/api/useBibleBookmarks.ts').includes("'/api/me/bible/bookmarks'")){console.error('Direct Bible reader and private bookmark list regression.');process.exitCode=1;}
 
 
 // Accepted Network identity interactions must survive visual redesigns.
