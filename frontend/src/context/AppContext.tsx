@@ -1,4 +1,6 @@
 import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {DEFAULT_HEADER_SLOTS,parseHeaderSlots,type HeaderSlots} from '@/domain/headerShortcuts';
 import {Alert,Platform} from 'react-native';
 import {useAuth} from './AuthProvider';
 import {api} from '@/lib/api/client';
@@ -12,6 +14,9 @@ export type FireBibleVerse = {
 };
 type ProfileChanges = { name: string; bio: string; city: string; church: string };
 type AppState = {
+  headerSlots:HeaderSlots;
+  headerSlotsReady:boolean;
+  saveHeaderSlots:(slots:HeaderSlots)=>Promise<boolean>;
   rejectedContacts: string[];
   rejectContact: (name: string) => void;
   signedIn: boolean;
@@ -83,6 +88,15 @@ export function Provider({children}:{children:React.ReactNode}){
 function AccountProvider({children}:{children:React.ReactNode}){
   const {user,signOut}=useAuth();
   const email=user?.email||'';
+  const [headerSlots,setHeaderSlots]=useState<HeaderSlots>(DEFAULT_HEADER_SLOTS);
+  const [headerSlotsReady,setHeaderSlotsReady]=useState(false);
+  const headerWriteLock=useRef(false);
+  const headerKey=user?.id?'jenlow.network.header-shortcuts.v1.'+user.id:null;
+  useEffect(()=>{
+    let live=true;
+    if(headerKey)void AsyncStorage.getItem(headerKey).then(value=>{if(live)setHeaderSlots(parseHeaderSlots(value));}).catch(()=>{}).finally(()=>{if(live)setHeaderSlotsReady(true);});
+    return()=>{live=false;};
+  },[headerKey]);
   const [profile,setProfile]=useState<ProfileResponse['user']|null>(null);
   const profileWrites=useRef<Promise<unknown>>(Promise.resolve());
   const [networkAvatar,setNetworkAvatar]=useState<string|null>(null);
@@ -147,6 +161,11 @@ function AccountProvider({children}:{children:React.ReactNode}){
   const folderPath=(id:string)=>'/api/me/fire/folders/'+encode(id);
   const publicationPath=(id:string)=>'/api/publications/'+encode(id);
   const value:AppState={
+    headerSlots,headerSlotsReady,saveHeaderSlots:async slots=>{
+      if(!headerKey||!headerSlotsReady||headerWriteLock.current||slots[0]===slots[1])return false;
+      headerWriteLock.current=true;
+      try{await AsyncStorage.setItem(headerKey,JSON.stringify(slots));if(profileAlive.current)setHeaderSlots(slots);return true;}catch{return false;}finally{headerWriteLock.current=false;}
+    },
     signedIn:!!user,email,name:profile?.displayName||(typeof user?.user_metadata?.display_name==='string'?user.user_metadata.display_name:''),bio:profile?.bio||'',city:profile?.city||'',church:profile?.church||'',profileError,
     avatarUrl:networkAvatar||(typeof user?.user_metadata?.avatar_url==='string'&&user.user_metadata.avatar_url.trim()?user.user_metadata.avatar_url:undefined),
     avatarError,

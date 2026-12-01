@@ -27,6 +27,7 @@ const interests = ['Tandem', 'Enseigner', 'Apprendre'];
 const TALENT_NAMES=[...new Set([
   'Batterie','Chant','Piano',...DREAM_TALENT_CHOICES.map(item=>item.title),
 ])];
+const searchKey=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('fr');
 const talentArt = (name: string): TalentIllustration | undefined => {
  const s=name.toLocaleLowerCase('fr');
  if(s.includes('batt'))return 'drums';
@@ -49,6 +50,8 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
   const [loaded, setLoaded] = useState(false);
   const [managing,setManaging]=useState(initiallyManaging);
   const [newTalent, setNewTalent] = useState('');
+  const search=searchKey(newTalent);
+  const suggestions=TALENT_NAMES.filter(name=>!search||searchKey(name).startsWith(search)||searchKey(name).includes(search)).sort((a,b)=>Number(searchKey(b).startsWith(search))-Number(searchKey(a).startsWith(search))||a.localeCompare(b,'fr'));
   const [newLevel,setNewLevel]=useState(-1);
   const [newDescription,setNewDescription]=useState('');
   const [newInterests,setNewInterests]=useState<string[]>([]);
@@ -124,7 +127,7 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
               {t.description?<Text numberOfLines={2} style={{fontSize:11,lineHeight:16,color:theme.foreground}}>{t.description}</Text>:null}
               <View style={{flexDirection:'row',alignItems:'center',gap:5}}><Text numberOfLines={1} style={{flex:1,fontSize:10,color:theme.muted}}>{t.description?'Mon intention':'Personnaliser'}</Text><Ionicons name="arrow-forward-outline" size={12} color={theme.muted}/></View>
             </Pressable></View>)}
-          <Pressable accessibilityRole="button" accessibilityLabel="Ajouter un talent" onPress={()=>{setError('');setAddTalentOpen(true);}}
+          <Pressable accessibilityRole="button" accessibilityLabel="Ajouter un talent" onPress={()=>{setError('');setTalentPickerOpen(true);setAddTalentOpen(true);}}
             style={{width:cardWidth,minHeight:cardWidth,borderRadius:10,borderWidth:1.5,
               borderStyle:'dashed',borderColor:'#27845B',backgroundColor:theme.surface,
               alignItems:'center',justifyContent:'center',alignSelf:'flex-start'}}>
@@ -161,42 +164,21 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
                 <Ionicons name="close-outline" size={23} color={theme.foreground}/>
               </Pressable>
             </View>
-            <Pressable accessibilityRole="button"
-              accessibilityLabel="Choisir un talent dans la liste"
-              accessibilityState={{expanded:talentPickerOpen}}
-              onPress={()=>setTalentPickerOpen(value=>!value)}
-              style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',
-                minHeight:45,paddingHorizontal:13,borderWidth:1,
-                borderColor:theme.border,borderRadius:10}}>
-              <Text style={{fontSize:13,fontWeight:'600',color:theme.foreground}}>
-                {TALENT_NAMES.includes(newTalent)?newTalent:'Choisir un talent'}
-              </Text>
-              <Ionicons name={talentPickerOpen?'chevron-up':'chevron-down'} size={18}
-                color={theme.muted}/>
-            </Pressable>
-            {talentPickerOpen?<ScrollView nestedScrollEnabled
-              keyboardShouldPersistTaps="handled" style={{maxHeight:190}}
-              contentContainerStyle={{gap:2}}>
-              {TALENT_NAMES.map(name=><Pressable key={name}
-                onPress={()=>{setNewTalent(name);setTalentPickerOpen(false);
-                  setAddLanguageError(false);}}
-                accessibilityRole="button" accessibilityLabel={'Sélectionner '+name}
-                accessibilityState={{selected:newTalent===name}}
-                style={{minHeight:40,flexDirection:'row',alignItems:'center',
-                  paddingHorizontal:12,borderRadius:8,
-                  backgroundColor:newTalent===name?
-                    (theme.dark?'#452B36':'#FAEDF2'):'transparent'}}>
+            <TextInput value={newTalent} onChangeText={value=>{setNewTalent(value);setTalentPickerOpen(true);setAddLanguageError(false);}} maxLength={70}
+              onFocus={()=>setTalentPickerOpen(true)}
+              accessibilityLabel="Rechercher ou saisir un talent"
+              placeholder="Rechercher un talent (ex. Piano)"
+              style={{borderWidth:1,borderColor:theme.border,borderRadius:10,padding:13,color:theme.foreground,fontSize:14}}/>
+            {talentPickerOpen?<ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{maxHeight:190}} contentContainerStyle={{gap:2}}>
+              {suggestions.map(name=><Pressable key={name}
+                onPress={()=>{setNewTalent(name);setTalentPickerOpen(false);setAddLanguageError(false);}}
+                accessibilityRole="button" accessibilityLabel={'Sélectionner '+name} accessibilityState={{selected:newTalent===name}}
+                style={{minHeight:40,flexDirection:'row',alignItems:'center',paddingHorizontal:12,borderRadius:8,backgroundColor:newTalent===name?(theme.dark?'#452B36':'#FAEDF2'):'transparent'}}>
                 <Text style={{flex:1,fontSize:13,color:theme.foreground}}>{name}</Text>
                 {newTalent===name?<Ionicons name="checkmark" color="#CB245C" size={17}/>:null}
               </Pressable>)}
+              {search&&!suggestions.length?<Text style={{padding:10,color:theme.muted,fontSize:12}}>Aucun résultat dans la liste. Tu peux conserver ton talent personnalisé.</Text>:null}
             </ScrollView>:null}
-            <Text style={{fontSize:11,color:theme.muted}}>
-              Ou écris un talent personnalisé :
-            </Text>
-            <TextInput value={newTalent} onChangeText={setNewTalent} maxLength={70}
-              placeholder="Ex. Guitare, photographie, chant…"
-              style={{borderWidth:1,borderColor:theme.border,borderRadius:10,
-                padding:13,color:theme.foreground,fontSize:14}}/>
             {newTalent.trim().toLocaleLowerCase('fr')==='traducteur'?<TranslatorLanguageFields
               sourceLanguage={newSourceLanguage} targetLanguage={newTargetLanguage}
               onChangeSource={v=>{setNewSourceLanguage(v);setAddLanguageError(false);}}

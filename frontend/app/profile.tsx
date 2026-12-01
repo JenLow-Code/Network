@@ -21,7 +21,7 @@ import {ProfileMarkedVerses} from '@/components/profile/ProfileMarkedVerses';
 import {Settings} from '@/components/profile/ProfileSettings';
 
 const personal=[
-  {id:'music',title:'Ma musique',subtitle:'Créer et collaborer',icon:'musical-note-outline',color:'#7364A6'},
+  {id:'music',title:'Ma musique',subtitle:'Ma bibliothèque musicale',icon:'musical-note-outline',color:'#7364A6'},
   {id:'bible',title:'Ma Bible',subtitle:'Lire, étudier et méditer',icon:'book-outline',color:'#B88962'},
   {id:'prayers',title:'Mes prières',subtitle:'Mon cheminement spirituel',icon:'heart-outline',color:'#C83D77'},
   {id:'fire',title:'Ma Fire List',subtitle:'Retrouver mes inspirations',icon:'flame-outline',color:'#CB245C'},
@@ -89,6 +89,7 @@ export default function Profile(){
               </Pressable>)}
             </View>
           </View>
+          <Pressable onPress={()=>router.push('/space')} accessibilityRole="button" style={{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:10}}><Ionicons name="chatbubble-outline" size={18} color={theme.muted}/><Text style={{flex:1,fontSize:13,color:theme.muted}}>Mes messages</Text><Ionicons name="chevron-forward" size={15} color={theme.muted}/></Pressable>
           <Pressable onPress={()=>open('settings')} accessibilityRole="button" style={{marginTop:12,borderTopWidth:1,borderColor:theme.border,paddingVertical:17,flexDirection:'row',alignItems:'center',gap:10}}>
             <Text style={{flex:1,fontSize:13,color:theme.muted}}>Paramètres du compte</Text><Ionicons name="settings-outline" size={18} color={theme.muted}/>
           </Pressable>

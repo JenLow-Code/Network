@@ -6,6 +6,7 @@ import { router } from 'expo-router';
 import { useApp } from '@/context/AppContext';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useLocale, Language, LANGUAGE_KEY } from '@/i18n/locale';
+import {HEADER_SHORTCUTS,type HeaderSlots,type HeaderShortcut} from '@/domain/headerShortcuts';
 import { readMusicLibraryLayout, writeMusicLibraryLayout, type MusicLibraryLayout } from '@/domain/musicLibraryPreferences';
 const choices: { id: Language; label: string }[] = [
   { id: 'fr', label: 'Français' },
@@ -15,7 +16,19 @@ const choices: { id: Language; label: string }[] = [
 ];
 export function Settings({onMusicLayoutChange}: {onMusicLayoutChange?:(value:MusicLibraryLayout)=>void}) {
   const { language, setLanguage, t, tr } = useLocale();
-  const { logout, email } = useApp();
+  const { logout, email,headerSlots,headerSlotsReady,saveHeaderSlots } = useApp();
+  const [shortcutBusy,setShortcutBusy]=useState(false);
+  const [shortcutError,setShortcutError]=useState('');
+  const chooseShortcut=async(slot:0|1,id:HeaderShortcut)=>{
+    if(shortcutBusy||!headerSlotsReady)return;
+    const next:HeaderSlots=[...headerSlots];
+    if(next[slot]===id)return;
+    const other=slot===0?1:0;
+    if(next[other]===id)next[other]=next[slot];
+    next[slot]=id;
+    setShortcutBusy(true);setShortcutError('');
+    try{if(!await saveHeaderSlots(next))setShortcutError('Impossible d’enregistrer les raccourcis.');}finally{setShortcutBusy(false);}
+  };
   const [musicLayout, setMusicLayout] = useState<MusicLibraryLayout>('cards');
   useEffect(() => {
     let live = true;
@@ -97,6 +110,16 @@ export function Settings({onMusicLayoutChange}: {onMusicLayoutChange?:(value:Mus
             </Pressable>
           ))}
         </View>
+        <Text style={{fontSize:16,fontWeight:'700',color:foreground,marginTop:30,marginBottom:10}}>Mes raccourcis</Text>
+        <Text style={{fontSize:12,color:muted,marginBottom:12}}>Choisis les deux icônes de l’en-tête. Les autres espaces restent accessibles depuis ton profil. Préférence enregistrée sur cet appareil.</Text>
+        {([0,1] as const).map(slot=><View key={slot} style={{gap:8,marginBottom:12}}>
+          <Text style={{fontSize:13,fontWeight:'600',color:foreground}}>Raccourci {slot+1}</Text>
+          <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{HEADER_SHORTCUTS.map(option=><Pressable key={option.id} accessibilityRole="radio" accessibilityState={{selected:headerSlots[slot]===option.id,disabled:shortcutBusy||!headerSlotsReady}} disabled={shortcutBusy||!headerSlotsReady} onPress={()=>void chooseShortcut(slot,option.id)}
+            style={{flexDirection:'row',alignItems:'center',gap:7,padding:11,borderWidth:1,borderRadius:9,borderColor:headerSlots[slot]===option.id?'#CB245C':border}}>
+            <Ionicons name={option.icon} size={18} color={headerSlots[slot]===option.id?'#CB245C':foreground}/><Text style={{fontSize:12,color:foreground}}>{option.label}</Text>
+          </Pressable>)}</View>
+        </View>)}
+        {!!shortcutError&&<Text accessibilityRole="alert" style={{fontSize:12,color:muted}}>{shortcutError}</Text>}
         <Text style={{ fontSize: 16, fontWeight: '700', color: foreground, marginTop: 30, marginBottom: 10 }}>
           Affichage de mes morceaux
         </Text>

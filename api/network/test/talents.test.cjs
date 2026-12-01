@@ -44,6 +44,18 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await call('DELETE','/api/me/talents/'+id,'a')).status,200);
  assert.equal((await (await call('GET','/api/me/talents','a')).json()).items.length,1);
  const name=await call('PATCH','/api/me','a',{displayName:'Alice Network',church:'Église',bio:'Description'});assert.equal(name.status,200,await name.clone().text());assert.equal((await name.json()).user.displayName,'Alice Network');
+ assert.equal((await call('GET','/api/users/alice','b')).status,404);
+ assert.equal((await call('GET','/api/users/alice',null)).status,401);
+ assert.equal((await call('PATCH','/api/me','a',{profileVisibility:'members'})).status,200);
+ const visitor=await (await call('GET','/api/users/alice','b')).json();
+ const owner=await (await call('GET','/api/users/alice','a')).json();
+ assert.equal(visitor.profile.isSelf,false);assert.equal(owner.profile.isSelf,true);
+ assert.equal(visitor.profile.church,null);assert.equal(visitor.profile.email,undefined);
+ assert.deepEqual({...owner.profile,isSelf:false},visitor.profile);
+ raw.prepare("UPDATE net_profile_talents SET visibility='private' WHERE profile_id=?").run('na');
+ assert.equal((await (await call('GET','/api/users/alice','b')).json()).profile.talents.length,0);
+ assert.equal((await (await call('GET','/api/users/alice','a')).json()).profile.talents.length,0);
+ assert.equal((await call('GET','/api/users/alice','tools')).status,403);
  const photo='data:image/jpeg;base64,/9j/2Q==';
  const avatar=await call('PATCH','/api/me/avatar','a',photo);assert.equal(avatar.status,200,await avatar.clone().text());
  assert.equal((await (await call('GET','/api/me/avatar','a')).json()).avatar,photo);

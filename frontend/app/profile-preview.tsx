@@ -15,12 +15,14 @@ export default function ProfilePreview(){
   const {width}=useWindowDimensions();
   const [handle,setHandle]=useState<string|null>(null);
   const [failed,setFailed]=useState(false);
+  const [privateProfile,setPrivateProfile]=useState(false);
   const [attempt,setAttempt]=useState(0);
   useEffect(()=>{
-    let active=true;setHandle(null);setFailed(false);
-    void api<{user:{handle:string;email:string}}>('/api/me',{auth:'required'}).then(result=>{
+    let active=true;setHandle(null);setFailed(false);setPrivateProfile(false);
+    void api<{user:{handle:string;email:string;profileVisibility:string}}>('/api/me',{auth:'required'}).then(result=>{
       if(!active)return;
       if(!result.user?.handle||result.user.email.toLowerCase()!==email.toLowerCase()){setFailed(true);return;}
+      if(result.user.profileVisibility==='private'){setPrivateProfile(true);return;}
       setHandle(result.user.handle);
     }).catch(()=>{if(active)setFailed(true);});
     return()=>{active=false;};
@@ -29,7 +31,7 @@ export default function ProfilePreview(){
   return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
     <ScrollView contentContainerStyle={{...workspaceCanvas(width),paddingTop:12,paddingBottom:85,gap:16}}>
       <PageHeader title="Profil public"/>
-      {failed?<><Text style={{color:theme.muted}}>Impossible de charger l’aperçu public.</Text><Pressable onPress={()=>setAttempt(v=>v+1)} accessibilityRole="button"><Text style={{color:'#CB245C'}}>Réessayer</Text></Pressable></>:<ActivityIndicator color={theme.foreground}/>}
+      {privateProfile?<Text style={{color:theme.muted}}>Ton profil est privé : les autres membres ne peuvent pas le consulter.</Text>:failed?<><Text style={{color:theme.muted}}>Impossible de charger l’aperçu public.</Text><Pressable onPress={()=>setAttempt(v=>v+1)} accessibilityRole="button"><Text style={{color:'#CB245C'}}>Réessayer</Text></Pressable></>:<ActivityIndicator color={theme.foreground}/>}
     </ScrollView><Nav/>
   </SafeAreaView>;
 }

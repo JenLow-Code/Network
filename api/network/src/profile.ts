@@ -192,3 +192,21 @@ export async function handleOwnTalents(request:Request,db:ProfileDatabase,securi
   return Response.json(await ownTalentList(db,identity));
  }catch(e){const failure=e instanceof InputError?e:error(503,'talent_service_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
 }
+
+// Read-only projection for authenticated Network visitors and the owner's preview.
+// Never return account email, private profile fields, private talents or hidden church.
+export async function handlePublicProfile(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
+ try{
+  const identity=await authenticate(request,security);
+  let handle:string;try{handle=decodeURIComponent(new URL(request.url).pathname.split('/').pop()||'');}catch{throw error(404,'profile_not_found');}
+  if(!handle||handle.length>160||/[\u0000-\u001f\/]/u.test(handle))throw error(404,'profile_not_found');
+  const row=await db.prepare(`SELECT n.id,n.user_id,n.handle,n.display_name,n.bio,n.church_name,n.profile_visibility,n.show_church,n.discoverable,a.image
+   FROM net_identity_profiles n ${activeJoin} LEFT JOIN net_profile_avatars a ON a.profile_id=n.id
+   WHERE n.handle=? COLLATE NOCASE AND p.product='network' AND p.status='active' AND u.account_status='active'
+   AND n.profile_visibility IN ('public','members')`).bind(handle).first<Profile&{image:string|null}>();
+  if(!row)throw error(404,'profile_not_found');
+  const rows=await db.prepare("SELECT id,name,level,description,can_teach,wants_to_learn,wants_tandem FROM net_profile_talents WHERE profile_id=? AND visibility IN ('public','members') ORDER BY created_at,id").bind(row.id).all<TalentRow>();
+  const levels=['Grand débutant','Quelques notions','Intermédiaire','Avancé','Professionnel'];
+  return Response.json({profile:{id:row.id,handle:row.handle,displayName:row.display_name,avatarUrl:row.image,church:row.show_church?row.church_name:null,bio:row.bio,city:null,isSelf:row.user_id===identity.id,isDemo:false,featured:null,talents:rows.results.map(t=>({talentId:t.id,showcaseId:null,name:t.name,level:t.level,levelLabel:levels[t.level-1]??null,illustration:null,description:t.description,experience:null,seeking:[...(t.wants_tandem?['Tandem']:[]),...(t.can_teach?['Enseigner']:[]),...(t.wants_to_learn?['Apprendre']:[])]}))}});
+ }catch(e){const failure=e instanceof InputError?e:error(503,'profile_service_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
+}
