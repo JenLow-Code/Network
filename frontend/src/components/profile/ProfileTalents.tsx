@@ -11,11 +11,11 @@ import { DREAM_TALENT_CHOICES } from '@/components/dream/dreamTalentCatalog';
 import { TranslatorLanguageFields } from '@/components/talent/TranslatorLanguageFields';
 import type { TalentIllustration } from '@/components/talent/TalentArt';
 
-type Talent = { talentId: string; name: string; level: number; interests: string[]; description?: string; sourceLanguage?: string; targetLanguage?: string };
-type ApiTalent={talentId:string;name:string;level:number;description?:string|null;canTeach:boolean;wantsToLearn:boolean;wantsTandem:boolean;sourceLanguage?:string|null;targetLanguage?:string|null};
+type Talent = { talentId: string; name: string; level: number; interests: string[]; description?: string; sourceLanguage?: string; targetLanguage?: string; translationBidirectional?:boolean };
+type ApiTalent={talentId:string;name:string;level:number;description?:string|null;canTeach:boolean;wantsToLearn:boolean;wantsTandem:boolean;sourceLanguage?:string|null;targetLanguage?:string|null;translationBidirectional?:boolean};
 type CatalogueTalent={id:string;name:string};
-const fromApi=(t:ApiTalent):Talent=>({talentId:t.talentId,name:t.name,level:t.level-1,description:t.description??'',sourceLanguage:t.sourceLanguage??undefined,targetLanguage:t.targetLanguage??undefined,interests:[...(t.wantsTandem?['Tandem']:[]),...(t.canTeach?['Enseigner']:[]),...(t.wantsToLearn?['Apprendre']:[])]});
-const toApi=(draft:{level:number;description?:string;interests:string[];sourceLanguage?:string;targetLanguage?:string})=>({level:draft.level+1,description:draft.description??'',canTeach:draft.interests.includes('Enseigner'),wantsToLearn:draft.interests.includes('Apprendre'),wantsTandem:draft.interests.includes('Tandem'),...(draft.sourceLanguage&&draft.targetLanguage?{sourceLanguage:draft.sourceLanguage.trim(),targetLanguage:draft.targetLanguage.trim()}:{})});
+const fromApi=(t:ApiTalent):Talent=>({talentId:t.talentId,name:t.name,level:t.level-1,description:t.description??'',sourceLanguage:t.sourceLanguage??undefined,targetLanguage:t.targetLanguage??undefined,translationBidirectional:t.translationBidirectional===true,interests:[...(t.wantsTandem?['Tandem']:[]),...(t.canTeach?['Enseigner']:[]),...(t.wantsToLearn?['Apprendre']:[])]});
+const toApi=(draft:{level:number;description?:string;interests:string[];sourceLanguage?:string;targetLanguage?:string;translationBidirectional?:boolean})=>({level:draft.level+1,description:draft.description??'',canTeach:draft.interests.includes('Enseigner'),wantsToLearn:draft.interests.includes('Apprendre'),wantsTandem:draft.interests.includes('Tandem'),...(draft.sourceLanguage&&draft.targetLanguage?{sourceLanguage:draft.sourceLanguage.trim(),targetLanguage:draft.targetLanguage.trim(),translationBidirectional:draft.translationBidirectional===true}:{})});
 const levels = [
   { name: 'Grand débutant', color: '#287D58' },
   { name: 'Quelques notions', color: '#2ECA65' },
@@ -55,6 +55,7 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
   const [newInterests,setNewInterests]=useState<string[]>([]);
   const [newSourceLanguage,setNewSourceLanguage] = useState('');
   const [newTargetLanguage,setNewTargetLanguage] = useState('');
+  const [newBidirectional,setNewBidirectional]=useState(false);
   const [addLanguageError,setAddLanguageError] = useState(false);
   const [addTalentOpen,setAddTalentOpen]=useState(false);
   const [talentPickerOpen,setTalentPickerOpen]=useState(false);
@@ -119,7 +120,7 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
         <View style={{flexDirection:'row',flexWrap:'wrap',gap:10,marginTop:4}}>
           {talents.map((t,index)=><View key={t.talentId} style={{width:cardWidth,borderRadius:11,backgroundColor:theme.surface,borderWidth:1,borderColor:theme.border,overflow:'hidden'}}><ProfileTalentTile title={t.name} level={levels[t.level]?.name||'À définir'}
             subtitle={t.name.toLocaleLowerCase('fr')==='traducteur'&&t.sourceLanguage&&t.targetLanguage
-              ?t.sourceLanguage+' → '+t.targetLanguage:t.interests.length?t.interests.join(' · '):undefined}
+              ?t.sourceLanguage+(t.translationBidirectional?' ↔ ':' → ')+t.targetLanguage:t.interests.length?t.interests.join(' · '):undefined}
             art={talentArt(t.name)} width={cardWidth-2} onPress={()=>openTalent(index)}/>
             <Pressable onPress={()=>openTalent(index)} accessibilityRole="button" accessibilityLabel={'Mon intention pour '+t.name} style={{paddingHorizontal:9,paddingVertical:9,gap:5,minHeight:44}}>
               {t.description?<Text numberOfLines={2} style={{fontSize:11,lineHeight:16,color:theme.foreground}}>{t.description}</Text>:null}
@@ -199,7 +200,7 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
               style={{borderWidth:1,borderColor:theme.border,borderRadius:10,
                 padding:13,color:theme.foreground,fontSize:14}}/>
             {newTalent.trim().toLocaleLowerCase('fr')==='traducteur'?<TranslatorLanguageFields
-              sourceLanguage={newSourceLanguage} targetLanguage={newTargetLanguage}
+              sourceLanguage={newSourceLanguage} targetLanguage={newTargetLanguage} bidirectional={newBidirectional} onChangeDirection={setNewBidirectional}
               onChangeSource={v=>{setNewSourceLanguage(v);setAddLanguageError(false);}}
               onChangeTarget={v=>{setNewTargetLanguage(v);setAddLanguageError(false);}}/>:null}
             {addLanguageError?<Text style={{color:'#C34D65',fontSize:12}}>
@@ -245,11 +246,11 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
               try{
                 const catalogue=await api<{items:CatalogueTalent[]}>('/api/talents?q='+encodeURIComponent(newTalent.trim()),{auth:'required'});
                 const match=catalogue.items.find(t=>t.name.trim().toLocaleLowerCase('fr')===newTalent.trim().toLocaleLowerCase('fr'));
-                const draft={level:newLevel,description:newDescription.trim(),interests:newInterests,sourceLanguage:translator?newSourceLanguage.trim():undefined,targetLanguage:translator?newTargetLanguage.trim():undefined};
+                const draft={level:newLevel,description:newDescription.trim(),interests:newInterests,sourceLanguage:translator?newSourceLanguage.trim():undefined,targetLanguage:translator?newTargetLanguage.trim():undefined,translationBidirectional:translator?newBidirectional:undefined};
                 const result=await api<{items:ApiTalent[]}>('/api/me/talents',{auth:'required',method:'POST',body:{...(match?{talentId:match.id}:{name:newTalent.trim()}),...toApi(draft)}});
                 setTalents(result.items.map(fromApi));setLoaded(true);
                 setNewTalent('');setNewLevel(-1);setNewDescription('');setNewInterests([]);
-                setNewSourceLanguage('');setNewTargetLanguage('');setAddLanguageError(false);setAddTalentOpen(false);setTalentPickerOpen(false);
+                setNewSourceLanguage('');setNewTargetLanguage('');setNewBidirectional(false);setAddLanguageError(false);setAddTalentOpen(false);setTalentPickerOpen(false);
               }catch(e){setError(e instanceof ApiRequestError&&e.code==='talent_duplicate_or_limit'?'Ce talent existe déjà ou la limite est atteinte.':'Création non confirmée par le serveur. Réessaie plus tard.');}finally{setBusy(false);}
             }} style={{backgroundColor:'#242322',borderRadius:10,padding:14,alignItems:'center'}}>
               <Text style={{color:'#FFFFFF',fontSize:13,fontWeight:'700'}}>Ajouter à mon profil</Text>
@@ -265,7 +266,7 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
               <Text style={{fontSize:24,fontWeight:'700',color:theme.foreground,textAlign:'center'}}>{editDraft.name}</Text>
               {editDraft.name.toLocaleLowerCase('fr')==='traducteur'?<TranslatorLanguageFields
                 sourceLanguage={editDraft.sourceLanguage||''}
-                targetLanguage={editDraft.targetLanguage||''}
+                targetLanguage={editDraft.targetLanguage||''} bidirectional={editDraft.translationBidirectional===true} onChangeDirection={translationBidirectional=>updateTalent(selectedTalent,{translationBidirectional})}
                 onChangeSource={sourceLanguage=>updateTalent(selectedTalent,{sourceLanguage})}
                 onChangeTarget={targetLanguage=>updateTalent(selectedTalent,{targetLanguage})}/>:null}
               {levelPicker(editDraft.level,
