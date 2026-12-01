@@ -3,7 +3,7 @@ import {ActivityIndicator,Image,Platform,Pressable,Text,View} from 'react-native
 import {Ionicons} from '@expo/vector-icons';
 import {Avatar} from '@/components/ui/Avatar';
 import {useAppTheme} from '@/theme/AppTheme';
-import {api} from '@/lib/api/client';
+import {useApp} from '@/context/AppContext';
 
 /** The deployed Network avatar contract accepts a JSON string containing JPEG data, max 96 KiB. */
 async function preparePhoto(file:File):Promise<string>{
@@ -25,17 +25,15 @@ async function preparePhoto(file:File):Promise<string>{
   throw Error('avatar_too_large');
  }finally{URL.revokeObjectURL(url);}
 }
-export function EditableProfileAvatar({fallback,email}:{fallback?:string;email:string}){
+export function EditableProfileAvatar(){
  const theme=useAppTheme();
- const [avatar,setAvatar]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const mounted=useRef(false),account=useRef(email),locked=useRef(false),revision=useRef(0);
+ const {email,avatarUrl:photo,avatarError,saveAvatar}=useApp();
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const mounted=useRef(false),account=useRef(email),locked=useRef(false);
  account.current=email;
  useEffect(()=>{
-   mounted.current=true;let active=true;const loadRevision=++revision.current;setAvatar(null);setError('');setBusy(false);locked.current=false;
-   void api<{avatar:string|null}>('/api/me/avatar',{auth:'required'}).then(result=>{
-     if(active&&revision.current===loadRevision)setAvatar(result.avatar||null);
-   }).catch(()=>{if(active&&revision.current===loadRevision)setError('Photo du profil indisponible.');});
-   return()=>{active=false;mounted.current=false;};
+   mounted.current=true;setError('');setBusy(false);locked.current=false;
+   return()=>{mounted.current=false;};
  },[email]);
  const choose=()=>{
    if(locked.current)return;
@@ -44,19 +42,16 @@ export function EditableProfileAvatar({fallback,email}:{fallback?:string;email:s
    const input=document.createElement('input');input.type='file';input.accept='image/*';
    input.onchange=async()=>{
      const file=input.files?.[0];if(!file||locked.current||!mounted.current||account.current!==owner)return;
-     locked.current=true;revision.current++;setBusy(true);setError('');
+     locked.current=true;setBusy(true);setError('');
      try{
        const image=await preparePhoto(file);
        if(!mounted.current||account.current!==owner)return;
-       const result=await api<{avatar:string}>('/api/me/avatar',{method:'PATCH',auth:'required',body:image});
-       if(result.avatar!==image)throw Error('avatar_not_confirmed');
-       if(mounted.current&&account.current===owner)setAvatar(result.avatar);
+       if(!await saveAvatar(image))throw Error('avatar_not_confirmed');
      }catch{if(mounted.current&&account.current===owner)setError('Photo non enregistrée. Choisis une autre image ou réessaie.');}
      finally{if(account.current===owner){locked.current=false;if(mounted.current)setBusy(false);}}
    };
    input.click();
  };
- const photo=avatar||fallback;
  return <View style={{alignItems:'center',gap:4}}>
    <Pressable onPress={choose} disabled={busy} accessibilityRole="button" accessibilityLabel="Modifier la photo de profil" style={{width:94,height:94}}>
      {photo?<Image source={{uri:photo}} style={{width:94,height:94,borderRadius:47,borderWidth:1,borderColor:theme.border}}/>:<Avatar size={94}/>}
@@ -64,6 +59,6 @@ export function EditableProfileAvatar({fallback,email}:{fallback?:string;email:s
        {busy?<ActivityIndicator size="small" color={theme.foreground}/>:<Ionicons name="camera-outline" size={16} color={theme.foreground}/>}
      </View>
    </Pressable>
-   {!!error&&<Text accessibilityRole="alert" style={{fontSize:11,color:'#CB245C',textAlign:'center'}}>{error}</Text>}
+   {!!(error||avatarError)&&<Text accessibilityRole="alert" style={{fontSize:11,color:'#CB245C',textAlign:'center'}}>{error||avatarError}</Text>}
  </View>;
 }
