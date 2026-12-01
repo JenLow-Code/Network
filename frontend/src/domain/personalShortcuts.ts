@@ -34,3 +34,6 @@ export type NotificationCategory=typeof notificationCategories[number]['id'];
 
 /** The first stored shortcut is the sole mobile pin. Retain the second for compatibility. */
 export const mobileShortcut=(pair:ShortcutPair):ShortcutId=>pair[0];
+
+/** Mobile overflow lists exactly the five destinations not already pinned. */
+export const mobileOverflowFeatures=(pair:ShortcutPair)=>personalFeatures.filter(f=>f.id!==mobileShortcut(pair));
