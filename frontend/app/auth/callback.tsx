@@ -19,9 +19,14 @@ export default function AuthCallback() {
     error?: string;
     error_description?: string;
   }>();
-  const { user, completeOAuthSession, initialized } = useAuth();
+  const { user, completeOAuthSession, initialized, authFailure } = useAuth();
   const attempted = useRef(false);
   const [error, setError] = useState('');
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => {
     if (!initialized) return;
@@ -30,6 +35,8 @@ export default function AuthCallback() {
       router.replace('/discover');
       return;
     }
+    // URL cleanup and provider rerenders must not cancel an in-progress PKCE exchange.
+    if (attempted.current) return;
     if (params.error || params.error_description) {
       setError(params.error_description || params.error || 'Google login failed');
       return;
@@ -39,12 +46,10 @@ export default function AuthCallback() {
       setError('Aucun code de connexion reçu. Réessayez avec Google.');
       return;
     }
-    if (attempted.current) return;
     attempted.current = true;
-    let alive = true;
     void (async () => {
       if (!supabase) {
-        if (alive) setError('Le service de connexion n’est pas configuré.');
+        if (mounted.current) setError('Le service de connexion n’est pas configuré.');
         return;
       }
       try {
@@ -62,16 +67,15 @@ export default function AuthCallback() {
         // revalidate() can join a stale startup validation before the fresh
         // Google session is available, resulting in a false failure.
         const accepted = await completeOAuthSession(data.session);
-        if (!accepted && alive) {
+        if (!accepted && mounted.current) {
           const failure = latestAuthBridgeFailure();
           const detail = failure ? ' (' + failure.code + ', HTTP ' + failure.status + ')' : '';
           setError('Google a reconnu votre compte, mais JenLow n’a pas pu vérifier la session.' + detail);
         }
       } catch (e) {
-        if (alive) setError(e instanceof Error ? e.message : 'Échec de la connexion Google.');
+        if (mounted.current) setError(e instanceof Error ? e.message : 'Échec de la connexion Google.');
       }
     })();
-    return () => { alive = false; };
   }, [initialized, user, params.code, params.error, params.error_description, completeOAuthSession]);
 
 
@@ -83,6 +87,7 @@ export default function AuthCallback() {
       {error ? (
         <>
           <Text style={{ color: '#9e3158', marginBottom: 16, textAlign: 'center' }}>{error}</Text>
+          {authFailure ? <Text style={{ color: '#555', marginBottom: 12, textAlign: 'center', fontSize: 12 }}>Diagnostic : {authFailure}</Text> : null}
           <Pressable accessibilityRole="button" onPress={() => router.replace('/login')}>
             <Text>Retour à la connexion</Text>
           </Pressable>
