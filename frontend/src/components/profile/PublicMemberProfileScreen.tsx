@@ -9,6 +9,7 @@ import {PageHeader} from '@/components/navigation/PageHeader';
 import {ProfilePublicationFeed} from '@/components/publication/PublicationGallery';
 import SemenceSharesFeed from '@/components/dream/SemenceSharesFeed';
 import {TalentArt} from '@/components/talent/TalentArt';
+import { TranslationPair } from '@/components/talent/TranslationPair';
 import {CompactTalentRow} from '@/components/talent/CompactTalentRow';
 import {TalentLevelDots} from '@/components/talent/TalentLevelDots';
 import {useAppTheme} from '@/theme/AppTheme';
@@ -90,7 +91,7 @@ export function PublicMemberProfileScreen({handle}:{handle:string}){
       <View style={{flex:1,justifyContent:'center',backgroundColor:'rgba(0,0,0,.6)',padding:20}}>
         <View style={{backgroundColor:theme.surface,borderRadius:16,padding:22,gap:12,maxWidth:460,width:'100%',alignSelf:'center'}}>
           <Pressable onPress={()=>setSelectedTalent(null)} accessibilityLabel="Fermer" style={{alignSelf:'flex-end',padding:6}}><Ionicons name="close" size={22} color={theme.foreground}/></Pressable>
-          {selectedTalent?<><View style={{alignSelf:'center',alignItems:'center',gap:9}}><TalentArt kind={selectedTalent.instrument} size={126}/><Text style={{fontSize:23,fontWeight:'700',color:theme.foreground}}>{selectedTalent.skill}</Text><TalentLevelDots level={selectedTalent.level} size={10} spacing={6}/><Text style={{fontSize:12,color:theme.muted}}>Niveau : {selectedTalent.level||'À définir'}</Text></View>
+          {selectedTalent?<><View style={{alignSelf:'center',alignItems:'center',gap:9}}><TalentArt kind={selectedTalent.instrument} size={126}/><Text style={{fontSize:23,fontWeight:'700',color:theme.foreground}}>{selectedTalent.skill}</Text>{selectedTalent.skill.toLocaleLowerCase('fr')==='traducteur'?<TranslationPair source={selectedTalent.sourceLanguage} target={selectedTalent.targetLanguage} bidirectional={selectedTalent.translationBidirectional}/>:null}<TalentLevelDots level={selectedTalent.level} size={10} spacing={6}/><Text style={{fontSize:12,color:theme.muted}}>Niveau : {selectedTalent.level||'À définir'}</Text></View>
             {!!selectedTalent.description&&<Text style={{color:theme.foreground,fontSize:14,lineHeight:23}}>{selectedTalent.description}</Text>}
             {!!selectedTalent.experience&&<Text style={{color:theme.muted,fontSize:13,lineHeight:21}}>{selectedTalent.experience}</Text>}
             {!!selectedTalent.seeking.length&&<Text style={{color:theme.muted,fontSize:12}}>Recherche : {selectedTalent.seeking.join(' · ')}</Text>}

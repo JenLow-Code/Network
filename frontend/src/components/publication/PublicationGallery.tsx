@@ -8,6 +8,7 @@ import type { Publication } from '@/domain/publication';
 import { PHASE_LABELS } from '@/domain/publication';
 import { DreamPhaseIcon } from '@/icons/DreamPhaseIcon';
 import { TalentArt } from '@/components/talent/TalentArt';
+import { TranslationPair } from '@/components/talent/TranslationPair';
 import { NETWORK_MAGENTA } from '@/theme/colors';
 import { useAppTheme } from '@/theme/AppTheme';
 import { approvedCassetteImage } from '@/assets/approvedCassette';
@@ -362,6 +363,7 @@ function StoryCover({
                   );
                 })}
               </View>
+              {item.skill.toLocaleLowerCase('fr')==='traducteur'?<TranslationPair source={item.sourceLanguage} target={item.targetLanguage} bidirectional={item.translationBidirectional} compact/>:null}
             </View>
           ) : isBible ? (
             <BibleVerseCard item={item} width={width} height={height} adaptive={adaptive} showReference={false} />

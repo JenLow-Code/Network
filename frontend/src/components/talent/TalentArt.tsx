@@ -24,7 +24,8 @@ export type TalentIllustration =
   | keyof typeof drawings
   | 'guitar'
   | 'cavaquinho'
-  | 'viola';
+  | 'viola'
+  | 'translator';
 
 /** No colored disc, no re-drawing and no cropping of the supplied art. */
 export function TalentArt({
@@ -38,6 +39,7 @@ export function TalentArt({
   // The supplied drawings are transparent black line art.
   // Recolor strokes without altering their alpha or geometry.
   const lineColor = theme.dark ? '#F5EFE4' : '#26211D';
+  if(kind==='translator')return <View style={{width:size,height:size,alignItems:'center',justifyContent:'center'}}><Ionicons name="language-outline" size={Math.round(size*.76)} color={lineColor}/></View>;
   const key =
     kind === 'guitar'
       ? 'acoustic-guitar'

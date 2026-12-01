@@ -7,6 +7,7 @@ import type { Publication } from '@/domain/publication';
 import { PHASE_LABELS } from '@/domain/publication';
 import { DreamPhaseIcon } from '@/icons/DreamPhaseIcon';
 import { TalentArt } from '@/components/talent/TalentArt';
+import { TranslationPair } from '@/components/talent/TranslationPair';
 import { TalentLevelDots } from '@/components/talent/TalentLevelDots';
 import { useAppTheme } from '@/theme/AppTheme';
 import { BibleVerseCard, CassetteArtwork } from '@/components/publication/PublicationGallery';
@@ -71,6 +72,7 @@ export function DetailHero({
           <View style={styles.talentArtwork}>
             <TalentArt kind={item.instrument} size={Math.min(220, width * 0.45, height * 0.56)} />
             <Text style={styles.talentLabel}>{item.skill.toUpperCase()}</Text>
+            {item.skill.toLocaleLowerCase('fr')==='traducteur'?<TranslationPair source={item.sourceLanguage} target={item.targetLanguage} bidirectional={item.translationBidirectional}/>:null}
             <TalentLevelDots level={item.level} />
             <Text style={styles.levelLabel}>{item.level.toLocaleUpperCase('fr')}</Text>
           </View>

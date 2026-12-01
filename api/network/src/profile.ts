@@ -272,7 +272,7 @@ export async function handleContacts(request:Request,db:ProfileDatabase,security
 
 // Public profile projection: private fields stay private even after contact consent.
 const levelLabels=['','Débutant','Notions','Intermédiaire','Avancé','Professionnel'];
-function talentIllustration(name:string){const s=talentKey(name);return /piano/.test(s)?'piano':/chant/.test(s)?'singing':/batt/.test(s)?'drums':/bass/.test(s)?'bass':/guit/.test(s)?'guitar':/violoncell/.test(s)?'cello':/violon/.test(s)?'violin':/tromp/.test(s)?'trumpet':/saxo/.test(s)?'saxophone':/photo/.test(s)?'camera':null;}
+function talentIllustration(name:string){const s=talentKey(name);return s==='traducteur'?'translator':/piano/.test(s)?'piano':/chant/.test(s)?'singing':/batt/.test(s)?'drums':/bass/.test(s)?'bass':/guit/.test(s)?'guitar':/violoncell/.test(s)?'cello':/violon/.test(s)?'violin':/tromp/.test(s)?'trumpet':/saxo/.test(s)?'saxophone':/photo/.test(s)?'camera':null;}
 export async function handleMemberProfile(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
  try{
   const identity=await authenticate(request,security);if(!await load(db,identity))throw error(403,'network_identity_required');
@@ -287,8 +287,8 @@ export async function handleMemberProfile(request:Request,db:ProfileDatabase,sec
   // A pending counterpart may open only the same limited identity already visible in the contact list.
   if(!self&&row.profile_visibility==='private'&&contact?.status!=='accepted'&&contact?.status!=='pending')throw error(404,'profile_not_found');
   const visible=row.profile_visibility!=='private';
-  const talents=visible?(await db.prepare("SELECT id,name,level,description,can_teach,wants_to_learn,wants_tandem FROM net_profile_talents WHERE profile_id=? AND visibility IN ('public','members') ORDER BY created_at,id LIMIT 100").bind(row.id).all<TalentRow>()).results:[];
-  return Response.json({profile:{id:row.id,handle:row.handle,displayName:row.display_name,avatarUrl:visible?row.image:null,bio:visible?row.bio:'',church:visible&&row.show_church?row.church_name:null,city:null,isSelf:self,isDemo:false,featured:null,visibility:row.profile_visibility,contactStatus:contact?.status||'none',talents:talents.map(t=>({talentId:t.id,showcaseId:null,name:t.name,level:t.level,levelLabel:levelLabels[t.level]||null,illustration:talentIllustration(t.name),description:t.description,experience:null,seeking:[t.can_teach?'Enseigner':null,t.wants_to_learn?'Apprendre':null,t.wants_tandem?'Tandem':null].filter(Boolean)}))}});
+  const talents=visible?(await db.prepare("SELECT id,name,level,description,can_teach,wants_to_learn,wants_tandem,source_language,target_language FROM net_profile_talents WHERE profile_id=? AND visibility IN ('public','members') ORDER BY created_at,id LIMIT 100").bind(row.id).all<TalentRow>()).results:[];
+  return Response.json({profile:{id:row.id,handle:row.handle,displayName:row.display_name,avatarUrl:visible?row.image:null,bio:visible?row.bio:'',church:visible&&row.show_church?row.church_name:null,city:null,isSelf:self,isDemo:false,featured:null,visibility:row.profile_visibility,contactStatus:contact?.status||'none',talents:talents.map(t=>({talentId:t.id,showcaseId:null,name:t.name,level:t.level,levelLabel:levelLabels[t.level]||null,illustration:talentIllustration(t.name),sourceLanguage:t.source_language,targetLanguage:t.target_language,description:t.description,experience:null,seeking:[t.can_teach?'Enseigner':null,t.wants_to_learn?'Apprendre':null,t.wants_tandem?'Tandem':null].filter(Boolean)}))}});
  }catch(e){const failure=e instanceof InputError?e:error(503,'profile_service_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
 }
 
@@ -296,8 +296,8 @@ export async function handleMemberProfile(request:Request,db:ProfileDatabase,sec
 // Discovery projects only actual talents of active, discoverable Network profiles.
 type DiscoverTalent=TalentRow&{profile_id:string;handle:string;display_name:string;image:string|null;church_name:string|null;show_church:number;created_at:string;profile_visibility:string};
 const discoveryTalentFrom=" FROM net_profile_talents t JOIN net_identity_profiles n ON n.id=t.profile_id "+peerJoin+" WHERE "+activeNetwork+" AND n.discoverable=1 AND n.profile_visibility IN ('public','members') AND t.visibility IN ('public','members')";
-const discoveryTalentSelect="SELECT t.id,t.name,t.level,t.description,t.can_teach,t.wants_to_learn,t.wants_tandem,t.visibility,t.created_at,n.id AS profile_id,n.handle,n.display_name,n.profile_visibility,n.church_name,n.show_church,a.image";
-const discoveryTalent=(t:DiscoverTalent,viewer:string)=>({id:'talent-'+t.id,type:'talent',title:t.name,author:{id:t.profile_id,handle:t.handle,displayName:t.display_name,avatarUrl:t.image,church:t.show_church?t.church_name:null,isDemo:false},createdAt:t.created_at.replace(' ','T')+'Z',visibility:t.profile_visibility==='members'||t.visibility==='members'?'members':'public',locked:false,talent:{name:t.name},levelLabel:levelLabels[t.level]||null,illustration:talentIllustration(t.name),description:t.description,seeking:[t.can_teach?'Enseigner':null,t.wants_to_learn?'Apprendre':null,t.wants_tandem?'Tandem':null].filter(Boolean),viewer:{actions:[],fire:false,prayer:false,isOwner:t.profile_id===viewer}});
+const discoveryTalentSelect="SELECT t.id,t.name,t.level,t.description,t.can_teach,t.wants_to_learn,t.wants_tandem,t.visibility,t.source_language,t.target_language,t.created_at,n.id AS profile_id,n.handle,n.display_name,n.profile_visibility,n.church_name,n.show_church,a.image";
+const discoveryTalent=(t:DiscoverTalent,viewer:string)=>({id:'talent-'+t.id,type:'talent',title:t.name,author:{id:t.profile_id,handle:t.handle,displayName:t.display_name,avatarUrl:t.image,church:t.show_church?t.church_name:null,isDemo:false},createdAt:t.created_at.replace(' ','T')+'Z',visibility:t.profile_visibility==='members'||t.visibility==='members'?'members':'public',locked:false,talent:{name:t.name},sourceLanguage:t.source_language,targetLanguage:t.target_language,levelLabel:levelLabels[t.level]||null,illustration:talentIllustration(t.name),description:t.description,seeking:[t.can_teach?'Enseigner':null,t.wants_to_learn?'Apprendre':null,t.wants_tandem?'Tandem':null].filter(Boolean),viewer:{actions:[],fire:false,prayer:false,isOwner:t.profile_id===viewer}});
 export async function handleTalentDiscovery(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
  try{
   const identity=await authenticate(request,security);
@@ -318,7 +318,7 @@ export async function handleTalentDiscovery(request:Request,db:ProfileDatabase,s
   if(cursor&&!/^[a-f0-9-]{36}$/i.test(cursor))throw error(400,'invalid_cursor');
   const raw=Number(url.searchParams.get('limit')||40);
   const limit=Number.isInteger(raw)?Math.max(1,Math.min(40,raw)):40;
-  const rows=await db.prepare(discoveryTalentSelect+discoveryTalentFrom+" AND t.id>? AND (?='' OR instr(lower(t.name),lower(?))>0 OR instr(lower(n.display_name),lower(?))>0 OR instr(lower(t.description),lower(?))>0) ORDER BY t.id LIMIT ?").bind(cursor,q,q,q,q,limit+1).all<DiscoverTalent>();
+  const rows=await db.prepare(discoveryTalentSelect+discoveryTalentFrom+" AND n.id<>? AND t.id>? AND (?='' OR instr(lower(t.name),lower(?))>0 OR instr(lower(n.display_name),lower(?))>0 OR instr(lower(t.description),lower(?))>0 OR instr(lower(COALESCE(t.source_language,'')),lower(?))>0 OR instr(lower(COALESCE(t.target_language,'')),lower(?))>0) ORDER BY t.id LIMIT ?").bind(own.id,cursor,q,q,q,q,q,q,limit+1).all<DiscoverTalent>();
   const page=rows.results.slice(0,limit);
   return Response.json({items:page.map(t=>discoveryTalent(t,own.id)),nextCursor:rows.results.length>limit?page[page.length-1].id:null});
  }catch(e){const failure=e instanceof InputError?e:error(503,'discovery_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}

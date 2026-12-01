@@ -54,6 +54,9 @@ export type ApiFeedItem = {
   lyrics?: { time: number; text: string }[];
   // talent
   talent?: { name: string };
+  sourceLanguage?: string | null;
+  targetLanguage?: string | null;
+  translationBidirectional?: boolean;
   levelLabel?: string | null;
   illustration?: string | null;
   experience?: string | null;
@@ -68,7 +71,7 @@ const PHASE: Record<NonNullable<ApiFeedItem['phase']>, DreamPhase> = {
   croissance: 'Croissance',
   floraison: 'Témoignage',
 };
-const ILLUSTRATIONS = new Set(['drums', 'cello', 'trumpet', 'acoustic-guitar', 'singing', 'bass', 'violin', 'saxophone', 'piano', 'double-bass', 'ukulele', 'electric-guitar', 'guitar', 'cavaquinho', 'viola', 'camera']);
+const ILLUSTRATIONS = new Set(['drums', 'cello', 'trumpet', 'acoustic-guitar', 'singing', 'bass', 'violin', 'saxophone', 'piano', 'double-bass', 'ukulele', 'electric-guitar', 'guitar', 'cavaquinho', 'viola', 'camera', 'translator']);
 
 const base = (item: ApiFeedItem) => ({
   id: item.id,
@@ -153,13 +156,16 @@ export function toPublication(item: ApiFeedItem): Publication | null {
     }
     case 'talent': {
       const name = item.talent?.name ?? '';
-      const art = item.illustration && ILLUSTRATIONS.has(item.illustration) ? item.illustration : 'guitar';
+      const art = name.toLocaleLowerCase('fr')==='traducteur'?'translator':item.illustration && ILLUSTRATIONS.has(item.illustration) ? item.illustration : 'guitar';
       const person: PersonPublication = {
         ...base(item),
         type: 'talent',
         title: name,
         talents: [name],
         skill: name,
+        sourceLanguage: item.sourceLanguage??undefined,
+        targetLanguage: item.targetLanguage??undefined,
+        translationBidirectional: item.translationBidirectional===true,
         level: item.levelLabel ?? '',
         instrument: art as PersonPublication['instrument'],
         seeking: item.seeking ?? [],
@@ -195,6 +201,9 @@ export type ApiProfile = {
   talents: {
     talentId: string;
     showcaseId: string | null;
+    sourceLanguage?: string | null;
+    targetLanguage?: string | null;
+    translationBidirectional?: boolean;
     name: string;
     level: number;
     levelLabel: string | null;
@@ -207,7 +216,7 @@ export type ApiProfile = {
 
 /** Profile talent tiles reuse the talent card shape the profile screens already render. */
 export function profileTalentToPublication(profile: ApiProfile, t: ApiProfile['talents'][number]): PersonPublication {
-  const art = t.illustration && ILLUSTRATIONS.has(t.illustration) ? t.illustration : 'guitar';
+  const art = t.name.toLocaleLowerCase('fr')==='traducteur'?'translator':t.illustration && ILLUSTRATIONS.has(t.illustration) ? t.illustration : 'guitar';
   return {
     id: t.showcaseId ?? `${profile.handle}-${t.talentId}`,
     type: 'talent',
@@ -217,6 +226,9 @@ export function profileTalentToPublication(profile: ApiProfile, t: ApiProfile['t
     source: 'api',
     talents: [t.name],
     skill: t.name,
+    sourceLanguage: t.sourceLanguage??undefined,
+    targetLanguage: t.targetLanguage??undefined,
+    translationBidirectional: t.translationBidirectional===true,
     level: t.levelLabel ?? '',
     instrument: art as PersonPublication['instrument'],
     seeking: t.seeking,
