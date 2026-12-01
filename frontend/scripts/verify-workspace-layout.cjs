@@ -403,7 +403,7 @@ if(!ordered(personalProfile,["field('name'","field('bio'","field('church'",'<Pro
   console.error('Personal profile must retain inline identity, compact talents, complementary workspaces and legacy links.');process.exitCode=1;
 }
 if(![previewRoute,memberRoute].every(source=>source.includes('<PublicMemberProfileScreen'))||
-   !ordered(publicProfile,['profile.displayName}</Text>','profile.bio}</Text>','profile.church}</Text>','<CompactTalentRow','Ajouter au cercle','>Message</Text>','<SemenceSharesFeed','<ProfilePublicationFeed'])||
+   !ordered(publicProfile,['profile.displayName}</Text>','profile.bio}</Text>','profile.church}</Text>','<CompactTalentRow','Dans mon cercle','>Message</Text>','<SemenceSharesFeed','<ProfilePublicationFeed'])||
    !compactTalents.includes('horizontal showsHorizontalScrollIndicator={false}')||
    !compactTalents.includes("justifyContent:'center'")||
    !compactTalents.includes('<TalentLevelDots')||
@@ -530,6 +530,20 @@ if(!contactSheet.includes('name="refresh-outline"')||
   console.error('Contact feedback, responsive refresh or pending notification integration regression.');process.exitCode=1;
 }
 
+
+// A personally shared code and accepted invitation already define the circle.
+// No second invitation, no separate membership store, no additional divider.
+const circlePage=read('app/circle.tsx');
+if(publicProfile.includes('/api/circle/requests')||
+   publicProfile.includes('Ajouter au cercle')||
+   !publicProfile.includes("profile.contactStatus==='accepted'")||
+   !publicProfile.includes("item.status==='accepted'&&item.member.id===profile.id")||
+   !publicProfile.includes('{personalConnection?<View')||
+   publicProfile.includes('style={{borderTopWidth:1,borderColor:theme.border,paddingTop:9')||
+   !circlePage.includes("contactInbox.items.filter(item=>item.status==='accepted')")||
+   circlePage.includes("'/api/circle'")){
+  console.error('Personal-code acceptance must establish circle membership without a second invitation or divider.');process.exitCode=1;
+}
 
 // Dynamic complementary navigation: execute the real selection algorithm for all 30 ordered pairs.
 const shortcutModule={exports:{}};
