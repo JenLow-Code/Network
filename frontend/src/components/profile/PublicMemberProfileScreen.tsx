@@ -1,7 +1,8 @@
 import React,{useState} from 'react';
 import {ActivityIndicator,Image,Modal,Pressable,ScrollView,Text,View,useWindowDimensions} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {router} from 'expo-router';
+import {router,useFocusEffect} from 'expo-router';
+import {useApp} from '@/context/AppContext';
 import {Ionicons} from '@expo/vector-icons';
 import {Nav} from '@/components/navigation/Nav';
 import {PageHeader} from '@/components/navigation/PageHeader';
@@ -27,31 +28,25 @@ export function PublicMemberProfileScreen({handle}:{handle:string}){
   const [grid,setGrid]=useState(true);
   const [busy,setBusy]=useState(false);
   const [actionMessage,setActionMessage]=useState('');
-  const [circleState,setCircleState]=useState<'ready'|'pending'|'member'>('ready');
   const [semenceCount,setSemenceCount]=useState(0);
   const profile=remote.profile;
   const self=profile?.isSelf===true;
+  const {contactInbox}=useApp();
+  const personalConnection=!self&&!!profile&&(profile.contactStatus==='accepted'||contactInbox.items.some(item=>item.status==='accepted'&&item.member.id===profile.id));
+  const refreshContacts=contactInbox.refresh;
+  useFocusEffect(React.useCallback(()=>{void refreshContacts();},[refreshContacts]));
   const skills=profile?.talents.map(t=>profileTalentToPublication(profile,t))??[];
-  const contactAction=async(kind:'circle'|'message')=>{
+  const contactAction=async()=>{
     if(!profile||self||busy)return;
     setBusy(true);setActionMessage('');
     try{
-      if(kind==='message'){
-        const result=await api<{conversationId:string}>('/api/conversations',{auth:'required',method:'POST',body:{handle:profile.handle}});
-        if(!result.conversationId)throw Error('missing_conversation');
-        router.push({pathname:'/chat/[id]',params:{id:result.conversationId}});
-      }else{
-        const result=await api<{request:{status:string}}>('/api/circle/requests',{auth:'required',method:'POST',body:{handle:profile.handle}});
-        if(result.request?.status!=='pending')throw Error('not_confirmed');
-        if(kind==='circle')setCircleState('pending');
-        setActionMessage('Invitation au cercle envoyée.');
-      }
+      const result=await api<{conversationId:string}>('/api/conversations',{auth:'required',method:'POST',body:{handle:profile.handle}});
+      if(!result.conversationId)throw Error('missing_conversation');
+      router.push({pathname:'/chat/[id]',params:{id:result.conversationId}});
     }catch(error){
       const code=error instanceof ApiRequestError?error.code:'';
-      if(code==='already_in_circle'){setCircleState('member');setActionMessage('Ce membre fait déjà partie de ton cercle.');}
-      else if(code==='request_pending'){if(kind==='circle')setCircleState('pending');setActionMessage('Une demande est déjà en attente.');}
-      else if(code==='contact_required'||code==='not_contact'||(kind==='message'&&error instanceof ApiRequestError&&error.status===403)){
-        setActionMessage('Pour ajouter un contact, ouvre Messages puis Mes contacts.');
+      if(code==='contact_required'||code==='not_contact'||(error instanceof ApiRequestError&&error.status===403)){
+        setActionMessage('Pour ajouter un contact personnel, ouvre Messages puis Mes contacts.');
       }else setActionMessage('Cette action n’a pas pu être confirmée.');
     }finally{setBusy(false);}
   };
@@ -71,16 +66,16 @@ export function PublicMemberProfileScreen({handle}:{handle:string}){
         </View>
         <CompactTalentRow talents={skills.map(skill=>({id:skill.id,name:skill.skill,level:skill.level,art:skill.instrument}))} onSelect={index=>setSelectedTalent(skills[index])}/>
         <View style={{flexDirection:'row',justifyContent:'center',alignItems:'center',gap:8,flexWrap:'wrap'}}>
-          <Pressable disabled={self||busy||circleState!=='ready'} accessibilityRole="button" accessibilityState={{disabled:self||busy||circleState!=='ready'}} onPress={()=>void contactAction('circle')} style={{flexDirection:'row',alignItems:'center',gap:7,minHeight:42,paddingHorizontal:13,borderRadius:10,backgroundColor:'#CB245C',opacity:circleState==='ready'?1:.65}}>
-            <Ionicons name="person-add-outline" size={16} color="#fff"/><Text style={{fontSize:13,fontWeight:'600',color:'#fff'}}>{circleState==='pending'?'Invitation envoyée':circleState==='member'?'Dans mon cercle':'Ajouter au cercle'}</Text>
-          </Pressable>
-          <Pressable disabled={self||busy} accessibilityRole="button" accessibilityState={{disabled:self||busy}} onPress={()=>void contactAction('message')} style={{flexDirection:'row',alignItems:'center',gap:7,minHeight:42,paddingHorizontal:13,borderRadius:10,borderWidth:1,borderColor:theme.border}}>
+          {personalConnection?<View accessibilityLabel="Dans mon cercle" style={{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:9,minHeight:42}}>
+            <Ionicons name="checkmark-circle-outline" size={17} color={theme.muted}/><Text style={{fontSize:12,color:theme.muted}}>Dans mon cercle</Text>
+          </View>:null}
+          <Pressable disabled={self||busy} accessibilityRole="button" accessibilityState={{disabled:self||busy}} onPress={()=>void contactAction()} style={{flexDirection:'row',alignItems:'center',gap:7,minHeight:42,paddingHorizontal:13,borderRadius:10,borderWidth:1,borderColor:theme.border}}>
             <Ionicons name="chatbubble-outline" size={16} color={theme.foreground}/><Text style={{fontSize:13,fontWeight:'600',color:theme.foreground}}>Message</Text>
           </Pressable>
         </View>
         {!!actionMessage&&<Text accessibilityRole="alert" style={{fontSize:12,color:theme.muted,textAlign:'center'}}>{actionMessage}</Text>}
         {profile.visibility==='private'?<Text style={{color:theme.muted,fontSize:12,textAlign:'center'}}>Ce profil est privé.</Text>:null}
-        <View style={{borderTopWidth:1,borderColor:theme.border,paddingTop:9,gap:10,marginTop:4}}>
+        <View style={{paddingTop:9,gap:10,marginTop:4}}>
           <View style={{flexDirection:'row',justifyContent:'center',gap:10}}>
             {([true,false] as const).map(value=><Pressable key={String(value)} onPress={()=>setGrid(value)} accessibilityRole="button" accessibilityLabel={value?'Publications en grille':'Publications en liste'} accessibilityState={{selected:grid===value}} style={{width:44,height:40,alignItems:'center',justifyContent:'center'}}><Ionicons name={value?'grid-outline':'list-outline'} size={21} color={grid===value?'#CB245C':theme.muted}/></Pressable>)}
           </View>
