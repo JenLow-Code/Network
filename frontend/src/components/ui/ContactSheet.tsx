@@ -18,7 +18,7 @@ import {useAppTheme} from '@/theme/AppTheme';
 import { Avatar } from './Avatar';
 import { useApp } from '@/context/AppContext';
 export function ContactSheet({initiallyOpen=false}:{initiallyOpen?:boolean}) {
-  const {email,contactInbox}=useApp();
+  const {email,contactInbox,communication}=useApp();
   const {items:contacts,requests,state,refresh,refreshing}=contactInbox;
   const {width,height:viewportHeight}=useWindowDimensions();
   const desktop=Platform.OS==='web'&&workspaceLayout(width).desktop;
@@ -49,7 +49,7 @@ export function ContactSheet({initiallyOpen=false}:{initiallyOpen?:boolean}) {
     }}finally{if(current===generation.current){lock.current=false;setBusy(false);}}
   };
   const send=()=>void act(async()=>{const current=generation.current;const r=await api<{request:{status:string}}>('/api/contacts/requests',{method:'POST',auth:'required',body:{code}});if(r.request.status!=='pending')throw Error('not confirmed');if(current===generation.current){setNotice('Demande envoyée.');setCode('');void refresh();}});
-  const decide=(id:string,decision:'accept'|'decline')=>void act(async()=>{const current=generation.current;const result=await api<{request:{status:string}}>('/api/contacts/requests/'+encodeURIComponent(id),{method:'PATCH',auth:'required',body:{decision}});if(result.request.status!==(decision==='accept'?'accepted':'declined'))throw Error('not confirmed');if(current===generation.current)void refresh();});
+  const decide=(id:string,decision:'accept'|'decline')=>void act(async()=>{const current=generation.current;const result=await api<{request:{status:string}}>('/api/contacts/requests/'+encodeURIComponent(id),{method:'PATCH',auth:'required',body:{decision}});if(result.request.status!==(decision==='accept'?'accepted':'declined'))throw Error('not confirmed');if(current===generation.current){void refresh();void communication.refreshFeed();}});
   const avatar=(member:Member)=>member.avatarUrl?<Image source={{uri:member.avatarUrl}} style={{width:32,height:32,borderRadius:16}}/>:<Avatar size={32}/>;
   const profile=(member:Member)=>router.push({pathname:'/member/[name]',params:{name:member.handle}});
   const openRef = useRef(false);
