@@ -8,6 +8,7 @@ import {authConfigured,supabase} from '@/lib/supabaseClient';
 import {setAccessToken} from '@/lib/api/session';
 import {API_BASE} from '@/lib/authApi';
 import {createSessionVerification} from '@/lib/api/sessionVerification';
+import {sessionActivityKey,localActivityBaseline} from '@/lib/api/sessionActivity';
 import {api,exchangeSupabaseBearer,latestAuthBridgeFailure,onSessionChange} from '@/lib/api/client';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -17,7 +18,6 @@ type Social='google'|'apple';
 export const SESSION_VALIDATION_MS=2*60*60*1000;
 /** The user must authenticate again only after a full week with no activity. */
 export const INACTIVITY_TIMEOUT_MS=7*24*60*60*1000;
-const ACTIVITY_KEY='jenlow.network.activity.v1.';
 const ACTIVITY_WRITE_MS=30*1000;
 
 type AuthContext={
@@ -58,6 +58,7 @@ export function AuthProvider({children}:{children:React.ReactNode}){
   const activeAt=useRef(0);
   const lastWrite=useRef(0);
   const verifiedUser=useRef<string|null>(null);
+  const verifiedActivityKey=useRef<string|null>(null);
   const verification=useRef(createSessionVerification());
   const validating=useRef<Promise<void>|null>(null);
 
@@ -66,6 +67,7 @@ export function AuthProvider({children}:{children:React.ReactNode}){
     verifiedAt.current=0;
     activeAt.current=0;
     verifiedUser.current=null;
+    verifiedActivityKey.current=null;
     setSession(null);
     setAccessToken(null);
     setValidationError(false);
@@ -76,6 +78,7 @@ export function AuthProvider({children}:{children:React.ReactNode}){
 
   const signOut=useCallback(async()=>{
     const uid=verifiedUser.current;
+    const activityKey=verifiedActivityKey.current;
     let revocationConfirmed=true;
     if(uid){
       const controller=new AbortController();
@@ -84,7 +87,7 @@ export function AuthProvider({children}:{children:React.ReactNode}){
       catch{revocationConfirmed=false;}finally{clearTimeout(timeout);}
     }
     clear();
-    if(uid)await AsyncStorage.removeItem(ACTIVITY_KEY+uid).catch(()=>{});
+    if(activityKey)await AsyncStorage.removeItem(activityKey).catch(()=>{});
     if(supabase)await supabase.auth.signOut({scope:'local'});
     if(!revocationConfirmed)Alert.alert('Déconnexion locale','La session locale est fermée, mais le serveur n’a pas confirmé sa révocation.');
   },[clear]);
@@ -99,14 +102,9 @@ export function AuthProvider({children}:{children:React.ReactNode}){
         if(isCurrent())clear();
         return false;
       }
-      const raw=await AsyncStorage.getItem(ACTIVITY_KEY+uid);
-      if(!isCurrent())return false;
-      const last=raw?Number(raw):NaN;
-      if(Number.isFinite(last)&&Date.now()-last>=INACTIVITY_TIMEOUT_MS){
-        await client().auth.signOut({scope:'local'});
-        if(isCurrent())clear();
-        return false;
-      }
+      // Never let an old browser timestamp terminate a new provider session.
+      // Core authoritatively rejects inactive or revoked provider sessions.
+      const activityKey=sessionActivityKey(candidate.access_token,uid);
       // getSession() alone reads untrusted local storage. The Auth server
       // validates the session before any protected screen can be mounted.
       const {data,error}=await client().auth.getUser(candidate.access_token);
@@ -172,18 +170,22 @@ export function AuthProvider({children}:{children:React.ReactNode}){
         setInitialized(true);
         return false;
       }
+      const raw=activityKey?await AsyncStorage.getItem(activityKey).catch(()=>null):null;
+      if(!isCurrent())return false;
       const now=Date.now();
       verifiedAt.current=now;
-      activeAt.current=Number.isFinite(last)&&last>0?last:now;
+      // Local storage is an advisory timer only, scoped to this verified session.
+      // Do not call server activity on restoration or token refresh.
+      activeAt.current=localActivityBaseline(raw,now,INACTIVITY_TIMEOUT_MS);
       lastWrite.current=now;
       verifiedUser.current=uid;
+      verifiedActivityKey.current=activityKey;
       setSession(candidate);
       setApiIssue(false);
       setAuthFailure(null);
       setValidationError(false);
       setInitialized(true);
-      if(!Number.isFinite(last))void AsyncStorage.setItem(
-        ACTIVITY_KEY+uid,String(now)).catch(()=>{});
+      if(activityKey&&raw===null)void AsyncStorage.setItem(activityKey,String(activeAt.current)).catch(()=>{});
       return true;
     }catch{
       if(isCurrent()){
@@ -216,6 +218,7 @@ export function AuthProvider({children}:{children:React.ReactNode}){
 
   const noteActivity=useCallback(()=>{
     const uid=verifiedUser.current;
+    const activityKey=verifiedActivityKey.current;
     if(!uid || validationError)return;
     const now=Date.now();
     if(activeAt.current && now-activeAt.current>=INACTIVITY_TIMEOUT_MS){
@@ -225,7 +228,7 @@ export function AuthProvider({children}:{children:React.ReactNode}){
     activeAt.current=now;
     if(now-lastWrite.current<ACTIVITY_WRITE_MS)return;
     lastWrite.current=now;
-    void AsyncStorage.setItem(ACTIVITY_KEY+uid,String(now)).catch(()=>{});
+    if(activityKey)void AsyncStorage.setItem(activityKey,String(now)).catch(()=>{});
     // Explicit user input only; automatic exchange/refresh never touches server activity.
     void api('/core/session/activity',{method:'POST',auth:'required'}).catch(()=>{});
   },[signOut,validationError]);
@@ -254,7 +257,8 @@ export function AuthProvider({children}:{children:React.ReactNode}){
       if(!mounted)return;
       if(event==='SIGNED_OUT'){clear();return;}
       if(event==='INITIAL_SESSION')return; // Explicit getSession + getUser below.
-      if(event==='TOKEN_REFRESHED'&&next&&verifiedUser.current===next.user.id){
+      if(event==='TOKEN_REFRESHED'&&next&&verifiedUser.current===next.user.id&&
+        verifiedActivityKey.current!==null&&verifiedActivityKey.current===sessionActivityKey(next.access_token,next.user.id)){
         // Token rotation is not user activity, and must not reset inactivity.
         if(verifiedAt.current>0&&activeAt.current>0&&
           Date.now()-verifiedAt.current<SESSION_VALIDATION_MS&&
