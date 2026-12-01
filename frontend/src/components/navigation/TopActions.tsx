@@ -14,7 +14,7 @@ export function TopActions(_props:{showFire?:boolean}={}) {
   return <View style={{flexDirection:'row',alignItems:'center',gap:2}}>
     {communication.shortcuts.map(id=>{
       const feature=personalFeatures.find(f=>f.id===id)!;
-      const count=id==='notifications'?communication.feed.unread:0;
+      const count=id==='notifications'?communication.feed.unread:id==='messages'?communication.messages.unread:0;
       return <Pressable key={id} accessibilityRole="button" accessibilityLabel={feature.title+(count?' ('+count+' non lues)':'')}
         onPress={()=>openPersonalFeature(id)} style={{width:43,height:44,alignItems:'center',justifyContent:'center'}}>
         {id==='messages'?<MessageIcon size={24} color={theme.foreground}/>:<Ionicons name={feature.icon} size={23} color={theme.foreground}/>}
