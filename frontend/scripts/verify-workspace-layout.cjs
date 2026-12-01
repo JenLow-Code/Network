@@ -415,7 +415,7 @@ const publicProfileHook=read('src/lib/api/hooks.ts');
 if(!publicProfileHook.includes("!item.locked&&item.visibility!=='private'")||
    !publicProfileHook.includes("!projected.isSelf||item.visibility==='public'")||
    !publicProfileHook.includes("{auth:'required'}")||
-   !fs.readFileSync(path.join(__dirname,'../../api/network/src/profile.ts'),'utf8').includes("visibility IN ('public','members')")||
+   !readFileSync(join(__dirname,'../../api/network/src/profile.ts'),'utf8').includes("visibility IN ('public','members')")||
    !publicProfile.includes('publicOnly={self}')||
    !publicProfile.includes('disabled={self||busy')){
   console.error('Public profile privacy or self-preview action guard regression.');process.exitCode=1;
