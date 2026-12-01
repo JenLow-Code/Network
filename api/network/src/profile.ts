@@ -196,9 +196,27 @@ export async function handleOwnTalents(request:Request,db:ProfileDatabase,securi
 
 // Contact discovery is deliberate: exact shareable code, never a member directory.
 const activeNetwork="p.product='network' AND p.status='active' AND u.account_status='active'";
-const codePattern=/^[0-9A-F]{20}$/;
-const formatCode=(code:string)=>code.match(/.{4}/g)!.join('-');
-const makeCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
+const codePattern=/^[0-9]{4}[A-HJ-NP-Z]{4}$/;
+const formatCode=(code:string)=>code.slice(0,4)+'-'+code.slice(4);
+const sample=(alphabet:string)=>{const byte=new Uint8Array(1),limit=256-256%alphabet.length;do{crypto.getRandomValues(byte);}while(byte[0]>=limit);return alphabet[byte[0]%alphabet.length];};
+const makeCode=()=>Array.from({length:4},()=>sample('0123456789')).join('')+Array.from({length:4},()=>sample('ABCDEFGHJKLMNPQRSTUVWXYZ')).join('');
+async function ensureContactCode(db:ProfileDatabase,id:string){
+ let row=await db.prepare("SELECT code FROM net_contact_codes WHERE profile_id=?").bind(id).first<{code:string}>();
+ for(let attempt=0;attempt<5&&!row;attempt++){
+   const result=await db.prepare("INSERT INTO net_contact_codes(profile_id,code) VALUES(?,?) ON CONFLICT DO NOTHING").bind(id,makeCode()).run();
+   if(!result.success)throw error(503,'contacts_unavailable');
+   row=await db.prepare("SELECT code FROM net_contact_codes WHERE profile_id=?").bind(id).first<{code:string}>();
+ }
+ if(!row)throw error(503,'contacts_unavailable');
+ return row.code;
+}
+async function limitContactAttempt(db:ProfileDatabase,id:string){
+ await ensureContactCode(db,id);
+ const bucket=Math.floor(Date.now()/900000);
+ const result=await db.prepare("UPDATE net_contact_codes SET attempts=CASE WHEN attempt_bucket=? THEN attempts+1 ELSE 1 END,attempt_bucket=? WHERE profile_id=? AND (attempt_bucket<>? OR attempts<10)").bind(bucket,bucket,id,bucket).run();
+ if(!result.success)throw error(503,'contacts_unavailable');
+ if(result.meta?.changes!==1)throw error(429,'contact_attempt_limit');
+}
 type ContactPeer={id:string;handle:string;display_name:string;profile_visibility:string;image:string|null};
 const contactPeer=(r:ContactPeer)=>({id:r.id,handle:r.handle,displayName:r.display_name,avatarUrl:r.profile_visibility==='private'?null:r.image,isDemo:false});
 const peerColumns="n.id,n.handle,n.display_name,n.profile_visibility,a.image";
@@ -213,30 +231,22 @@ export async function handleContacts(request:Request,db:ProfileDatabase,security
   const own=await load(db,identity);if(!own)throw error(403,'network_identity_required');
   const id=own.id,path=new URL(request.url).pathname,method=request.method;
   if(path==='/api/me/contact-code'){
-    let row=await db.prepare("SELECT code FROM net_contact_codes WHERE profile_id=?").bind(id).first<{code:string}>();
-    if(!row){
-      for(let attempt=0;attempt<3&&!row;attempt++){
-        const result=await db.prepare("INSERT INTO net_contact_codes(profile_id,code) VALUES(?,?) ON CONFLICT DO NOTHING").bind(id,makeCode()).run();
-        if(!result.success)throw error(503,'contacts_unavailable');
-        row=await db.prepare("SELECT code FROM net_contact_codes WHERE profile_id=?").bind(id).first<{code:string}>();
-      }
-    }
-    if(!row)throw error(503,'contacts_unavailable');
-    return Response.json({code:formatCode(row.code)});
+    return Response.json({code:formatCode(await ensureContactCode(db,id))});
   }
   if(path==='/api/contacts'&&method==='GET'){
     const rows=await db.prepare("SELECT "+peerColumns+",c.id AS relation_id,c.status,c.requested_by FROM net_contacts c JOIN net_identity_profiles n ON n.id=CASE WHEN c.profile_a=? THEN c.profile_b ELSE c.profile_a END "+peerJoin+" WHERE (c.profile_a=? OR c.profile_b=?) AND "+activeNetwork+" AND c.status IN ('accepted','pending') ORDER BY c.updated_at DESC LIMIT 200").bind(id,id,id).all<ContactPeer&{relation_id:string;status:string;requested_by:string}>();
     const items=rows.results.map(r=>({id:r.relation_id,member:contactPeer(r),status:r.status,direction:r.requested_by===id?'outgoing':'incoming'}));
     return Response.json({items:items.filter(x=>x.status==='accepted'),requests:items.filter(x=>x.status==='pending')});
   }
-  if(path==='/api/contacts/lookup'||path==='/api/contacts/requests'){
+  if(path==='/api/contacts/requests'){
     const body=await readJson(request,512) as {code?:unknown};
     if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='code'))throw error(400,'invalid_contact_code');
-    const peer=await codePeer(db,parseCode(body.code));
+    const code=parseCode(body.code);
+    await limitContactAttempt(db,id);
+    const peer=await codePeer(db,code);
     if(!peer)throw error(404,'contact_not_found');
     if(peer.id===id)throw error(400,'self_contact');
     const existing=await relation(db,id,peer.id);
-    if(path.endsWith('/lookup'))return Response.json({member:contactPeer(peer),status:existing?.status||'none'});
     if(existing)throw error(409,existing.status==='accepted'?'already_contact':existing.status==='pending'?'request_pending':'request_closed');
     const [a,b]=[id,peer.id].sort(),rid=crypto.randomUUID();
     const result=await db.prepare("INSERT INTO net_contacts(id,profile_a,profile_b,requested_by,status) SELECT ?,?,?,?,'pending' WHERE (SELECT COUNT(*) FROM net_contacts WHERE requested_by=? AND status='pending')<50 ON CONFLICT(profile_a,profile_b) DO NOTHING").bind(rid,a,b,id,id).run();
