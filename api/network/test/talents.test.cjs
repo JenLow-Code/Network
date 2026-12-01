@@ -10,7 +10,7 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  CREATE TABLE users(id TEXT PRIMARY KEY,handle TEXT,display_name TEXT,account_status TEXT);
  CREATE TABLE product_profiles(id TEXT PRIMARY KEY,user_id TEXT,product TEXT,status TEXT);
  CREATE TABLE net_identity_profiles(id TEXT PRIMARY KEY,user_id TEXT,product TEXT DEFAULT 'network',handle TEXT,display_name TEXT,bio TEXT DEFAULT '',church_name TEXT,profile_visibility TEXT DEFAULT 'private',show_church INTEGER DEFAULT 0,discoverable INTEGER DEFAULT 0,updated_at TEXT);
- CREATE TABLE net_profile_avatars(profile_id TEXT PRIMARY KEY REFERENCES net_identity_profiles(id),image TEXT NOT NULL);
+ CREATE TABLE net_profile_avatars(profile_id TEXT PRIMARY KEY NOT NULL REFERENCES net_identity_profiles(id) ON DELETE CASCADE,image TEXT NOT NULL CHECK(substr(image,1,23)='data:image/jpeg;base64,' AND length(image)<=131095));
  INSERT INTO users VALUES('a','alice','Alice','active'),('b','bob','Bob','active');
  INSERT INTO product_profiles VALUES('na','a','network','active'),('nb','b','network','active');
  INSERT INTO net_identity_profiles(id,user_id,handle,display_name) VALUES('na','a','alice','Alice'),('nb','b','bob','Bob');
@@ -48,7 +48,23 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  const avatar=await call('PATCH','/api/me/avatar','a',photo);assert.equal(avatar.status,200,await avatar.clone().text());
  assert.equal((await (await call('GET','/api/me/avatar','a')).json()).avatar,photo);
  assert.equal((await (await call('GET','/api/me/avatar','b')).json()).avatar,null);
+ // Real production table constraint, one row per owner, repeated replacements.
+ for(const byte of [1,2,3]){
+  const replacement='data:image/jpeg;base64,'+Buffer.from([255,216,255,byte,255,217]).toString('base64');
+  const save=await call('PATCH','/api/me/avatar','a',replacement);
+  assert.equal(save.status,200,await save.clone().text());
+  assert.equal((await save.json()).avatar,replacement);
+  assert.equal((await (await call('GET','/api/me/avatar','a')).json()).avatar,replacement);
+  assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM net_profile_avatars WHERE profile_id='na'").get().n,1);
+ }
+ const last=(await (await call('GET','/api/me/avatar','a')).json()).avatar;
  assert.equal((await call('PATCH','/api/me/avatar','a','bad')).status,400);
+ assert.equal((await call('PATCH','/api/me/avatar','a','data:image/jpeg;base64,'+Buffer.alloc(100*1024).toString('base64'))).status,413);
+ assert.equal((await call('PATCH','/api/me/avatar','tools',photo)).status,403);
+ assert.equal((await call('PATCH','/api/me/avatar',null,photo)).status,401);
+ assert.equal((await (await call('GET','/api/me/avatar','a')).json()).avatar,last);
+ assert.equal((await (await call('GET','/api/me/avatar','b')).json()).avatar,null);
+ assert.deepEqual(raw.prepare('PRAGMA foreign_key_check').all(),[]);
  assert.equal((await call('POST','/api/me','a',{})).status,405);
  assert.equal((await call('GET','/unknown','a')).status,404);
  assert.equal((await call('OPTIONS','/api/me/talents/'+id,null)).headers.get('Access-Control-Allow-Methods').includes('DELETE'),true);

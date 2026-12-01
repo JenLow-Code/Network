@@ -1,7 +1,7 @@
 import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
 import {Alert,Platform} from 'react-native';
 import {useAuth} from './AuthProvider';
-import {api} from '@/lib/api/client';
+import {api,ApiRequestError} from '@/lib/api/client';
 import {useCommunication} from '@/lib/api/useCommunication';
 import {useContactInbox} from '@/lib/api/useContactInbox';
 import {toPublications,type ApiFeedItem} from '@/lib/api/adapters';
@@ -161,13 +161,23 @@ function AccountProvider({children}:{children:React.ReactNode}){
     saveAvatar:async image=>{
       if(!profileAlive.current||!email||avatarWriteLock.current)return false;
       avatarWriteLock.current=true;
+      setAvatarError(null);
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),20000);
       try{
-        const result=await api<{avatar:string}>('/api/me/avatar',{method:'PATCH',auth:'required',body:image});
-        if(!profileAlive.current||result.avatar!==image)return false;
+        const result=await api<{avatar:string}>('/api/me/avatar',{method:'PATCH',auth:'required',body:image,signal:controller.signal});
+        if(!profileAlive.current)return false;
+        if(result?.avatar!==image)throw Error('avatar_not_confirmed');
         avatarRevision.current++;
         setNetworkAvatar(result.avatar);setAvatarError(null);return true;
-      }catch{if(profileAlive.current)setAvatarError('Photo non enregistrée. Réessaie.');return false;}
-      finally{avatarWriteLock.current=false;}
+      }catch(e){
+        if(profileAlive.current){
+          const message=e instanceof ApiRequestError&&e.status===413?'Photo trop volumineuse. Essaie une autre image.':e instanceof Error&&e.name==='AbortError'?'Enregistrement trop lent. Vérifie ta connexion puis réessaie.':e instanceof ApiRequestError&&e.status===403?'Enregistrement non autorisé. Reconnecte-toi puis réessaie.':'Photo non enregistrée. Réessaie.';
+          setAvatarError(message);
+        }
+        return false;
+      }
+      finally{clearTimeout(timeout);avatarWriteLock.current=false;}
     },
     login:unavailable,logout:()=>{void signOut();},
     edit:patch=>{
