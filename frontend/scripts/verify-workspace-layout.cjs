@@ -503,3 +503,28 @@ if(contactSheet.includes('/api/contacts/lookup')||
    !publicProfile.includes('Publications indisponibles pour le moment.')){
   console.error('Intentional contact discovery or independent profile loading regression.');process.exitCode=1;
 }
+
+
+// Contact acceptance feedback: compact modal, responsive refresh, and one shared
+// pending-request count. Unrelated notification services do not gate contacts.
+const contactInbox=read('src/lib/api/useContactInbox.ts');
+const contactSpace=read('app/space.tsx');
+const contactNotifications=read('app/notifications.tsx');
+const contactTopActions=read('src/components/navigation/TopActions.tsx');
+if(!contactSheet.includes('name="refresh-outline"')||
+   !contactSheet.includes('{desktop?<Text style={{fontSize:12,color:theme.muted}}>Actualiser')||
+   contactSheet.includes('Aucun contact.')||
+   !contactSheet.includes("notice!=='Demande envoyée.'")||
+   !contactSheet.includes("setTimeout(()=>{setAdd(false);setNotice('');},2200)")||
+   !contactSheet.includes('return()=>clearTimeout(timeout)')||
+   !contactSheet.includes("accessibilityLabel={'Voir le profil de '+member.displayName}")||
+   !contactInbox.includes("'/api/contacts',{auth:'required',signal:abort.signal}")||
+   !contactInbox.includes("x.direction==='incoming'&&x.status==='pending'")||
+   !contactInbox.includes('clearInterval(timer)')||
+   !contactTopActions.includes('contactInbox.incoming.length')||
+   !contactSpace.includes('contactInbox.incoming.length')||
+   !contactNotifications.includes('contactInbox.incoming.map')||
+   !contactNotifications.includes("pathname:'/space',params:{contacts:'1'}")||
+   !contactSpace.includes("<ContactSheet initiallyOpen={contacts==='1'}")){
+  console.error('Contact feedback, responsive refresh or pending notification integration regression.');process.exitCode=1;
+}
