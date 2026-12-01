@@ -39,7 +39,6 @@ export default function Profile(){
     <InlineProfileField key={key} value={app[key]} label={label} placeholder={placeholder} size={size}
       bold={bold} multiline={key==='bio'} required={key==='name'} onSave={value=>app.edit({[key]:value})}/>
   );
-  const avatar=typeof auth.user?.user_metadata?.avatar_url==='string'?auth.user.user_metadata.avatar_url:undefined;
   const open=(id:string)=>{
     if(id==='music')router.push('/music-library');
     else if(id==='fire')router.push('/fire');
@@ -68,7 +67,7 @@ export default function Profile(){
           </>:null}
         </View>:<>
           <View style={{alignItems:'center',gap:5,marginTop:8}}>
-            <EditableProfileAvatar email={app.email} fallback={avatar}/>
+            <EditableProfileAvatar/>
             {field('name','Mon nom','À compléter',26,true)}
             {field('bio','Ma présentation','Ajouter une présentation',14)}
             {field('church','Mon église','Ajouter mon église',12)}
