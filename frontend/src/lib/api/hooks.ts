@@ -105,44 +105,37 @@ export function usePublication(id: string | undefined) {
 
 /** Server-authorized profile and publication feed; self preview never includes locked drafts. */
 export function useMemberProfile(handle: string | undefined) {
-  const [profile, setProfile] = useState<ApiProfile | null>(null);
-  const [posts, setPosts] = useState<Publication[]>([]);
-  const [state, setState] = useState<LoadState | 'not_found'>('loading');
-  const requestId = useRef(0);
-  const load = useCallback(async () => {
+  const [profile,setProfile]=useState<ApiProfile|null>(null);
+  const [posts,setPosts]=useState<Publication[]>([]);
+  const [state,setState]=useState<LoadState|'not_found'>('loading');
+  const [publicationsState,setPublicationsState]=useState<LoadState>('loading');
+  const requestId=useRef(0);
+  const load=useCallback(async()=>{
     const id=++requestId.current;
-    setProfile(null);setPosts([]);setState('loading');
-    if (!handle) return;
-    try {
-      const [p, feed] = await Promise.all([
-        api<{ profile: ApiProfile }>(`/api/users/${encodeURIComponent(handle)}`),
-        api<{ items: ApiFeedItem[] }>(`/api/users/${encodeURIComponent(handle)}/publications?limit=50`),
-      ]);
-      if(requestId.current!==id)return;
-      if (isRetiredFixture(p.profile)) {setState('not_found');return;}
-      let projected=p.profile;
-      if(projected.isSelf){
-        const own=await api<{items:{talentId:string;visibility:string}[]}>('/api/me/talents',{auth:'required'});
-        if(requestId.current!==id)return;
-        const visible=new Set(own.items.filter(t=>t.visibility==='public'||t.visibility==='members').map(t=>t.talentId));
-        projected={...projected,talents:projected.talents.filter(t=>visible.has(t.talentId))};
-      }
-      const mapped = toPublications(feed.items.filter(item=>!item.locked&&item.visibility!=='private'&&(!projected.isSelf||item.visibility==='public')));
-      mapped.forEach(x => cache.set(x.id, x));
-      setProfile(projected);
-      setPosts(mapped);
-      setState('ready');
-    } catch (e) {
-      if(requestId.current!==id)return;
-      setProfile(null);
-      setPosts([]);
-      setState(e instanceof ApiRequestError && e.status === 404 ? 'not_found' : 'error');
+    setProfile(null);setPosts([]);setState('loading');setPublicationsState('loading');
+    if(!handle){setState('not_found');return;}
+    try{
+      const p=await api<{profile:ApiProfile}>(`/api/users/${encodeURIComponent(handle)}`,{auth:'required'});
+      if(id!==requestId.current)return;
+      if(isRetiredFixture(p.profile)){setState('not_found');return;}
+      const projected=p.profile;
+      setProfile(projected);setState('ready');
+      // The server already projects allowed talents. Do not query another user's
+      // private workspace or let an unavailable publication service hide a profile.
+      if(projected.visibility==='private'){setPublicationsState('ready');return;}
+      try{
+        const feed=await api<{items:ApiFeedItem[]}>(`/api/users/${encodeURIComponent(handle)}/publications?limit=50`,{auth:'required'});
+        if(id!==requestId.current)return;
+        const mapped=toPublications(feed.items.filter(item=>!item.locked&&item.visibility!=='private'&&(!projected.isSelf||item.visibility==='public')));
+        mapped.forEach(x=>cache.set(x.id,x));
+        setPosts(mapped);setPublicationsState('ready');
+      }catch{if(id===requestId.current)setPublicationsState('error');}
+    }catch(e){
+      if(id!==requestId.current)return;
+      setProfile(null);setPosts([]);setState(e instanceof ApiRequestError&&e.status===404?'not_found':'error');
     }
-  }, [handle]);
-  useEffect(() => {
-    void load();
-    return()=>{requestId.current++;};
-  }, [load]);
+  },[handle]);
+  useEffect(()=>{void load();return()=>{requestId.current++;};},[load]);
   const current=profile?.handle.toLocaleLowerCase()===handle?.toLocaleLowerCase()?profile:null;
-  return { profile:current, posts:current?posts:[], state:!current&&state==='ready'?'loading' as const:state, retry: load };
+  return {profile:current,posts:current?posts:[],state:!current&&state==='ready'?'loading' as const:state,publicationsState,retry:load};
 }
