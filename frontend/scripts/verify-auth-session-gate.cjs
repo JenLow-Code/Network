@@ -28,7 +28,9 @@ const uncovered=allScreens(appDir).filter(route=>
 assert.deepEqual(uncovered,[],'Every file-based private route must be protected');
 
 const profile=read('app/profile.tsx');
+const root=read('app/index.tsx');
 const checks=[
+  ['OAuth failures return to ordinary login with a fixed notice; root no longer exchanges independently',oauth.includes("router.replace({pathname:'/login',params:{oauthNotice:notice}})")&&root.includes("pathname:'/auth/callback',params:{code}")&&root.includes("pathname:'/login',params:{oauthNotice:classifyOAuthNotice(oauthError)}")&&!root.includes('exchangeCodeForSession')&&!root.includes('Google login:')&&!oauth.includes('setError(')&&login.includes('{googleNotice?<Text')&&login.includes('oauthNoticeMessage(classifyOAuthNotice(')],
   ['Local inactivity never rejects a new session before provider and Worker verification',provider.indexOf('const raw=activityKey?await AsyncStorage.getItem(activityKey)')>provider.indexOf('if(!workerAccepted)')&&provider.includes('verifiedActivityKey.current===sessionActivityKey(next.access_token,next.user.id)')],
   ['Concurrent callback and auth-state events share one verification per bearer',provider.includes('verification.current.run(candidate.access_token,async isCurrent=>')&&provider.includes('verification.current.invalidate()')&&provider.includes('revision!==verification.current.revision()')&&api.includes('if(!isCurrent())return null;')],
   ['Callback URL cleanup cannot cancel in-flight OAuth verification',oauth.indexOf('if (attempted.current) return;')<oauth.indexOf('const code = params.code;')&&oauth.includes('if (!accepted && mounted.current)')&&!oauth.includes('let alive = true;')],
@@ -225,3 +227,11 @@ function providerHarness({workerReject=false,identityMismatch=false,storageUnava
   assert.ok(!unavailable.events.includes('logout'));
   console.log('PASS actual AuthProvider: fresh login ignores expired account/old-session timestamp; revoked server session and identity mismatch remain rejected; storage failure cannot revoke new login');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+const notices=compileModule('src/lib/api/oauthNotice.ts');
+assert.equal(notices.classifyOAuthNotice('OAuth state not found or expired'),'expired');
+assert.equal(notices.classifyOAuthNotice('access_denied'),'cancelled');
+assert.equal(notices.oauthNoticeMessage('expired'),'La connexion a expiré. Réessaie avec Google.');
+assert.equal(notices.oauthNoticeMessage('toString'),'');
+assert.equal(notices.oauthNoticeMessage('arbitrary provider error'),'');
+console.log('PASS safe OAuth notices and routing invariants');
