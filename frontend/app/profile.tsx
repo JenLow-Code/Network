@@ -73,14 +73,14 @@ export default function Profile(){
           <View style={{borderTopWidth:1,borderColor:theme.border,paddingTop:17,gap:12,marginTop:5}}>
             <Text accessibilityRole="header" style={{fontSize:20,fontWeight:'700',color:theme.foreground}}>Mon espace personnel</Text>
             <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>
-              {personal.map(item=><Pressable key={item.id} onPress={()=>openPersonalFeature(item.id)} accessibilityRole="button" accessibilityLabel={item.title}
+              {personal.map(item=>{const unread=item.id==='notifications'?app.communication.feed.unread:item.id==='messages'?app.communication.messages.unread:0;return <Pressable key={item.id} onPress={()=>openPersonalFeature(item.id)} accessibilityRole="button" accessibilityLabel={item.title}
                 style={{width:Math.floor((contentWidth-(contentWidth>=850?30:10))/(contentWidth>=850?4:2)),minHeight:108,padding:12,borderWidth:1,borderColor:theme.border,borderRadius:12,backgroundColor:theme.surface,gap:8}}>
                 <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
                   <View style={{width:38,height:38,borderRadius:11,backgroundColor:theme.background,justifyContent:'center',alignItems:'center'}}><Ionicons name={item.icon} size={21} color={item.color}/></View>
-                  {item.id==='notifications'&&app.communication.feed.unread>0?<View style={{backgroundColor:'#CB245C',borderRadius:10,minWidth:20,height:20,paddingHorizontal:5,alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:10,fontWeight:'700',color:'#fff'}}>{app.communication.feed.unread>99?'99+':app.communication.feed.unread}</Text></View>:<Ionicons name="chevron-forward-outline" size={17} color={theme.muted}/>}
+                  {unread>0?<View style={{backgroundColor:'#CB245C',borderRadius:10,minWidth:20,height:20,paddingHorizontal:5,alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:10,fontWeight:'700',color:'#fff'}}>{unread>99?'99+':unread}</Text></View>:<Ionicons name="chevron-forward-outline" size={17} color={theme.muted}/>}
                 </View>
                 <View style={{gap:4}}><Text style={{fontSize:14,fontWeight:'700',color:theme.foreground}}>{item.title}</Text><Text style={{fontSize:11,color:theme.muted}}>{item.subtitle}</Text></View>
-              </Pressable>)}
+              </Pressable>})}
             </View>
           </View>
         </>}
