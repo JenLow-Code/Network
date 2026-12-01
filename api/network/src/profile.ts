@@ -115,17 +115,17 @@ export async function handleOwnAvatar(request:Request,db:ProfileDatabase,securit
 const talentNames=['Batterie','Chant','Piano','Guitariste','Guitariste électrique','Batteur','Chanteur','Pianiste','Bassiste','Photographe','Violoniste','Violoncelliste','Trompettiste','Saxophoniste','Contrebassiste','Ukuléliste','Cavaquinhiste','Traducteur'];
 const talentKey=(name:string)=>name.normalize('NFKC').trim().replace(/\s+/gu,' ').toLocaleLowerCase('fr');
 const catalogue=talentNames.map(name=>({id:'catalogue:'+talentKey(name),name}));
-type TalentRow={id:string;name:string;level:number;description:string;can_teach:number;wants_to_learn:number;wants_tandem:number;visibility:string;source_language:string|null;target_language:string|null};
+type TalentRow={id:string;name:string;level:number;description:string;can_teach:number;wants_to_learn:number;wants_tandem:number;visibility:string;source_language:string|null;target_language:string|null;translation_bidirectional:number};
 const ownTalentList=async(db:ProfileDatabase,id:Identity)=>{
- const rows=await db.prepare(`SELECT t.id,t.name,t.level,t.description,t.can_teach,t.wants_to_learn,t.wants_tandem,t.visibility,t.source_language,t.target_language
+ const rows=await db.prepare(`SELECT t.id,t.name,t.level,t.description,t.can_teach,t.wants_to_learn,t.wants_tandem,t.visibility,t.source_language,t.target_language,t.translation_bidirectional
  FROM net_profile_talents t JOIN net_identity_profiles n ON n.id=t.profile_id ${activeJoin}
  WHERE ${activeWhere} ORDER BY t.created_at,t.id`).bind(id.profile_id,id.id).all<TalentRow>();
- return {items:rows.results.map(t=>({talentId:t.id,name:t.name,level:t.level,description:t.description,canTeach:!!t.can_teach,wantsToLearn:!!t.wants_to_learn,wantsTandem:!!t.wants_tandem,visibility:t.visibility,sourceLanguage:t.source_language,targetLanguage:t.target_language}))};
+ return {items:rows.results.map(t=>({talentId:t.id,name:t.name,level:t.level,description:t.description,canTeach:!!t.can_teach,wantsToLearn:!!t.wants_to_learn,wantsTandem:!!t.wants_tandem,visibility:t.visibility,sourceLanguage:t.source_language,targetLanguage:t.target_language,translationBidirectional:!!t.translation_bidirectional}))};
 };
 function readTalentBody(body:unknown,creating:boolean){
  if(!body||typeof body!=='object'||Array.isArray(body))throw error(400,'invalid_talent');
  const v=body as Record<string,unknown>;
- const keys=['level','description','canTeach','wantsToLearn','wantsTandem','sourceLanguage','targetLanguage',...(creating?['talentId','name']:[])];
+ const keys=['level','description','canTeach','wantsToLearn','wantsTandem','sourceLanguage','targetLanguage','translationBidirectional',...(creating?['talentId','name']:[])];
  if(Object.keys(v).some(k=>!keys.includes(k)))throw error(400,'unknown_talent_field');
  if(typeof v.level!=='number'||!Number.isInteger(v.level)||v.level<1||v.level>5)throw error(400,'invalid_talent_level');
  const text=(x:unknown,max:number,allowEmpty=false)=>{
@@ -135,6 +135,7 @@ function readTalentBody(body:unknown,creating:boolean){
  const flag=(x:unknown)=>{if(typeof x!=='boolean')throw error(400,'invalid_talent_field');return x?1:0;};
  const language=(x:unknown)=>x===undefined||x===null||x===''?null:text(x,80);
  const sourceLanguage=language(v.sourceLanguage),targetLanguage=language(v.targetLanguage);
+ const translationBidirectional=v.translationBidirectional===undefined?null:flag(v.translationBidirectional);
  if((sourceLanguage===null)!==(targetLanguage===null))throw error(400,'translation_languages_required');
  let name:string|undefined;
  if(creating){
@@ -144,7 +145,7 @@ function readTalentBody(body:unknown,creating:boolean){
    if(/[\u0000-\u001f\u007f]/u.test(name!))throw error(400,'invalid_talent_name');
    if(talentKey(name!).length>140)throw error(400,'invalid_talent_name');
  }
- return {name,level:v.level,description:text(v.description??'',2000,true),canTeach:flag(v.canTeach),wantsToLearn:flag(v.wantsToLearn),wantsTandem:flag(v.wantsTandem),sourceLanguage,targetLanguage};
+ return {name,level:v.level,description:text(v.description??'',2000,true),canTeach:flag(v.canTeach),wantsToLearn:flag(v.wantsToLearn),wantsTandem:flag(v.wantsTandem),sourceLanguage,targetLanguage,translationBidirectional};
 }
 export async function handleOwnTalents(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
  try{
@@ -162,11 +163,11 @@ export async function handleOwnTalents(request:Request,db:ProfileDatabase,securi
   if(request.method==='POST'){
     const draft=readTalentBody(await readJson(request,16384),true),name=draft.name!;
     if(talentKey(name)==='traducteur'&&(!draft.sourceLanguage||!draft.targetLanguage))throw error(400,'translation_languages_required');
-    if(talentKey(name)!=='traducteur'&&(draft.sourceLanguage||draft.targetLanguage))throw error(400,'invalid_talent_field');
-    const result=await db.prepare(`INSERT INTO net_profile_talents(id,profile_id,name,name_key,level,description,can_teach,wants_to_learn,wants_tandem,source_language,target_language)
-      SELECT ?,n.id,?,?,?,?,?,?,?,?,? FROM net_identity_profiles n ${activeJoin} WHERE ${activeWhere}
+    if(talentKey(name)!=='traducteur'&&(draft.sourceLanguage||draft.targetLanguage||draft.translationBidirectional))throw error(400,'invalid_talent_field');
+    const result=await db.prepare(`INSERT INTO net_profile_talents(id,profile_id,name,name_key,level,description,can_teach,wants_to_learn,wants_tandem,source_language,target_language,translation_bidirectional)
+      SELECT ?,n.id,?,?,?,?,?,?,?,?,?,? FROM net_identity_profiles n ${activeJoin} WHERE ${activeWhere}
       AND (SELECT COUNT(*) FROM net_profile_talents t WHERE t.profile_id=n.id)<100 ON CONFLICT(profile_id,name_key) DO NOTHING`)
-      .bind(crypto.randomUUID(),name,talentKey(name),draft.level,draft.description,draft.canTeach,draft.wantsToLearn,draft.wantsTandem,draft.sourceLanguage,draft.targetLanguage,identity.profile_id,identity.id).run();
+      .bind(crypto.randomUUID(),name,talentKey(name),draft.level,draft.description,draft.canTeach,draft.wantsToLearn,draft.wantsTandem,draft.sourceLanguage,draft.targetLanguage,draft.translationBidirectional??0,identity.profile_id,identity.id).run();
     if(!result.success)throw error(503,'talent_service_unavailable');
     if(result.meta?.changes!==1)throw error(409,'talent_duplicate_or_limit');
     return Response.json(await ownTalentList(db,identity),{status:201});
@@ -178,14 +179,15 @@ export async function handleOwnTalents(request:Request,db:ProfileDatabase,securi
     if(!result.success)throw error(503,'talent_service_unavailable');
     if(result.meta?.changes!==1)throw error(404,'talent_not_found');
   }else if(request.method==='PATCH'){
-    const existing=await db.prepare('SELECT name,source_language,target_language FROM net_profile_talents WHERE '+where).bind(target,identity.profile_id,identity.id).first<{name:string;source_language:string|null;target_language:string|null}>();
+    const existing=await db.prepare('SELECT name,source_language,target_language,translation_bidirectional FROM net_profile_talents WHERE '+where).bind(target,identity.profile_id,identity.id).first<{name:string;source_language:string|null;target_language:string|null;translation_bidirectional:number}>();
     if(!existing)throw error(404,'talent_not_found');
     const draft=readTalentBody(await readJson(request,16384),false);
     const source=draft.sourceLanguage??existing.source_language,targetLanguage=draft.targetLanguage??existing.target_language;
+    const translationBidirectional=draft.translationBidirectional??existing.translation_bidirectional;
     if(talentKey(existing.name)==='traducteur'&&(!source||!targetLanguage))throw error(400,'translation_languages_required');
-    if(talentKey(existing.name)!=='traducteur'&&(source||targetLanguage))throw error(400,'invalid_talent_field');
-    const result=await db.prepare('UPDATE net_profile_talents SET level=?,description=?,can_teach=?,wants_to_learn=?,wants_tandem=?,source_language=?,target_language=?,updated_at=CURRENT_TIMESTAMP WHERE '+where)
-      .bind(draft.level,draft.description,draft.canTeach,draft.wantsToLearn,draft.wantsTandem,source,targetLanguage,target,identity.profile_id,identity.id).run();
+    if(talentKey(existing.name)!=='traducteur'&&(source||targetLanguage||translationBidirectional))throw error(400,'invalid_talent_field');
+    const result=await db.prepare('UPDATE net_profile_talents SET level=?,description=?,can_teach=?,wants_to_learn=?,wants_tandem=?,source_language=?,target_language=?,translation_bidirectional=?,updated_at=CURRENT_TIMESTAMP WHERE '+where)
+      .bind(draft.level,draft.description,draft.canTeach,draft.wantsToLearn,draft.wantsTandem,source,targetLanguage,translationBidirectional,target,identity.profile_id,identity.id).run();
     if(!result.success)throw error(503,'talent_service_unavailable');
     if(result.meta?.changes!==1)throw error(404,'talent_not_found');
   }else throw error(405,'method_not_allowed');
@@ -287,8 +289,8 @@ export async function handleMemberProfile(request:Request,db:ProfileDatabase,sec
   // A pending counterpart may open only the same limited identity already visible in the contact list.
   if(!self&&row.profile_visibility==='private'&&contact?.status!=='accepted'&&contact?.status!=='pending')throw error(404,'profile_not_found');
   const visible=row.profile_visibility!=='private';
-  const talents=visible?(await db.prepare("SELECT id,name,level,description,can_teach,wants_to_learn,wants_tandem,source_language,target_language FROM net_profile_talents WHERE profile_id=? AND visibility IN ('public','members') ORDER BY created_at,id LIMIT 100").bind(row.id).all<TalentRow>()).results:[];
-  return Response.json({profile:{id:row.id,handle:row.handle,displayName:row.display_name,avatarUrl:visible?row.image:null,bio:visible?row.bio:'',church:visible&&row.show_church?row.church_name:null,city:null,isSelf:self,isDemo:false,featured:null,visibility:row.profile_visibility,contactStatus:contact?.status||'none',talents:talents.map(t=>({talentId:t.id,showcaseId:null,name:t.name,level:t.level,levelLabel:levelLabels[t.level]||null,illustration:talentIllustration(t.name),sourceLanguage:t.source_language,targetLanguage:t.target_language,description:t.description,experience:null,seeking:[t.can_teach?'Enseigner':null,t.wants_to_learn?'Apprendre':null,t.wants_tandem?'Tandem':null].filter(Boolean)}))}});
+  const talents=visible?(await db.prepare("SELECT id,name,level,description,can_teach,wants_to_learn,wants_tandem,source_language,target_language,translation_bidirectional FROM net_profile_talents WHERE profile_id=? AND visibility IN ('public','members') ORDER BY created_at,id LIMIT 100").bind(row.id).all<TalentRow>()).results:[];
+  return Response.json({profile:{id:row.id,handle:row.handle,displayName:row.display_name,avatarUrl:visible?row.image:null,bio:visible?row.bio:'',church:visible&&row.show_church?row.church_name:null,city:null,isSelf:self,isDemo:false,featured:null,visibility:row.profile_visibility,contactStatus:contact?.status||'none',talents:talents.map(t=>({talentId:t.id,showcaseId:null,name:t.name,level:t.level,levelLabel:levelLabels[t.level]||null,illustration:talentIllustration(t.name),sourceLanguage:t.source_language,targetLanguage:t.target_language,translationBidirectional:!!t.translation_bidirectional,description:t.description,experience:null,seeking:[t.can_teach?'Enseigner':null,t.wants_to_learn?'Apprendre':null,t.wants_tandem?'Tandem':null].filter(Boolean)}))}});
  }catch(e){const failure=e instanceof InputError?e:error(503,'profile_service_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
 }
 
@@ -296,8 +298,8 @@ export async function handleMemberProfile(request:Request,db:ProfileDatabase,sec
 // Discovery projects only actual talents of active, discoverable Network profiles.
 type DiscoverTalent=TalentRow&{profile_id:string;handle:string;display_name:string;image:string|null;church_name:string|null;show_church:number;created_at:string;profile_visibility:string};
 const discoveryTalentFrom=" FROM net_profile_talents t JOIN net_identity_profiles n ON n.id=t.profile_id "+peerJoin+" WHERE "+activeNetwork+" AND n.discoverable=1 AND n.profile_visibility IN ('public','members') AND t.visibility IN ('public','members')";
-const discoveryTalentSelect="SELECT t.id,t.name,t.level,t.description,t.can_teach,t.wants_to_learn,t.wants_tandem,t.visibility,t.source_language,t.target_language,t.created_at,n.id AS profile_id,n.handle,n.display_name,n.profile_visibility,n.church_name,n.show_church,a.image";
-const discoveryTalent=(t:DiscoverTalent,viewer:string)=>({id:'talent-'+t.id,type:'talent',title:t.name,author:{id:t.profile_id,handle:t.handle,displayName:t.display_name,avatarUrl:t.image,church:t.show_church?t.church_name:null,isDemo:false},createdAt:t.created_at.replace(' ','T')+'Z',visibility:t.profile_visibility==='members'||t.visibility==='members'?'members':'public',locked:false,talent:{name:t.name},sourceLanguage:t.source_language,targetLanguage:t.target_language,levelLabel:levelLabels[t.level]||null,illustration:talentIllustration(t.name),description:t.description,seeking:[t.can_teach?'Enseigner':null,t.wants_to_learn?'Apprendre':null,t.wants_tandem?'Tandem':null].filter(Boolean),viewer:{actions:[],fire:false,prayer:false,isOwner:t.profile_id===viewer}});
+const discoveryTalentSelect="SELECT t.id,t.name,t.level,t.description,t.can_teach,t.wants_to_learn,t.wants_tandem,t.visibility,t.source_language,t.target_language,t.translation_bidirectional,t.created_at,n.id AS profile_id,n.handle,n.display_name,n.profile_visibility,n.church_name,n.show_church,a.image";
+const discoveryTalent=(t:DiscoverTalent,viewer:string)=>({id:'talent-'+t.id,type:'talent',title:t.name,author:{id:t.profile_id,handle:t.handle,displayName:t.display_name,avatarUrl:t.image,church:t.show_church?t.church_name:null,isDemo:false},createdAt:t.created_at.replace(' ','T')+'Z',visibility:t.profile_visibility==='members'||t.visibility==='members'?'members':'public',locked:false,talent:{name:t.name},sourceLanguage:t.source_language,targetLanguage:t.target_language,translationBidirectional:!!t.translation_bidirectional,levelLabel:levelLabels[t.level]||null,illustration:talentIllustration(t.name),description:t.description,seeking:[t.can_teach?'Enseigner':null,t.wants_to_learn?'Apprendre':null,t.wants_tandem?'Tandem':null].filter(Boolean),viewer:{actions:[],fire:false,prayer:false,isOwner:t.profile_id===viewer}});
 export async function handleTalentDiscovery(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
  try{
   const identity=await authenticate(request,security);
