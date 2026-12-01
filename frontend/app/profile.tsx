@@ -20,7 +20,7 @@ import {MusicLibrary} from '@/components/profile/ProfileMusic';
 import {Prayers} from '@/components/profile/ProfilePrayers';
 import {ProfileMarkedVerses} from '@/components/profile/ProfileMarkedVerses';
 import {Settings} from '@/components/profile/ProfileSettings';
-import {personalFeatures,otherFeatures} from '@/domain/personalShortcuts';
+import {personalFeatures} from '@/domain/personalShortcuts';
 import {openPersonalFeature} from '@/components/navigation/openPersonalFeature';
 
 type Field='name'|'bio'|'church';
@@ -36,7 +36,7 @@ export default function Profile(){
     <InlineProfileField key={key} value={app[key]} label={label} placeholder={placeholder} size={size}
       bold={bold} multiline={key==='bio'} required={key==='name'} onSave={value=>app.edit({[key]:value})}/>
   );
-  const personal=otherFeatures(app.communication.shortcuts);
+  const personal=personalFeatures;
   const detail=section==='music'||section==='bible'||section==='prayers'||section==='settings'||section==='publications';
   const title=section==='settings'?'Paramètres du compte':section==='publications'?'Mes publications':personalFeatures.find(p=>p.id===section)?.title||'Mon profil';
   return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
@@ -74,7 +74,7 @@ export default function Profile(){
             <Text accessibilityRole="header" style={{fontSize:20,fontWeight:'700',color:theme.foreground}}>Mon espace personnel</Text>
             <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>
               {personal.map(item=>{const unread=item.id==='notifications'?app.communication.feed.unread:item.id==='messages'?app.communication.messages.unread:0;return <Pressable key={item.id} onPress={()=>openPersonalFeature(item.id)} accessibilityRole="button" accessibilityLabel={item.title}
-                style={{width:Math.floor((contentWidth-(contentWidth>=850?30:10))/(contentWidth>=850?4:2)),minHeight:108,padding:12,borderWidth:1,borderColor:theme.border,borderRadius:12,backgroundColor:theme.surface,gap:8}}>
+                style={{width:Math.floor((contentWidth-(contentWidth>=850?20:10))/(contentWidth>=850?3:2)),minHeight:108,padding:12,borderWidth:1.6,borderStyle:'dashed',borderColor:item.color,borderRadius:12,backgroundColor:theme.surface,gap:8}}>
                 <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
                   <View style={{width:38,height:38,borderRadius:11,backgroundColor:theme.background,justifyContent:'center',alignItems:'center'}}><Ionicons name={item.icon} size={21} color={item.color}/></View>
                   {unread>0?<View style={{backgroundColor:'#CB245C',borderRadius:10,minWidth:20,height:20,paddingHorizontal:5,alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:10,fontWeight:'700',color:'#fff'}}>{unread>99?'99+':unread}</Text></View>:<Ionicons name="chevron-forward-outline" size={17} color={theme.muted}/>}
