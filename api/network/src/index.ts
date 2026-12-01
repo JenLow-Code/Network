@@ -48,7 +48,7 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   const memberRoute=/^\/api\/users\/[^/]+$/.test(url.pathname);
   const communicationMethods=url.pathname==='/api/me/preferences'?['GET','PATCH']:url.pathname==='/api/notifications'?['GET']:/^\/api\/notifications\/[^/]+\/read$/.test(url.pathname)?['POST']:null;
   const conversationMethods=url.pathname==='/api/conversations'?['GET','POST']:/^\/api\/conversations\/[0-9a-f-]{36}\/messages$/.test(url.pathname)?['GET','POST']:/^\/api\/conversations\/[0-9a-f-]{36}\/read$/.test(url.pathname)?['POST']:/^\/api\/conversations\/[0-9a-f-]{36}$/.test(url.pathname)?['GET']:null;
-  const discoveryRoute=url.pathname==='/api/discovery'||/^\/api\/publications\/talent-[a-f0-9-]{36}$/i.test(url.pathname);
+  const discoveryRoute=!!env.PROFILE_DB&&(url.pathname==='/api/discovery'||/^\/api\/publications\/talent-[a-f0-9-]{36}$/i.test(url.pathname));
   const route=routes.get(url.pathname);
   if(request.method==='OPTIONS'){
     if(!route&&!profileRoute&&!avatarRoute&&!talentRoute&&!contactMethod&&!memberRoute&&!communicationMethods&&!conversationMethods&&!discoveryRoute)return error('route_not_found',404);
