@@ -5,7 +5,7 @@ import {isRetiredFixture} from '@/lib/api/realRecords';
 import { Alert, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Avatar } from '@/components/ui/Avatar';
 import { Nav } from '@/components/navigation/Nav';
 import { Pill } from '@/components/ui/Pill';
@@ -23,7 +23,9 @@ type Conversation={id:string;type:string;title?:string|null;members?:{id:string;
 export default function Space() {
   const theme = useAppTheme();
   const {width}=useWindowDimensions();
-  const {email}=useApp();
+  const {email,contactInbox}=useApp();
+  const {contacts}=useLocalSearchParams<{contacts?:string}>();
+  const pending=contactInbox.incoming.length;
   const { t } = useLocale();
   const [tab, setTab] = useState<Kind>('All');
   const [activities,setActivities]=useState<Conversation[]>([]);
@@ -48,6 +50,7 @@ export default function Space() {
               <Text style={{fontSize:13,color:theme.foreground,fontWeight:'700'}}>Mes notifications</Text>
               <Text style={{fontSize:11,color:theme.muted}}>Réponses à mes demandes et actualités de mes aspirations</Text>
             </View>
+            {pending>0?<View style={{minWidth:21,height:21,paddingHorizontal:5,borderRadius:11,backgroundColor:'#CB245C',alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:11,fontWeight:'700',color:'#fff'}}>{pending}</Text></View>:null}
             <Ionicons name="chevron-forward" size={18} color={theme.muted}/>
           </Pressable>
           <Pressable accessibilityRole="button" onPress={()=>router.push('/talent-invitations')}
@@ -78,7 +81,7 @@ export default function Space() {
             <Ionicons name="chevron-forward" size={18} color={theme.muted}/>
           </Pressable>)}
         </ScrollView>
-        <ContactSheet />
+        <ContactSheet initiallyOpen={contacts==='1'} />
       </View>
       <Nav />
     </SafeAreaView>
