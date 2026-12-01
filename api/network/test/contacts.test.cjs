@@ -40,6 +40,12 @@ test('contact codes and consent: real SQLite, two accounts, privacy and cross-pr
  assert.equal((await call('POST','/api/contacts/requests','a',{code:unused})).status,404);
  const req=await ok('POST','/api/contacts/requests','a',{code:b.code.toLowerCase()},201),id=req.request.id;
  assert.equal(req.request.status,'pending');
+ for(const [viewer,target] of [['a','bob'],['b','alice']]){
+   const pending=(await ok('GET','/api/users/'+target,viewer)).profile;
+   assert.equal(pending.contactStatus,'pending');
+   assert.equal(pending.bio,'');assert.equal(pending.church,null);assert.equal(pending.avatarUrl,null);assert.equal(pending.talents.length,0);
+ }
+ assert.equal((await call('GET','/api/users/bob','c')).status,404);
  assert.equal((await call('POST','/api/contacts/requests','b',{code:a.code})).status,409);
  assert.equal((await call('PATCH','/api/contacts/requests/'+id,'a',{decision:'accept'})).status,404);
  assert.equal((await call('PATCH','/api/contacts/requests/'+id,'c',{decision:'accept'})).status,404);
