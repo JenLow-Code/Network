@@ -14,7 +14,7 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  INSERT INTO users VALUES('a','alice','Alice','active'),('b','bob','Bob','active');
  INSERT INTO product_profiles VALUES('na','a','network','active'),('nb','b','network','active');
  INSERT INTO net_identity_profiles(id,user_id,handle,display_name) VALUES('na','a','alice','Alice'),('nb','b','bob','Bob');
- `);raw.exec(migration);
+ `);raw.exec(migration);raw.exec(readFileSync(process.env.NETWORK_TRANSLATION_SQL,'utf8'));
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
   const token=r.headers.get('authorization');
@@ -60,9 +60,13 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  const reload=await (await call('GET','/api/me/talents','a')).json();assert.equal(reload.items[0].level,4);assert.equal(reload.items[0].description,'Piano avancé');assert.equal(reload.items[0].visibility,'members');
  assert.equal((await call('POST','/api/me/talents','a',{name:'Traducteur',...payload})).status,400);
  const translation=await call('POST','/api/me/talents','a',{name:'Traducteur',...payload,sourceLanguage:'Français',targetLanguage:'Allemand'});assert.equal(translation.status,201,await translation.clone().text());const translated=(await translation.json()).items.find(x=>x.name==='Traducteur');assert.equal(translated.targetLanguage,'Allemand');
- const translationCard=(await discovery('b','?q=Allemand')).items.find(x=>x.talent.name==='Traducteur');assert.ok(translationCard);assert.equal(translationCard.sourceLanguage,'Français');assert.equal(translationCard.targetLanguage,'Allemand');assert.equal(translationCard.illustration,'translator');assert.equal((await discovery('a')).items.length,0);
+ const translationCard=(await discovery('b','?q=Allemand')).items.find(x=>x.talent.name==='Traducteur');assert.ok(translationCard);assert.equal(translationCard.sourceLanguage,'Français');assert.equal(translationCard.targetLanguage,'Allemand');assert.equal(translationCard.illustration,'translator');assert.equal(translationCard.translationBidirectional,false);assert.equal((await discovery('a')).items.length,0);
  const translationDetail=await (await call('GET','/api/publications/talent-'+translated.talentId,'b')).json();assert.equal(translationDetail.item.targetLanguage,'Allemand');
- const translationProfile=await (await call('GET','/api/users/alice','b')).json();assert.equal(translationProfile.profile.talents.find(x=>x.name==='Traducteur').sourceLanguage,'Français');assert.equal(translationProfile.profile.talents.find(x=>x.name==='Traducteur').targetLanguage,'Allemand');
+ assert.equal((await call('PATCH','/api/me/talents/'+translated.talentId,'b',{...payload,translationBidirectional:true})).status,404);
+ const reversed=await call('PATCH','/api/me/talents/'+translated.talentId,'a',{...payload,translationBidirectional:true});assert.equal(reversed.status,200,await reversed.clone().text());assert.equal((await discovery('b','?q=Allemand')).items[0].translationBidirectional,true);
+ assert.equal((await call('PATCH','/api/me/talents/'+translated.talentId,'a',payload)).status,200);assert.equal((await discovery('b','?q=Allemand')).items[0].translationBidirectional,true);
+ assert.equal((await call('PATCH','/api/me/talents/'+translated.talentId,'a',{...payload,translationBidirectional:'true'})).status,400);
+ const translationProfile=await (await call('GET','/api/users/alice','b')).json();assert.equal(translationProfile.profile.talents.find(x=>x.name==='Traducteur').sourceLanguage,'Français');assert.equal(translationProfile.profile.talents.find(x=>x.name==='Traducteur').targetLanguage,'Allemand');assert.equal(translationProfile.profile.talents.find(x=>x.name==='Traducteur').translationBidirectional,true);
  assert.equal((await call('DELETE','/api/me/talents/'+id,'a')).status,200);
  assert.equal((await (await call('GET','/api/me/talents','a')).json()).items.length,1);
  const name=await call('PATCH','/api/me','a',{displayName:'Alice Network',church:'Église',bio:'Description'});assert.equal(name.status,200,await name.clone().text());assert.equal((await name.json()).user.displayName,'Alice Network');
