@@ -487,8 +487,13 @@ if(!accountNav.includes('const {name,email,avatarUrl}=useApp()')||
 
 // Contacts are intentional and consent based. No people directory or profile-level add shortcut.
 const contactSheet=read('src/components/ui/ContactSheet.tsx');
-if(!contactSheet.includes("'/api/contacts/lookup'")||
-   !contactSheet.includes("'/api/me/contact-code'")||
+const ownerCode=read('src/components/profile/NetworkContactCode.tsx');
+if(contactSheet.includes('/api/contacts/lookup')||
+   contactSheet.includes('/api/me/contact-code')||
+   !contactSheet.includes('Envoyer la demande')||
+   !ownerCode.includes("'/api/me/contact-code'")||
+   !ownerCode.includes('Mon code Network')||
+   !personalProfile.includes('<NetworkContactCode/>')||
    !contactSheet.includes("body:{code}")||
    !contactSheet.includes("decide(id,'accept')")||
    !contactSheet.includes("decide(id,'decline')")||
