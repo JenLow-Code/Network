@@ -98,7 +98,7 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
   };
   return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
     <View style={{...workspaceCanvas(width),flexDirection:'row',alignItems:'center',gap:12,
-      paddingVertical:16,borderBottomWidth:1,borderColor:theme.border}}>
+      paddingVertical:16,borderBottomWidth:1,borderColor:theme.border,position:'relative',zIndex:30,overflow:'visible'}}>
       <Pressable onPress={()=>router.back()} accessibilityLabel="Retour"
         style={{width:44,height:44,alignItems:'center',justifyContent:'center',
           ...(workspaceLayout(width).desktop?{position:'absolute' as const,left:workspaceLayout(width).gutter,top:16}:{})}}>

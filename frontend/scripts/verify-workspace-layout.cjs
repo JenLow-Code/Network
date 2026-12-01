@@ -550,7 +550,7 @@ const shortcutModule={exports:{}};
 const shortcutTS=require('typescript');
 const shortcutJS=shortcutTS.transpileModule(read('src/domain/personalShortcuts.ts'),{compilerOptions:{module:shortcutTS.ModuleKind.CommonJS,target:shortcutTS.ScriptTarget.ES2022}}).outputText;
 new Function('module','exports',shortcutJS)(shortcutModule,shortcutModule.exports);
-const {personalFeatures,defaultShortcuts,otherFeatures,selectShortcut,isShortcutPair,mobileShortcut}=shortcutModule.exports;
+const {personalFeatures,defaultShortcuts,otherFeatures,selectShortcut,isShortcutPair,mobileShortcut,mobileOverflowFeatures}=shortcutModule.exports;
 const shortcutAssert=require('node:assert/strict');
 shortcutAssert.equal(personalFeatures.length,6);
 shortcutAssert.deepEqual(otherFeatures(defaultShortcuts).map(f=>f.id),['settings','bible','prayers','notifications']);
@@ -559,6 +559,9 @@ for(const a of personalFeatures)for(const b of personalFeatures)if(a.id!==b.id){
  const pair=[a.id,b.id];shortcutAssert.ok(isShortcutPair(pair));
  shortcutAssert.equal(otherFeatures(pair).length,4);
  shortcutAssert.equal(mobileShortcut(pair),a.id);
+ shortcutAssert.equal(mobileOverflowFeatures(pair).length,5);
+ shortcutAssert.ok(mobileOverflowFeatures(pair).every(f=>f.id!==a.id));
+ shortcutAssert.equal(new Set([mobileShortcut(pair),...mobileOverflowFeatures(pair).map(f=>f.id)]).size,6);
  shortcutAssert.equal(new Set(personalFeatures.map(f=>f.id)).size,6);
  shortcutAssert.equal(new Set([...pair,...otherFeatures(pair).map(f=>f.id)]).size,6);
  for(const slot of [0,1])for(const feature of personalFeatures){
@@ -569,7 +572,7 @@ for(const a of personalFeatures)for(const b of personalFeatures)if(a.id!==b.id){
 shortcutAssert.ok(!isShortcutPair(['fire','fire']));
 const communication=read('src/lib/api/useCommunication.ts');
 const personalSettings=read('src/components/profile/ProfileSettings.tsx');
-if(!contactTopActions.includes('desktop?personalFeatures.map(f=>action(f.id))')||!contactTopActions.includes('personalFeatures.map(f=>action(f.id,true))')||!contactTopActions.includes('action(pinned)')||!contactTopActions.includes('name="ellipsis-horizontal"')||!personalProfile.includes("borderStyle:'dashed',borderColor:item.color")||
+if(!contactTopActions.includes('desktop?personalFeatures.map(f=>action(f.id))')||!contactTopActions.includes('overflow.map(f=>action(f.id,true))')||!contactTopActions.includes('mobileOverflowFeatures(communication.shortcuts)')||contactTopActions.includes('<Modal')||!contactTopActions.includes('setExpanded(v=>!v)')||!contactTopActions.includes('top:49,right:0,width:43')||!contactTopActions.includes('borderRadius:22')||!contactTopActions.includes('action(pinned)')||!contactTopActions.includes('name="ellipsis-horizontal"')||!personalProfile.includes("borderStyle:'dashed',borderColor:item.color")||
    !contactTopActions.includes("id==='notifications'?communication.feed.unread:id==='messages'?communication.messages.unread")||
    !personalProfile.includes('const personal=personalFeatures')||
    !personalSettings.includes('selectShortcut(communication.shortcuts,0,feature.id)')||

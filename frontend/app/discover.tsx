@@ -131,7 +131,7 @@ export default function Discover() {
           alignSelf: 'center',
         }}
       >
-        <View style={{ paddingTop: 9, paddingBottom: 8 }}>
+        <View style={{ paddingTop: 9, paddingBottom: 8, position:'relative',zIndex:30,overflow:'visible' }}>
           <View
             style={{
               flexDirection: 'row',
