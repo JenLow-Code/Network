@@ -14,7 +14,7 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  INSERT INTO users VALUES('a','alice','Alice','active'),('b','bob','Bob','active');
  INSERT INTO product_profiles VALUES('na','a','network','active'),('nb','b','network','active');
  INSERT INTO net_identity_profiles(id,user_id,handle,display_name) VALUES('na','a','alice','Alice'),('nb','b','bob','Bob');
- `);raw.exec(migration);
+ `);raw.exec(migration);raw.exec(readFileSync(process.env.NETWORK_CONTACT_SQL,'utf8'));
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
   const token=r.headers.get('authorization');
