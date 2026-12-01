@@ -396,11 +396,11 @@ const compactTalents=read('src/components/talent/CompactTalentRow.tsx');
 const previewRoute=read('app/profile-preview.tsx');
 const memberRoute=read('app/member/[name].tsx');
 const ordered=(source,needles)=>needles.every((needle,i)=>source.includes(needle)&&(i===0||source.indexOf(needle)>source.indexOf(needles[i-1])));
-if(!ordered(personalProfile,["field('name'","field('bio'","field('church'",'<ProfileTalents key=','Voir mon profil public','Mon espace personnel','>Paramètres du compte</Text>'])||
+if(!ordered(personalProfile,["field('name'","field('bio'","field('church'",'<ProfileTalents key=','Voir mon profil public','Mon espace personnel','{personal.map'])||
    personalProfile.includes('anchors.current')||
-   !["'/music-library'","'/fire'","section==='prayers'","section==='settings'","section==='bible'"].every(s=>personalProfile.includes(s))||
+   !["section==='music'","otherFeatures(app.communication.shortcuts)","section==='prayers'","section==='settings'","section==='bible'"].every(s=>personalProfile.includes(s))||
    !['profile-talents','profile-publications','prayers','settings'].every(route=>read('app/'+route+'.tsx').includes("pathname:'/profile'"))){
-  console.error('Personal profile must retain inline identity, compact talents, workspaces, footer settings and legacy links.');process.exitCode=1;
+  console.error('Personal profile must retain inline identity, compact talents, complementary workspaces and legacy links.');process.exitCode=1;
 }
 if(![previewRoute,memberRoute].every(source=>source.includes('<PublicMemberProfileScreen'))||
    !ordered(publicProfile,['profile.displayName}</Text>','profile.bio}</Text>','profile.church}</Text>','<CompactTalentRow','Dans mon cercle','>Message</Text>','<SemenceSharesFeed','<ProfilePublicationFeed'])||
@@ -463,7 +463,7 @@ if(!personalProfile.includes('<EditableProfileAvatar')||!personalProfile.include
    !profileContext.includes('result.avatar!==image')||!profileContext.includes('profileWrites.current.then(save,save)')||
    !personalProfile.includes("flexDirection:'row',flexWrap:'wrap',gap:10")||
    !personalProfile.includes('contentWidth>=850?4:2')||
-   !personalProfile.includes('>Paramètres du compte</Text><Ionicons name="settings-outline"')){
+   !personalProfile.includes('openPersonalFeature(item.id)')){
   console.error('Approved profile photo, inline autosave, personal workspace tile or settings placement regression.');process.exitCode=1;
 }
 
@@ -521,9 +521,10 @@ if(!contactSheet.includes('name="refresh-outline"')||
    !contactInbox.includes("'/api/contacts',{auth:'required',signal:abort.signal}")||
    !contactInbox.includes("x.direction==='incoming'&&x.status==='pending'")||
    !contactInbox.includes('clearInterval(timer)')||
-   !contactTopActions.includes('contactInbox.incoming.length')||
-   !contactSpace.includes('contactInbox.incoming.length')||
-   !contactNotifications.includes('contactInbox.incoming.map')||
+   contactTopActions.includes('contactInbox.incoming.length')||
+   contactSpace.includes('contactInbox.incoming.length')||
+   !contactNotifications.includes('feed.items')||
+   !contactNotifications.includes("decision==='accept'?'accepted':'declined'")||
    !contactNotifications.includes("pathname:'/space',params:{contacts:'1'}")||
    !contactSpace.includes("<ContactSheet initiallyOpen={contacts==='1'}")){
   console.error('Contact feedback, responsive refresh or pending notification integration regression.');process.exitCode=1;
@@ -543,3 +544,40 @@ if(publicProfile.includes('/api/circle/requests')||
    circlePage.includes("'/api/circle'")){
   console.error('Personal-code acceptance must establish circle membership without a second invitation or divider.');process.exitCode=1;
 }
+
+// Dynamic complementary navigation: execute the real selection algorithm for all 30 ordered pairs.
+const shortcutModule={exports:{}};
+const shortcutTS=require('typescript');
+const shortcutJS=shortcutTS.transpileModule(read('src/domain/personalShortcuts.ts'),{compilerOptions:{module:shortcutTS.ModuleKind.CommonJS,target:shortcutTS.ScriptTarget.ES2022}}).outputText;
+new Function('module','exports',shortcutJS)(shortcutModule,shortcutModule.exports);
+const {personalFeatures,defaultShortcuts,otherFeatures,selectShortcut,isShortcutPair}=shortcutModule.exports;
+const shortcutAssert=require('node:assert/strict');
+shortcutAssert.equal(personalFeatures.length,6);
+shortcutAssert.deepEqual(otherFeatures(defaultShortcuts).map(f=>f.id),['settings','bible','prayers','notifications']);
+shortcutAssert.deepEqual(otherFeatures(selectShortcut(defaultShortcuts,0,'prayers')).map(f=>f.id),['settings','bible','notifications','fire']);
+for(const a of personalFeatures)for(const b of personalFeatures)if(a.id!==b.id){
+ const pair=[a.id,b.id];shortcutAssert.ok(isShortcutPair(pair));
+ shortcutAssert.equal(otherFeatures(pair).length,4);
+ shortcutAssert.equal(new Set([...pair,...otherFeatures(pair).map(f=>f.id)]).size,6);
+ for(const slot of [0,1])for(const feature of personalFeatures){
+   const next=selectShortcut(pair,slot,feature.id);shortcutAssert.ok(isShortcutPair(next));shortcutAssert.equal(next[slot],feature.id);
+   shortcutAssert.equal(new Set([...next,...otherFeatures(next).map(f=>f.id)]).size,6);
+ }
+}
+shortcutAssert.ok(!isShortcutPair(['fire','fire']));
+const communication=read('src/lib/api/useCommunication.ts');
+const personalSettings=read('src/components/profile/ProfileSettings.tsx');
+if(!contactTopActions.includes('communication.shortcuts.map')||
+   !contactTopActions.includes("id==='notifications'?communication.feed.unread:id==='messages'?communication.messages.unread")||
+   !personalProfile.includes('otherFeatures(app.communication.shortcuts)')||
+   !personalSettings.includes('selectShortcut(communication.shortcuts,slot,feature.id)')||
+   !communication.includes("'/api/me/preferences',{auth:'required',method:'PATCH'")||
+   !communication.includes("'/api/notifications',{auth:'required'")||
+   !communication.includes("'/api/conversations',{auth:'required'")||
+   contactSpace.includes("router.push('/notifications')")||contactSpace.includes("router.push('/talent-invitations')")||
+   !contactNotifications.includes('dayLabel(date)')||
+   !contactNotifications.includes("act(n,'accept')")||
+   !contactNotifications.includes("act(n,'decline')")){
+ console.error('Dynamic shortcut, independent messages or chronological notification feed regression.');process.exitCode=1;
+}
+console.log('PASS all 30 ordered shortcut pairs and 360 replacement cases; four complementary features always accessible.');

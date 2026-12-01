@@ -2,6 +2,7 @@ import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
 import {Alert,Platform} from 'react-native';
 import {useAuth} from './AuthProvider';
 import {api} from '@/lib/api/client';
+import {useCommunication} from '@/lib/api/useCommunication';
 import {useContactInbox} from '@/lib/api/useContactInbox';
 import {toPublications,type ApiFeedItem} from '@/lib/api/adapters';
 import type {Publication} from '@/domain/publication';
@@ -14,6 +15,7 @@ export type FireBibleVerse = {
 type ProfileChanges = { name: string; bio: string; city: string; church: string };
 type AppState = {
   contactInbox:ReturnType<typeof useContactInbox>;
+  communication:ReturnType<typeof useCommunication>;
   rejectedContacts: string[];
   rejectContact: (name: string) => void;
   signedIn: boolean;
@@ -87,6 +89,7 @@ function AccountProvider({children}:{children:React.ReactNode}){
   const email=user?.email||'';
   const contactInbox=useContactInbox(email);
   const [profile,setProfile]=useState<ProfileResponse['user']|null>(null);
+  const communication=useCommunication(email,!!profile);
   const profileWrites=useRef<Promise<unknown>>(Promise.resolve());
   const [networkAvatar,setNetworkAvatar]=useState<string|null>(null);
   const [avatarError,setAvatarError]=useState<string|null>(null);
@@ -151,6 +154,7 @@ function AccountProvider({children}:{children:React.ReactNode}){
   const publicationPath=(id:string)=>'/api/publications/'+encode(id);
   const value:AppState={
     contactInbox,
+    communication,
     signedIn:!!user,email,name:profile?.displayName||(typeof user?.user_metadata?.display_name==='string'?user.user_metadata.display_name:''),bio:profile?.bio||'',city:profile?.city||'',church:profile?.church||'',profileError,
     avatarUrl:networkAvatar||(typeof user?.user_metadata?.avatar_url==='string'&&user.user_metadata.avatar_url.trim()?user.user_metadata.avatar_url:undefined),
     avatarError,

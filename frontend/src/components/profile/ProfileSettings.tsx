@@ -4,6 +4,7 @@ import { Alert, Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import {api} from '@/lib/api/client';
+import {personalFeatures,selectShortcut,notificationCategories,defaultShortcuts} from '@/domain/personalShortcuts';
 import { useApp } from '@/context/AppContext';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useLocale, Language, LANGUAGE_KEY } from '@/i18n/locale';
@@ -16,7 +17,7 @@ const choices: { id: Language; label: string }[] = [
 ];
 export function Settings({onMusicLayoutChange}: {onMusicLayoutChange?:(value:MusicLibraryLayout)=>void}) {
   const { language, setLanguage, t, tr } = useLocale();
-  const { logout, email } = useApp();
+  const { logout, email, communication } = useApp();
   type Privacy={profileVisibility:'private'|'members'|'public';showChurch:boolean};
   const [privacy,setPrivacy]=useState<Privacy|null>(null);
   const [privacyBusy,setPrivacyBusy]=useState(false),[privacyError,setPrivacyError]=useState('');
@@ -57,6 +58,35 @@ export function Settings({onMusicLayoutChange}: {onMusicLayoutChange?:(value:Mus
   } = useAppTheme();
   return (
     <View>
+        <Text style={{color:foreground,fontSize:16,fontWeight:'700',marginBottom:10}}>Mes raccourcis</Text>
+        <Text style={{color:muted,fontSize:12,marginBottom:14}}>Choisis les deux accès de la barre supérieure. Les quatre autres restent dans ton espace personnel.</Text>
+        {([0,1] as const).map(slot=><View key={slot} style={{gap:8,marginBottom:14}}>
+          <Text style={{fontSize:12,fontWeight:'600',color:foreground}}>Raccourci {slot+1}</Text>
+          <View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>
+            {personalFeatures.map(feature=>{
+              const selected=communication.shortcuts[slot]===feature.id;
+              return <Pressable key={feature.id} accessibilityRole="radio" accessibilityState={{checked:selected,disabled:communication.saving||!communication.preferences}}
+                disabled={communication.saving||!communication.preferences} onPress={()=>void communication.savePreferences({shortcuts:selectShortcut(communication.shortcuts,slot,feature.id)})}
+                style={{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:11,paddingVertical:9,minHeight:38,borderRadius:8,borderWidth:1,borderColor:selected?'#CB245C':border,backgroundColor:selected?(dark?'#422736':'#F9EBF0'):surface}}>
+                <Ionicons name={feature.icon} size={16} color={selected?'#CB245C':muted}/><Text style={{color:selected?'#CB245C':foreground,fontSize:12,fontWeight:selected?'700':'400'}}>{feature.title}</Text>
+              </Pressable>;
+            })}
+          </View>
+        </View>)}
+        <Pressable accessibilityRole="button" disabled={communication.saving||!communication.preferences} onPress={()=>void communication.savePreferences({shortcuts:defaultShortcuts})} style={{alignSelf:'flex-start',paddingVertical:8}}>
+          <Text style={{color:muted,fontSize:12}}>Rétablir les raccourcis par défaut</Text>
+        </Pressable>
+        {!!communication.preferenceError&&<Pressable onPress={()=>void communication.loadPreferences()} accessibilityRole="button"><Text style={{color:'#CB245C',fontSize:12}}>{communication.preferenceError}</Text></Pressable>}
+        <Text style={{color:foreground,fontSize:16,fontWeight:'700',marginTop:28,marginBottom:10}}>Alertes de notifications</Text>
+        <Text style={{color:muted,fontSize:12,marginBottom:10}}>Désactiver une alerte ne supprime pas les événements du fil de notifications.</Text>
+        {communication.preferences?<View style={{borderRadius:10,borderWidth:1,borderColor:border,overflow:'hidden'}}>
+          {notificationCategories.map((category,index)=><Pressable key={category.id} disabled={communication.saving} accessibilityRole="switch" accessibilityState={{checked:communication.preferences!.alerts[category.id]}}
+            onPress={()=>void communication.savePreferences({alert:{category:category.id,enabled:!communication.preferences!.alerts[category.id]}})}
+            style={{padding:12,borderBottomWidth:index===notificationCategories.length-1?0:1,borderColor:border,flexDirection:'row',alignItems:'center',gap:8}}>
+            <Text style={{flex:1,fontSize:13,color:foreground}}>{category.label}</Text><Ionicons name={communication.preferences!.alerts[category.id]?'toggle':'toggle-outline'} size={26} color={communication.preferences!.alerts[category.id]?'#CB245C':muted}/>
+          </Pressable>)}
+        </View>:null}
+        <Text style={{fontSize:11,color:muted,marginTop:8,marginBottom:25}}>Les préférences sont enregistrées pour les futures alertes push. Le fil reste disponible.</Text>
         <Text style={{ color:foreground, fontSize: 16, fontWeight: '700', marginBottom: 12 }}>{t('language')}</Text>
         <View
           style={{ borderWidth: 1, borderColor: border, borderRadius: 12, overflow: 'hidden' }}

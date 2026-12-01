@@ -1,98 +1,85 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { router, useFocusEffect } from 'expo-router';
-import { PageHeader } from '@/components/navigation/PageHeader';
-import { Nav } from '@/components/navigation/Nav';
-import { api, ApiRequestError } from '@/lib/api/client';
+import React,{useCallback,useRef,useState} from 'react';
+import {ActivityIndicator,Image,Pressable,ScrollView,Text,View,useWindowDimensions} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {Ionicons} from '@expo/vector-icons';
+import {router,useFocusEffect} from 'expo-router';
+import {PageHeader} from '@/components/navigation/PageHeader';
+import {Nav} from '@/components/navigation/Nav';
+import {api} from '@/lib/api/client';
+import type {NetworkNotification} from '@/lib/api/useCommunication';
 import {useApp} from '@/context/AppContext';
-import { useAppTheme } from '@/theme/AppTheme';
-import {workspaceCanvas,PAGE_TITLE_FONT_SIZE,PAGE_TITLE_LINE_HEIGHT} from '@/theme/workspaceLayout';
+import {useAppTheme} from '@/theme/AppTheme';
+import {workspaceCanvas} from '@/theme/workspaceLayout';
 
-type Notification={
-  id:string;type:string;category?:string;
-  title:string;body:string;read:boolean;createdAt:string;
-  deepLink?:string|null;
-};
+function dayLabel(date:Date){
+ const today=new Date(),yesterday=new Date();yesterday.setDate(today.getDate()-1);
+ if(date.toDateString()===today.toDateString())return "Aujourd’hui";
+ if(date.toDateString()===yesterday.toDateString())return 'Hier';
+ return date.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
+}
 export default function Notifications(){
-  const theme=useAppTheme();
-  const {contactInbox}=useApp();
-  const refreshContacts=contactInbox.refresh;
-  useFocusEffect(useCallback(()=>{void refreshContacts();},[refreshContacts]));
-  const {width}=useWindowDimensions();
-  const [items,setItems]=useState<Notification[]>([]);
-  const [loading,setLoading]=useState(true);
-  const [error,setError]=useState('');
-  const refresh=useCallback(async()=>{
-    try{
-      const response=await api<{items:Notification[]}>('/api/notifications',{auth:'required'});
-      setItems(response.items);setError('');
-    }catch(e){
-      setError(e instanceof ApiRequestError&&e.status===401
-        ? 'Connecte-toi à JenLow Network pour consulter tes notifications.'
-        : 'Les autres notifications ne sont pas disponibles pour le moment.');
-    }finally{setLoading(false);}
-  },[]);
-  useEffect(()=>{void refresh();},[refresh]);
-  const read=async(n:Notification)=>{
-    try{
-      if(!n.read)await api('/api/notifications/'+encodeURIComponent(n.id)+'/read',
-        {auth:'required',method:'POST'});
-      setItems(prev=>prev.map(item=>item.id===n.id?{...item,read:true}:item));
-    }catch{return;}
-    const path=n.deepLink;
-    if(path && /^\/(my-space|talent-invitations|my-dream|space)(\/|$)/.test(path)){
-      router.push(path as '/my-space');
-    }
-  };
-  return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
-    <ScrollView style={{flex:1}} contentContainerStyle={{...workspaceCanvas(width),paddingTop:12,paddingBottom:92}}>
-      <PageHeader title="Notifications" onBack={()=>router.back()}/>
-      <Text style={{fontSize:12,color:theme.muted,lineHeight:20,marginBottom:19}}>
-        Invitations, demandes de contact et nouvelles de tes projets.
-      </Text>
-      {loading?<ActivityIndicator color="#D71D77" style={{marginTop:22}}/>:null}
-      {!!error?<View style={{padding:17,borderWidth:1,borderColor:theme.border,borderRadius:11,gap:9}}>
-        <Text style={{color:theme.foreground,fontSize:12,lineHeight:19}}>{error}</Text>
-        <Pressable accessibilityRole="button" onPress={()=>void refresh()}>
-          <Text style={{color:'#D71D77',fontWeight:'700',fontSize:12}}>Réessayer</Text>
-        </Pressable>
-      </View>:null}
-      {!loading&&!error&&items.length===0&&contactInbox.incoming.length===0?<Text style={{paddingVertical:18,color:theme.muted,fontSize:13}}>
-        Aucune notification pour le moment.
-      </Text>:null}
-      <View style={{gap:9}}>
-        {contactInbox.incoming.map(request=><Pressable key={'contact:'+request.id} accessibilityRole="button"
-          onPress={()=>router.push({pathname:'/space',params:{contacts:'1'}})}
-          style={{padding:15,borderWidth:1,borderColor:'#D71D77',backgroundColor:theme.surface,borderRadius:11,gap:8}}>
-          <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
-            <Ionicons name="person-add-outline" size={18} color="#D71D77"/>
-            <Text style={{color:theme.foreground,fontSize:14,fontWeight:'700',flex:1}}>Demande de contact</Text>
-            <View style={{width:7,height:7,borderRadius:4,backgroundColor:'#D71D77'}}/>
-          </View>
-          <Text style={{fontSize:12,color:theme.foreground}}>{request.member.displayName} souhaite t’ajouter à ses contacts.</Text>
-        </Pressable>)}
-        {items.map(n=><Pressable key={n.id} accessibilityRole="button"
-          onPress={()=>void read(n)}
-          style={{padding:15,borderWidth:1,borderColor:n.read?theme.border:'#D71D77',
-            backgroundColor:theme.surface,borderRadius:11,gap:8}}>
-          <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
-            <Ionicons name={n.category==='collaboration'?'people-outline':'notifications-outline'}
-              size={18} color={n.read?theme.muted:'#D71D77'}/>
-            <Text style={{color:theme.foreground,fontSize:14,fontWeight:'700',flex:1}}>
-              {n.title}
-            </Text>
-            {!n.read?<View style={{width:7,height:7,borderRadius:4,backgroundColor:'#D71D77'}}/>:null}
-          </View>
-          <Text style={{fontSize:12,color:theme.foreground,lineHeight:19}}>{n.body}</Text>
-          <Text style={{fontSize:10,color:theme.muted}}>
-            {n.createdAt ? new Date(n.createdAt).toLocaleDateString('fr-FR',
-              {day:'numeric',month:'short',year:'numeric'}) : ''}
-          </Text>
-        </Pressable>)}
-      </View>
-    </ScrollView>
-    <Nav/>
-  </SafeAreaView>;
+ const theme=useAppTheme(),{communication,contactInbox}=useApp();
+ const {width}=useWindowDimensions();
+ const {feed,feedState,refreshFeed,markRead}=communication;
+ const [busy,setBusy]=useState<string|null>(null),[error,setError]=useState('');
+ const lock=useRef(false);
+ useFocusEffect(useCallback(()=>{void refreshFeed();},[refreshFeed]));
+ const act=async(n:NetworkNotification,decision?:'accept'|'decline')=>{
+   if(lock.current)return;lock.current=true;setBusy(n.id);setError('');
+   try{
+     if(decision){
+       const result=await api<{request:{status:string}}>('/api/contacts/requests/'+encodeURIComponent(n.sourceId),{auth:'required',method:'PATCH',body:{decision}});
+       if(result.request.status!==(decision==='accept'?'accepted':'declined'))throw Error('not confirmed');
+       await Promise.all([contactInbox.refresh(),refreshFeed()]);
+     }else{
+       if(!n.read)await markRead(n.id);
+       if(n.category==='contacts'&&n.actionable)router.push({pathname:'/space',params:{contacts:'1'}});
+       else if(n.category==='contacts'&&n.actor?.handle&&n.relationStatus==='accepted')router.push({pathname:'/member/[name]',params:{name:n.actor.handle}});
+     }
+   }catch{setError('Action non confirmée. Réessaie.');void refreshFeed();}
+   finally{lock.current=false;setBusy(null);}
+ };
+ const items=[...feed.items].sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)||b.id.localeCompare(a.id));
+ return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
+   <ScrollView contentContainerStyle={{...workspaceCanvas(width),paddingTop:12,paddingBottom:94,gap:12}}>
+     <PageHeader title="Notifications"/>
+     <View style={{flexDirection:'row',justifyContent:'flex-end',gap:12,alignItems:'center'}}>
+       <Pressable onPress={()=>void refreshFeed()} accessibilityLabel="Actualiser les notifications" accessibilityRole="button" style={{padding:8}}><Ionicons name="refresh-outline" size={20} color={theme.muted}/></Pressable>
+       <Pressable onPress={()=>router.push({pathname:'/profile',params:{section:'settings'}})} accessibilityLabel="Paramètres des notifications" accessibilityRole="button" style={{padding:8}}><Ionicons name="settings-outline" size={20} color={theme.muted}/></Pressable>
+     </View>
+     {feedState==='loading'?<ActivityIndicator color={theme.accent}/>:null}
+     {feedState==='error'?<Pressable onPress={()=>void refreshFeed()} accessibilityRole="button"><Text style={{fontSize:12,color:theme.muted}}>Notifications indisponibles. Réessayer</Text></Pressable>:null}
+     {!!error&&<Text accessibilityRole="alert" style={{fontSize:12,color:theme.accent}}>{error}</Text>}
+     {feedState==='ready'&&!items.length?<Text style={{fontSize:13,color:theme.muted,paddingVertical:20}}>Aucune notification pour le moment.</Text>:null}
+     {items.map((n,index)=>{
+       const date=new Date(n.createdAt),day=dayLabel(date);
+       const newDay=index===0||new Date(items[index-1].createdAt).toDateString()!==date.toDateString();
+       return <View key={n.id} style={{gap:12}}>
+         {newDay?<Text accessibilityRole="header" style={{fontSize:12,fontWeight:'600',color:theme.muted,marginTop:16}}>{day}</Text>:null}
+         <View style={{flexDirection:'row',alignItems:'flex-start',gap:12,paddingVertical:12}}>
+           <Pressable disabled={!!busy} onPress={()=>void act(n)} accessibilityRole="button" accessibilityLabel={n.title} style={{width:42,height:42,borderRadius:21,backgroundColor:theme.surface,alignItems:'center',justifyContent:'center'}}>
+             {n.actor?.avatarUrl?<Image source={{uri:n.actor.avatarUrl}} style={{width:42,height:42,borderRadius:21}}/>:<Ionicons name={n.category==='contacts'?'person-add-outline':n.category==='agenda'?'calendar-outline':'notifications-outline'} size={21} color={theme.accent}/>}
+           </Pressable>
+           <View style={{flex:1,gap:7}}>
+             <Pressable onPress={()=>void act(n)} disabled={!!busy} accessibilityRole="button" style={{gap:5}}>
+               <View style={{flexDirection:'row',alignItems:'center',gap:7,flexWrap:'wrap'}}>
+                 <Text style={{fontWeight:'700',fontSize:14,color:theme.foreground}}>{n.actor?.name||n.title}</Text>
+                 <Text style={{fontSize:11,color:theme.muted}}>{date.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</Text>
+                 {!n.read?<View style={{width:7,height:7,borderRadius:4,backgroundColor:theme.accent}}/>:null}
+               </View>
+               <Text style={{fontSize:13,lineHeight:20,color:theme.foreground}}>{n.body}</Text>
+             </Pressable>
+             {n.actionable&&n.category==='contacts'?<View style={{flexDirection:'row',gap:10,flexWrap:'wrap'}}>
+               <Pressable disabled={!!busy} onPress={()=>void act(n,'decline')} accessibilityRole="button" style={{paddingHorizontal:13,paddingVertical:9,borderRadius:7,backgroundColor:theme.surface,borderWidth:1,borderColor:theme.border}}><Text style={{fontSize:12,color:theme.foreground}}>Refuser</Text></Pressable>
+               <Pressable disabled={!!busy} onPress={()=>void act(n,'accept')} accessibilityRole="button" style={{paddingHorizontal:13,paddingVertical:9,borderRadius:7,backgroundColor:'#225D42'}}><Text style={{fontSize:12,fontWeight:'600',color:'#fff'}}>Accepter</Text></Pressable>
+             </View>:n.type==='contact_requested'&&n.relationStatus?<Text style={{fontSize:11,color:theme.muted}}>{n.relationStatus==='accepted'?'Demande acceptée':n.relationStatus==='declined'?'Demande refusée':''}</Text>:null}
+           </View>
+         </View>
+       </View>;
+     })}
+     <Pressable accessibilityRole="button" onPress={()=>router.push('/talent-invitations')} style={{alignSelf:'flex-start',paddingVertical:12,flexDirection:'row',alignItems:'center',gap:8}}>
+       <Ionicons name="people-outline" size={17} color={theme.muted}/><Text style={{fontSize:12,color:theme.muted}}>Invitations de talents</Text><Ionicons name="chevron-forward" size={14} color={theme.muted}/>
+     </Pressable>
+   </ScrollView><Nav/>
+ </SafeAreaView>;
 }
