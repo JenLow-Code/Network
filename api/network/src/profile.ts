@@ -287,3 +287,60 @@ export async function handleMemberProfile(request:Request,db:ProfileDatabase,sec
   return Response.json({profile:{id:row.id,handle:row.handle,displayName:row.display_name,avatarUrl:visible?row.image:null,bio:visible?row.bio:'',church:visible&&row.show_church?row.church_name:null,city:null,isSelf:self,isDemo:false,featured:null,visibility:row.profile_visibility,contactStatus:contact?.status||'none',talents:talents.map(t=>({talentId:t.id,showcaseId:null,name:t.name,level:t.level,levelLabel:levelLabels[t.level]||null,illustration:talentIllustration(t.name),description:t.description,experience:null,seeking:[t.can_teach?'Enseigner':null,t.wants_to_learn?'Apprendre':null,t.wants_tandem?'Tandem':null].filter(Boolean)}))}});
  }catch(e){const failure=e instanceof InputError?e:error(503,'profile_service_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
 }
+
+
+// Private Network preferences and event feed. Never accept client-created events.
+const shortcutIds=['fire','messages','notifications','bible','prayers','settings'] as const;
+const notificationCategories=['contacts','talents','agenda','collaboration','aspirations','system'] as const;
+async function readPreferences(db:ProfileDatabase,id:string){
+ const row=await db.prepare("SELECT shortcut_left,shortcut_right FROM net_profile_preferences WHERE profile_id=?").bind(id).first<{shortcut_left:string;shortcut_right:string}>();
+ const alerts=await db.prepare("SELECT category,alerts_enabled FROM net_notification_preferences WHERE profile_id=?").bind(id).all<{category:string;alerts_enabled:number}>();
+ return {shortcuts:row?[row.shortcut_left,row.shortcut_right]:['fire','messages'],alerts:Object.fromEntries(notificationCategories.map(c=>[c,alerts.results.find(a=>a.category===c)?.alerts_enabled!==0]))};
+}
+export async function handleCommunication(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
+ try{
+  const identity=await authenticate(request,security);
+  const own=await load(db,identity);if(!own)throw error(403,'network_identity_required');
+  const id=own.id,path=new URL(request.url).pathname;
+  if(path==='/api/me/preferences'){
+   if(request.method==='PATCH'){
+    const body=await readJson(request,1024) as Record<string,unknown>;
+    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!==1)throw error(400,'invalid_preferences');
+    if(Object.hasOwn(body,'shortcuts')){
+     const pair=body.shortcuts;
+     if(!Array.isArray(pair)||pair.length!==2||pair[0]===pair[1]||!pair.every(k=>typeof k==='string'&&(shortcutIds as readonly string[]).includes(k)))throw error(400,'invalid_shortcuts');
+     const result=await db.prepare("INSERT INTO net_profile_preferences(profile_id,shortcut_left,shortcut_right) VALUES(?,?,?) ON CONFLICT(profile_id) DO UPDATE SET shortcut_left=excluded.shortcut_left,shortcut_right=excluded.shortcut_right,updated_at=CURRENT_TIMESTAMP").bind(id,pair[0],pair[1]).run();
+     if(!result.success)throw error(503,'preferences_unavailable');
+    }else if(Object.hasOwn(body,'alert')){
+     const a=body.alert as {category?:unknown;enabled?:unknown};
+     if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).length!==2||typeof a.category!=='string'||!(notificationCategories as readonly string[]).includes(a.category)||typeof a.enabled!=='boolean')throw error(400,'invalid_alert_preference');
+     const result=await db.prepare("INSERT INTO net_notification_preferences(profile_id,category,alerts_enabled) VALUES(?,?,?) ON CONFLICT(profile_id,category) DO UPDATE SET alerts_enabled=excluded.alerts_enabled").bind(id,a.category,a.enabled?1:0).run();
+     if(!result.success)throw error(503,'preferences_unavailable');
+    }else throw error(400,'invalid_preferences');
+   }
+   return Response.json(await readPreferences(db,id));
+  }
+  if(path==='/api/notifications'){
+   type Event={id:string;category:string;event_type:string;source_id:string;created_at:string;read_at:string|null;actor_name:string|null;actor_handle:string|null;actor_image:string|null;relation_status:string|null};
+   const rows=await db.prepare("SELECT e.id,e.category,e.event_type,e.source_id,e.created_at,e.read_at,n.display_name AS actor_name,n.handle AS actor_handle,CASE WHEN n.profile_visibility<>'private' THEN a.image ELSE NULL END AS actor_image,c.status AS relation_status FROM net_notifications e LEFT JOIN net_identity_profiles n ON n.id=e.actor_id LEFT JOIN net_profile_avatars a ON a.profile_id=n.id LEFT JOIN net_contacts c ON e.category='contacts' AND c.id=e.source_id AND (c.profile_a=e.recipient_id OR c.profile_b=e.recipient_id) WHERE e.recipient_id=? ORDER BY e.created_at DESC,e.id DESC LIMIT 200").bind(id).all<Event>();
+   const unread=await db.prepare("SELECT COUNT(*) AS count FROM net_notifications WHERE recipient_id=? AND read_at IS NULL").bind(id).first<{count:number}>();
+   const items=rows.results.map(e=>{
+    const actor=e.actor_name||'Un membre';
+    const requested=e.event_type==='contact_requested';
+    const accepted=e.event_type==='contact_accepted';
+    const declined=e.event_type==='contact_declined';
+    return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:requested?'Demande de contact':accepted?'Demande acceptée':declined?'Demande refusée':'Notification',body:requested?actor+' souhaite t’ajouter à ses contacts.':accepted?actor+' a accepté ta demande.':declined?actor+' a refusé ta demande.':'Un événement concerne ton espace.',actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:requested&&e.relation_status==='pending',relationStatus:e.relation_status};
+   });
+   return Response.json({items,unread:unread?.count||0});
+  }
+  const match=/^\/api\/notifications\/([^/]+)\/read$/.exec(path);
+  if(match){
+   let notificationId:string;try{notificationId=decodeURIComponent(match[1]);}catch{throw error(404,'notification_not_found');}
+   if(notificationId.length>160)throw error(404,'notification_not_found');
+   const result=await db.prepare("UPDATE net_notifications SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP) WHERE id=? AND recipient_id=?").bind(notificationId,id).run();
+   if(!result.success||result.meta?.changes!==1)throw error(404,'notification_not_found');
+   return Response.json({read:true});
+  }
+  throw error(404,'route_not_found');
+ }catch(e){const failure=e instanceof InputError?e:error(503,'communication_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
+}
