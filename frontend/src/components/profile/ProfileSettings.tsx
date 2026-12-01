@@ -4,7 +4,7 @@ import { Alert, Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import {api} from '@/lib/api/client';
-import {personalFeatures,selectShortcut,notificationCategories,defaultShortcuts} from '@/domain/personalShortcuts';
+import {personalFeatures,selectShortcut,mobileShortcut,notificationCategories,defaultShortcuts} from '@/domain/personalShortcuts';
 import { useApp } from '@/context/AppContext';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useLocale, Language, LANGUAGE_KEY } from '@/i18n/locale';
@@ -18,7 +18,7 @@ const choices: { id: Language; label: string }[] = [
 export function Settings({onMusicLayoutChange}: {onMusicLayoutChange?:(value:MusicLibraryLayout)=>void}) {
   const { language, setLanguage, t, tr } = useLocale();
   const { logout, email, communication } = useApp();
-  type Privacy={profileVisibility:'private'|'members'|'public';showChurch:boolean};
+  type Privacy={profileVisibility:'private'|'members'|'public';showChurch:boolean;discoverable:boolean};
   const [privacy,setPrivacy]=useState<Privacy|null>(null);
   const [privacyBusy,setPrivacyBusy]=useState(false),[privacyError,setPrivacyError]=useState('');
   const privacyLock=React.useRef(false),privacyGeneration=React.useRef(0);
@@ -59,22 +59,22 @@ export function Settings({onMusicLayoutChange}: {onMusicLayoutChange?:(value:Mus
   return (
     <View>
         <Text style={{color:foreground,fontSize:16,fontWeight:'700',marginBottom:10}}>Mes raccourcis</Text>
-        <Text style={{color:muted,fontSize:12,marginBottom:14}}>Choisis les deux accès de la barre supérieure. Les quatre autres restent dans ton espace personnel.</Text>
-        {([0,1] as const).map(slot=><View key={slot} style={{gap:8,marginBottom:14}}>
-          <Text style={{fontSize:12,fontWeight:'600',color:foreground}}>Raccourci {slot+1}</Text>
+        <Text style={{color:muted,fontSize:12,marginBottom:14}}>Choisis le raccourci toujours visible sur téléphone. Les six accès restent disponibles dans le menu, sur ordinateur et dans ton espace personnel.</Text>
+        {<View style={{gap:8,marginBottom:14}}>
+          <Text style={{fontSize:12,fontWeight:'600',color:foreground}}>Raccourci mobile</Text>
           <View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>
             {personalFeatures.map(feature=>{
-              const selected=communication.shortcuts[slot]===feature.id;
+              const selected=mobileShortcut(communication.shortcuts)===feature.id;
               return <Pressable key={feature.id} accessibilityRole="radio" accessibilityState={{checked:selected,disabled:communication.saving||!communication.preferences}}
-                disabled={communication.saving||!communication.preferences} onPress={()=>void communication.savePreferences({shortcuts:selectShortcut(communication.shortcuts,slot,feature.id)})}
+                disabled={communication.saving||!communication.preferences} onPress={()=>void communication.savePreferences({shortcuts:selectShortcut(communication.shortcuts,0,feature.id)})}
                 style={{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:11,paddingVertical:9,minHeight:38,borderRadius:8,borderWidth:1,borderColor:selected?'#CB245C':border,backgroundColor:selected?(dark?'#422736':'#F9EBF0'):surface}}>
                 <Ionicons name={feature.icon} size={16} color={selected?'#CB245C':muted}/><Text style={{color:selected?'#CB245C':foreground,fontSize:12,fontWeight:selected?'700':'400'}}>{feature.title}</Text>
               </Pressable>;
             })}
           </View>
-        </View>)}
+        </View>}
         <Pressable accessibilityRole="button" disabled={communication.saving||!communication.preferences} onPress={()=>void communication.savePreferences({shortcuts:defaultShortcuts})} style={{alignSelf:'flex-start',paddingVertical:8}}>
-          <Text style={{color:muted,fontSize:12}}>Rétablir les raccourcis par défaut</Text>
+          <Text style={{color:muted,fontSize:12}}>Rétablir le raccourci par défaut</Text>
         </Pressable>
         {!!communication.preferenceError&&<Pressable onPress={()=>void communication.loadPreferences()} accessibilityRole="button"><Text style={{color:'#CB245C',fontSize:12}}>{communication.preferenceError}</Text></Pressable>}
         <Text style={{color:foreground,fontSize:16,fontWeight:'700',marginTop:28,marginBottom:10}}>Alertes de notifications</Text>
@@ -171,6 +171,7 @@ export function Settings({onMusicLayoutChange}: {onMusicLayoutChange?:(value:Mus
         <Text style={{fontSize:12,color:muted,marginBottom:10}}>Les contacts s’ajoutent uniquement avec un code. Choisis les informations que les autres membres peuvent consulter.</Text>
         {privacy?<View style={{borderWidth:1,borderColor:border,borderRadius:10,overflow:'hidden'}}>
           {([{id:'private',label:'Privé — nom uniquement pour les contacts acceptés'},{id:'members',label:'Membres — profil visible aux membres'},{id:'public',label:'Public — profil partageable'}] as const).map(o=><Pressable key={o.id} disabled={privacyBusy} accessibilityRole="radio" accessibilityState={{checked:privacy.profileVisibility===o.id}} onPress={()=>void changePrivacy({profileVisibility:o.id})} style={{padding:12,borderBottomWidth:1,borderColor:border,flexDirection:'row',alignItems:'center',gap:10}}><Text style={{flex:1,color:foreground,fontSize:12}}>{o.label}</Text><Ionicons name={privacy.profileVisibility===o.id?'radio-button-on':'radio-button-off'} size={18} color={privacy.profileVisibility===o.id?'#CB245C':muted}/></Pressable>)}
+          <Pressable disabled={privacyBusy||privacy.profileVisibility==='private'} accessibilityRole="switch" accessibilityState={{checked:privacy.discoverable&&privacy.profileVisibility!=='private',disabled:privacyBusy||privacy.profileVisibility==='private'}} onPress={()=>void changePrivacy({discoverable:!privacy.discoverable})} style={{padding:12,borderBottomWidth:1,borderColor:border,flexDirection:'row',alignItems:'center',gap:10}}><View style={{flex:1}}><Text style={{fontSize:12,color:foreground}}>Afficher mes talents dans Discovery</Text><Text style={{fontSize:11,color:muted}}>Uniquement les talents visibles aux membres ou publics, si le profil n’est pas privé.</Text></View><Ionicons name={privacy.discoverable&&privacy.profileVisibility!=='private'?'toggle':'toggle-outline'} size={23} color={muted}/></Pressable>
           <Pressable disabled={privacyBusy} accessibilityRole="checkbox" accessibilityState={{checked:privacy.showChurch}} onPress={()=>void changePrivacy({showChurch:!privacy.showChurch})} style={{padding:12,flexDirection:'row',alignItems:'center',gap:10}}><Text style={{flex:1,fontSize:12,color:foreground}}>Afficher mon église sur le profil partagé</Text><Ionicons name={privacy.showChurch?'checkbox-outline':'square-outline'} size={18} color={muted}/></Pressable>
         </View>:null}
         {!!privacyError&&<Text accessibilityRole="alert" style={{fontSize:12,color:'#CB245C'}}>{privacyError}</Text>}

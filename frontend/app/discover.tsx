@@ -5,7 +5,7 @@ import { api } from '@/lib/api/client';
 import { NetworkMark } from '@/components/brand/NetworkMark';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useApp } from '@/context/AppContext';
 import { Nav } from '@/components/navigation/Nav';
 import { Pill } from '@/components/ui/Pill';
@@ -54,7 +54,7 @@ export default function Discover() {
     params.filter === 'Musique' ? 'Musique' : params.filter === 'Talents' ? 'Talents' : params.filter === 'Pour moi' ? 'Pour moi' : 'Tout',
   );
   useEffect(() => {
-    if (params.filter === 'Musique') setFilter('Musique');
+    if (params.filter && (filters as readonly string[]).includes(params.filter)) setFilter(params.filter as (typeof filters)[number]);
   }, [params.filter]);
   const filterTitle=(f:(typeof filters)[number])=>
     f==='Tout'?tr('all'):
@@ -76,7 +76,8 @@ export default function Discover() {
     return () => { alive = false; };
   }, [email]);
   // Discovery is backed by D1 through the API; there is deliberately no mock fallback.
-  const feed = useDiscovery();
+  const feed = useDiscovery({q:query.trim()});
+  useFocusEffect(React.useCallback(()=>{void feed.retry();},[feed.retry]));
   // Preserve the original mixed feed, including Talent posts. Previously the
   // "Tout" view appended all talents *after* all dreams, undoing API interleaving.
   const shuffledFeed = useMemo(() => {
@@ -255,6 +256,7 @@ export default function Discover() {
             </Pressable>
           </View>
         ) : null}
+        {feed.state === 'ready' && filter === 'Talents' && !personPublications.some(p=>[p.title,p.author,...(p.type==='talent'?[p.skill,p.level,...p.seeking]:[])].join(' ').toLowerCase().includes(query.trim().toLowerCase()))?<Text style={{textAlign:'center',marginTop:25,color:theme.muted}}>Aucun talent visible pour le moment.</Text>:null}
         {feed.state === 'ready' && filter !== 'Talents' && filter !== 'Pour moi' && items.length === 0 && (
           <Text style={{ textAlign: 'center', marginTop: 25, color: theme.muted }}>
             Aucune publication trouvée.

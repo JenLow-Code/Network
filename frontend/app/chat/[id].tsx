@@ -18,7 +18,7 @@ import { Nav } from '@/components/navigation/Nav';
 import { TopActions } from '@/components/navigation/TopActions';
 import { colors as c } from '@/theme/colors';
 import {useApp} from '@/context/AppContext';
-import { api } from '@/lib/api/client';
+import { api,ApiRequestError } from '@/lib/api/client';
 import { useAppTheme } from '@/theme/AppTheme';
 import {workspaceCanvas,workspaceLayout,PAGE_TITLE_FONT_SIZE,PAGE_TITLE_LINE_HEIGHT} from '@/theme/workspaceLayout';
 import { useMusicWorkspaces } from '@/domain/musicWorkspace';
@@ -42,36 +42,39 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
   const alive=useRef(false),focused=useRef(false),loadRevision=useRef(0),sendLock=useRef(false);
   const retryMessage=useRef<{body:string;id:string}|null>(null);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;loadRevision.current++;};},[]);
-  const [contextId,setContextId] = useState(sectionId||'');
-  const [contextTitle,setContextTitle] = useState(sectionTitle||'');
+  const direct=/^[a-f0-9-]{36}$/i.test(conversationId);
+  const [contextId,setContextId] = useState(direct?'':sectionId||'');
+  const [contextTitle,setContextTitle] = useState(direct?'':sectionTitle||'');
   const [title,setTitle] = useState('Conversation');
   const [items,setItems] = useState<MusicChatMessage[]>([]);
   const [input,setInput] = useState('');
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const [loading,setLoading] = useState(true);
+  const [available,setAvailable]=useState(false);
+  const scroll=useRef<React.ComponentRef<typeof ScrollView>>(null);
   const reload=useCallback(async()=>{
     const revision=++loadRevision.current;
     const result=await api<{items:MusicChatMessage[]}>('/api/conversations/'+encodeURIComponent(conversationId)+'/messages?limit=100',{auth:'required'});
     if(!alive.current||revision!==loadRevision.current)return;
     const rows=result.items||[];
     setItems(rows.slice().reverse());
+    setError('');
     const newest=rows[0]?.seq;
     if(focused.current&&typeof newest==='number'&&AppState.currentState!=='background'&&AppState.currentState!=='inactive'&&(Platform.OS!=='web'||typeof document==='undefined'||!document.hidden)){
-      await api('/api/conversations/'+encodeURIComponent(conversationId)+'/read',{auth:'required',method:'POST',body:{through:newest}});
-      void refreshMessages();
+      try{await api('/api/conversations/'+encodeURIComponent(conversationId)+'/read',{auth:'required',method:'POST',body:{through:newest}});void refreshMessages();}catch{/* Reading failure must not discard loaded messages. */}
     }
   },[conversationId,refreshMessages]);
   useFocusEffect(useCallback(()=>{
-    let active=true;focused.current=true;setLoading(true);setError('');
+    let active=true;focused.current=true;setLoading(true);setAvailable(false);setError('');
     void api<{conversation:{title?:string}}>('/api/conversations/'+encodeURIComponent(conversationId),{auth:'required'}).then(detail=>{
-      if(!active)return;setTitle(detail.conversation.title||'Conversation');return reload();
+      if(!active)return;setTitle(detail.conversation.title||'Conversation');setAvailable(true);return reload();
     }).catch(()=>{if(active)setError('Discussion inaccessible.');}).finally(()=>{if(active)setLoading(false);});
     const timer=setInterval(()=>{if(active&&AppState.currentState!=='background'&&AppState.currentState!=='inactive'&&(Platform.OS!=='web'||typeof document==='undefined'||!document.hidden))void reload().catch(()=>{});},10000);
     return()=>{active=false;focused.current=false;loadRevision.current++;clearInterval(timer);};
   },[conversationId,reload]));
   const sendMessage = async () => {
-    if (!input.trim() || sendLock.current || loading) return;
+    if (!input.trim() || sendLock.current || loading || !available) return;
     sendLock.current=true;
     setBusy(true);setError('');
     const body = input.trim();
@@ -81,15 +84,16 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
       await api('/api/conversations/' + encodeURIComponent(conversationId) + '/messages',{
         method:'POST',auth:'required',body:{
           type:'text',body,clientMessageId,
-          ...(contextId&&contextTitle?{musicSectionId:contextId,musicSectionTitle:contextTitle}:{}),
+          ...(!direct&&contextId&&contextTitle?{musicSectionId:contextId,musicSectionTitle:contextTitle}:{}),
         },
       });
       retryMessage.current=null;
       if(!alive.current)return;
       setInput('');
       setContextId('');setContextTitle('');
-      await reload();void refreshMessages();
-    } catch(e) { setError(e instanceof Error?e.message:'Envoi impossible.'); }
+      void refreshMessages();
+      try{await reload();}catch{if(alive.current)setError('Message envoyé. Actualise pour afficher la discussion.');}
+    } catch(e) { if(alive.current)setError(e instanceof ApiRequestError&&e.status===403?'Cette conversation n’est plus autorisée.':'Envoi non confirmé. Réessaie.'); }
     finally{sendLock.current=false;if(alive.current)setBusy(false);}
   };
   return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
@@ -110,7 +114,7 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
       </Pressable>
       <TopActions />
     </View>
-    <ScrollView style={{flex:1}} contentContainerStyle={{...workspaceCanvas(width),paddingTop:16,paddingBottom:30,gap:10}}>
+    <ScrollView ref={scroll} onContentSizeChange={()=>scroll.current?.scrollToEnd({animated:false})} style={{flex:1}} contentContainerStyle={{...workspaceCanvas(width),paddingTop:16,paddingBottom:30,gap:10}}>
       {loading?<ActivityIndicator color="#CB245C"/>:null}
       {!loading && !error && !items.length?<Text style={{fontSize:12,color:theme.muted,textAlign:'center'}}>
         Aucun message. La discussion commence ici.
@@ -157,10 +161,10 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
     </View>:null}
     <View style={{...workspaceCanvas(width),paddingVertical:12,gap:8,flexDirection:'row',alignItems:'center',
       borderTopWidth:1,borderColor:theme.border}}>
-      <TextInput value={input} onChangeText={setInput}
+      <TextInput value={input} onChangeText={setInput} editable={available&&!busy}
         maxLength={4000} placeholder="Écrire un message…" style={{flex:1,borderRadius:10,
           padding:12,backgroundColor:theme.surface,color:theme.foreground}}/>
-      <Pressable disabled={busy||loading||!input.trim()} onPress={()=>{void sendMessage();}}
+      <Pressable disabled={busy||loading||!available||!input.trim()} onPress={()=>{void sendMessage();}}
         accessibilityLabel="Envoyer"><Ionicons name="send" size={23}
         color={busy?'#888':'#CB245C'}/></Pressable>
     </View>

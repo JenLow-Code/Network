@@ -15,6 +15,7 @@ import {useAppTheme} from '@/theme/AppTheme';
 import {workspaceCanvas,workspaceLayout} from '@/theme/workspaceLayout';
 import type {PersonPublication} from '@/domain/publication';
 import {useMemberProfile} from '@/lib/api/hooks';
+import {openDirectConversation} from '@/lib/api/directConversation';
 import {profileTalentToPublication} from '@/lib/api/adapters';
 import {api,ApiRequestError} from '@/lib/api/client';
 
@@ -31,18 +32,18 @@ export function PublicMemberProfileScreen({handle}:{handle:string}){
   const [semenceCount,setSemenceCount]=useState(0);
   const profile=remote.profile;
   const self=profile?.isSelf===true;
-  const {contactInbox}=useApp();
+  const {contactInbox,communication}=useApp();
   const personalConnection=!self&&!!profile&&(profile.contactStatus==='accepted'||contactInbox.items.some(item=>item.status==='accepted'&&item.member.id===profile.id));
   const refreshContacts=contactInbox.refresh;
   useFocusEffect(React.useCallback(()=>{void refreshContacts();},[refreshContacts]));
   const skills=profile?.talents.map(t=>profileTalentToPublication(profile,t))??[];
   const contactAction=async()=>{
-    if(!profile||self||busy)return;
+    if(!profile||self||busy||!personalConnection)return;
     setBusy(true);setActionMessage('');
     try{
-      const result=await api<{conversationId:string}>('/api/conversations',{auth:'required',method:'POST',body:{handle:profile.handle}});
-      if(!result.conversationId)throw Error('missing_conversation');
-      router.push({pathname:'/chat/[id]',params:{id:result.conversationId}});
+      const conversationId=await openDirectConversation(profile.handle);
+      void communication.refreshMessages();
+      router.push({pathname:'/chat/[id]',params:{id:conversationId}});
     }catch(error){
       const code=error instanceof ApiRequestError?error.code:'';
       if(code==='contact_required'||code==='not_contact'||(error instanceof ApiRequestError&&error.status===403)){
@@ -69,10 +70,11 @@ export function PublicMemberProfileScreen({handle}:{handle:string}){
           {personalConnection?<View accessibilityLabel="Dans mon cercle" style={{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:9,minHeight:42}}>
             <Ionicons name="checkmark-circle-outline" size={17} color={theme.muted}/><Text style={{fontSize:12,color:theme.muted}}>Dans mon cercle</Text>
           </View>:null}
-          <Pressable disabled={self||busy} accessibilityRole="button" accessibilityState={{disabled:self||busy}} onPress={()=>void contactAction()} style={{flexDirection:'row',alignItems:'center',gap:7,minHeight:42,paddingHorizontal:13,borderRadius:10,borderWidth:1,borderColor:theme.border}}>
+          <Pressable disabled={!personalConnection||busy} accessibilityRole="button" accessibilityState={{disabled:!personalConnection||busy}} onPress={()=>void contactAction()} style={{flexDirection:'row',alignItems:'center',gap:7,minHeight:42,paddingHorizontal:13,borderRadius:10,borderWidth:1,borderColor:theme.border}}>
             <Ionicons name="chatbubble-outline" size={16} color={theme.foreground}/><Text style={{fontSize:13,fontWeight:'600',color:theme.foreground}}>Message</Text>
           </Pressable>
         </View>
+        {!self&&!personalConnection?<Text style={{fontSize:12,color:theme.muted,textAlign:'center'}}>Ajoute ce membre à tes contacts pour lui écrire.</Text>:null}
         {!!actionMessage&&<Text accessibilityRole="alert" style={{fontSize:12,color:theme.muted,textAlign:'center'}}>{actionMessage}</Text>}
         {profile.visibility==='private'?<Text style={{color:theme.muted,fontSize:12,textAlign:'center'}}>Ce profil est privé.</Text>:null}
         <View style={{paddingTop:9,gap:10,marginTop:4}}>

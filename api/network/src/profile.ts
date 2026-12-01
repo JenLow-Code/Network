@@ -293,6 +293,37 @@ export async function handleMemberProfile(request:Request,db:ProfileDatabase,sec
 }
 
 
+// Discovery projects only actual talents of active, discoverable Network profiles.
+type DiscoverTalent=TalentRow&{profile_id:string;handle:string;display_name:string;image:string|null;church_name:string|null;show_church:number;created_at:string;profile_visibility:string};
+const discoveryTalentFrom=" FROM net_profile_talents t JOIN net_identity_profiles n ON n.id=t.profile_id "+peerJoin+" WHERE "+activeNetwork+" AND n.discoverable=1 AND n.profile_visibility IN ('public','members') AND t.visibility IN ('public','members')";
+const discoveryTalentSelect="SELECT t.id,t.name,t.level,t.description,t.can_teach,t.wants_to_learn,t.wants_tandem,t.visibility,t.created_at,n.id AS profile_id,n.handle,n.display_name,n.profile_visibility,n.church_name,n.show_church,a.image";
+const discoveryTalent=(t:DiscoverTalent,viewer:string)=>({id:'talent-'+t.id,type:'talent',title:t.name,author:{id:t.profile_id,handle:t.handle,displayName:t.display_name,avatarUrl:t.image,church:t.show_church?t.church_name:null,isDemo:false},createdAt:t.created_at.replace(' ','T')+'Z',visibility:t.profile_visibility==='members'||t.visibility==='members'?'members':'public',locked:false,talent:{name:t.name},levelLabel:levelLabels[t.level]||null,illustration:talentIllustration(t.name),description:t.description,seeking:[t.can_teach?'Enseigner':null,t.wants_to_learn?'Apprendre':null,t.wants_tandem?'Tandem':null].filter(Boolean),viewer:{actions:[],fire:false,prayer:false,isOwner:t.profile_id===viewer}});
+export async function handleTalentDiscovery(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
+ try{
+  const identity=await authenticate(request,security);
+  const own=await load(db,identity);if(!own)throw error(403,'network_identity_required');
+  const url=new URL(request.url);
+  if(url.pathname!=='/api/discovery'){
+   const match=/^\/api\/publications\/talent-([a-f0-9-]{36})$/i.exec(url.pathname);
+   if(!match)throw error(404,'publication_not_found');
+   const row=await db.prepare(discoveryTalentSelect+discoveryTalentFrom+" AND t.id=?").bind(match[1]).first<DiscoverTalent>();
+   if(!row)throw error(404,'publication_not_found');
+   return Response.json({item:discoveryTalent(row,own.id)});
+  }
+  const type=url.searchParams.get('type');
+  if(type&&type!=='talent')return Response.json({items:[],nextCursor:null});
+  const q=(url.searchParams.get('q')||'').trim();
+  if(q.length>140)throw error(400,'invalid_query');
+  const cursor=url.searchParams.get('cursor')||'';
+  if(cursor&&!/^[a-f0-9-]{36}$/i.test(cursor))throw error(400,'invalid_cursor');
+  const raw=Number(url.searchParams.get('limit')||40);
+  const limit=Number.isInteger(raw)?Math.max(1,Math.min(40,raw)):40;
+  const rows=await db.prepare(discoveryTalentSelect+discoveryTalentFrom+" AND t.id>? AND (?='' OR instr(lower(t.name),lower(?))>0 OR instr(lower(n.display_name),lower(?))>0 OR instr(lower(t.description),lower(?))>0) ORDER BY t.id LIMIT ?").bind(cursor,q,q,q,q,limit+1).all<DiscoverTalent>();
+  const page=rows.results.slice(0,limit);
+  return Response.json({items:page.map(t=>discoveryTalent(t,own.id)),nextCursor:rows.results.length>limit?page[page.length-1].id:null});
+ }catch(e){const failure=e instanceof InputError?e:error(503,'discovery_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
+}
+
 // Private Network preferences and event feed. Never accept client-created events.
 const shortcutIds=['fire','messages','notifications','bible','prayers','settings'] as const;
 const notificationCategories=['contacts','talents','agenda','collaboration','aspirations','system'] as const;

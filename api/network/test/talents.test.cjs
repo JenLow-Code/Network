@@ -37,6 +37,25 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await call('PATCH','/api/me/talents/'+id,'b',payload)).status,404);
  assert.equal((await call('DELETE','/api/me/talents/'+id,'b')).status,404);
  assert.equal((await (await call('GET','/api/me/talents','b')).json()).items.length,0);
+ // Discovery is an authenticated talent feed, not a member directory.
+ const discovery=async(token='b',suffix='')=>{const r=await call('GET','/api/discovery'+suffix,token);assert.equal(r.status,200,await r.clone().text());return r.json();};
+ assert.equal((await discovery()).items.length,0);
+ assert.equal((await call('GET','/api/discovery',null)).status,401);
+ assert.equal((await call('GET','/api/discovery','tools')).status,403);
+ assert.equal((await call('PATCH','/api/me','a',{profileVisibility:'public',discoverable:true})).status,200);
+ const found=await discovery();assert.equal(found.items.length,1);assert.equal(found.items[0].id,'talent-'+id);assert.equal(found.items[0].author.handle,'alice');
+ assert.equal((await discovery('b','?q=piano')).items.length,1);
+ assert.equal((await discovery('b','?q=absent')).items.length,0);
+ assert.equal((await discovery('b','?type=music')).items.length,0);
+ const detail=await call('GET','/api/publications/talent-'+id,'b');assert.equal(detail.status,200);assert.equal((await detail.json()).item.id,'talent-'+id);
+ raw.prepare("UPDATE net_profile_talents SET visibility='private' WHERE id=?").run(id);
+ assert.equal((await discovery()).items.length,0);assert.equal((await call('GET','/api/publications/talent-'+id,'b')).status,404);
+ raw.prepare("UPDATE net_profile_talents SET visibility='members' WHERE id=?").run(id);
+ assert.equal((await call('PATCH','/api/me','a',{discoverable:false})).status,200);
+ assert.equal((await discovery()).items.length,0);
+ assert.equal((await call('PATCH','/api/me','a',{discoverable:true,profileVisibility:'private'})).status,200);
+ assert.equal((await discovery()).items.length,0);
+ assert.equal((await call('PATCH','/api/me','a',{profileVisibility:'public'})).status,200);
  const updated=await call('PATCH','/api/me/talents/'+id,'a',{...payload,level:4,description:'Piano avancé'});assert.equal(updated.status,200,await updated.clone().text());
  const reload=await (await call('GET','/api/me/talents','a')).json();assert.equal(reload.items[0].level,4);assert.equal(reload.items[0].description,'Piano avancé');assert.equal(reload.items[0].visibility,'members');
  assert.equal((await call('POST','/api/me/talents','a',{name:'Traducteur',...payload})).status,400);

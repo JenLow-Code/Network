@@ -99,7 +99,7 @@ assert.ok(semence.includes("import SemenceInspirations from './SemenceInspiratio
   inspirations.includes("kind:'link'"),
   'Semence must restore its saved inspiration board and full add-inspiration menu');
 assert.ok(nav.includes('centerOverlayOnMobile') &&
-  nav.includes('left:desktop?0:52,right:desktop?0:90') &&
+  nav.includes('left:desktop?0:52,right:desktop?224:90') &&
   hero.includes('centerOverlayOnMobile onBack={onBack}'),
   'Mobile dream phase tabs must occupy the same top header row between Back and Fire/Chat');
 

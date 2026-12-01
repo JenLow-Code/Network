@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {api,ApiRequestError} from '@/lib/api/client';
+import {openDirectConversation} from '@/lib/api/directConversation';
 import {workspaceLayout} from '@/theme/workspaceLayout';
 import type {ContactMember as Member} from '@/lib/api/useContactInbox';
 import {
@@ -50,6 +51,11 @@ export function ContactSheet({initiallyOpen=false}:{initiallyOpen?:boolean}) {
   };
   const send=()=>void act(async()=>{const current=generation.current;const r=await api<{request:{status:string}}>('/api/contacts/requests',{method:'POST',auth:'required',body:{code}});if(r.request.status!=='pending')throw Error('not confirmed');if(current===generation.current){setNotice('Demande envoyée.');setCode('');void refresh();}});
   const decide=(id:string,decision:'accept'|'decline')=>void act(async()=>{const current=generation.current;const result=await api<{request:{status:string}}>('/api/contacts/requests/'+encodeURIComponent(id),{method:'PATCH',auth:'required',body:{decision}});if(result.request.status!==(decision==='accept'?'accepted':'declined'))throw Error('not confirmed');if(current===generation.current){void refresh();void communication.refreshFeed();}});
+  const startChat=(member:Member)=>void act(async()=>{
+    const current=generation.current;
+    const conversationId=await openDirectConversation(member.handle);
+    if(current===generation.current){void communication.refreshMessages();router.push({pathname:'/chat/[id]',params:{id:conversationId}});}
+  });
   const avatar=(member:Member)=>member.avatarUrl?<Image source={{uri:member.avatarUrl}} style={{width:32,height:32,borderRadius:16}}/>:<Avatar size={32}/>;
   const profile=(member:Member)=>router.push({pathname:'/member/[name]',params:{name:member.handle}});
   const openRef = useRef(false);
@@ -105,9 +111,12 @@ export function ContactSheet({initiallyOpen=false}:{initiallyOpen?:boolean}) {
             </Pressable>
             {direction==='incoming'?<><Pressable disabled={busy} onPress={()=>decide(id,'accept')} accessibilityRole="button" style={{padding:8}}><Text style={{color:theme.accent,fontWeight:'600'}}>Accepter</Text></Pressable><Pressable disabled={busy} onPress={()=>decide(id,'decline')} accessibilityRole="button" style={{padding:8}}><Text style={{color:theme.muted}}>Refuser</Text></Pressable></>:null}
           </View>)}
-          {contacts.map(({member})=><Pressable key={member.id} onPress={()=>profile(member)} accessibilityRole="button" style={[styles.contact,{borderBottomWidth:1,borderColor:theme.border}]}>
-            {avatar(member)}<View style={{flex:1}}><Text style={{fontWeight:'600',color:theme.foreground}}>{member.displayName}</Text></View><Ionicons name="chevron-forward" color={theme.muted} size={18}/>
-          </Pressable>)}
+          {contacts.map(({member})=><View key={member.id} style={[styles.contact,{borderBottomWidth:1,borderColor:theme.border}]}>
+            <Pressable disabled={busy} onPress={()=>startChat(member)} accessibilityRole="button" accessibilityLabel={'Écrire à '+member.displayName} style={{flex:1,flexDirection:'row',alignItems:'center',gap:11,minHeight:44}}>
+              {avatar(member)}<View style={{flex:1}}><Text style={{fontWeight:'600',color:theme.foreground}}>{member.displayName}</Text></View><Ionicons name="chatbubble-outline" color={theme.accent} size={21}/>
+            </Pressable>
+            <Pressable onPress={()=>profile(member)} accessibilityRole="button" accessibilityLabel={'Voir le profil de '+member.displayName} style={{width:40,height:44,justifyContent:'center',alignItems:'center'}}><Ionicons name="person-outline" color={theme.muted} size={18}/></Pressable>
+          </View>)}
         </ScrollView>:null}
       </View>
       <Modal visible={add} transparent animationType="fade" onRequestClose={()=>{if(!busy)setAdd(false);}}>
