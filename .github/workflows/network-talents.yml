@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: JenLow-Code/core
-          ref: b6baa594449e8cd4f4995ef97f9daed8befeaf7a
+          ref: 24a51a54d2e457a195fb0c92de77af69c365848e
           path: .core
           persist-credentials: false
       - uses: actions/setup-node@v4
