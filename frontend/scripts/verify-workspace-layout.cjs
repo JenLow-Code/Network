@@ -459,10 +459,27 @@ const profileContext=read('src/context/AppContext.tsx');
 if(!personalProfile.includes('<EditableProfileAvatar')||!personalProfile.includes('<InlineProfileField')||
    !inlineIdentity.includes('onBlur={close}')||!inlineIdentity.includes('setTimeout(()=>void flush(),850)')||
    !inlineIdentity.includes('onPress={()=>{latest.current=value')||
-   !avatarEditor.includes("input.type='file'")||!avatarEditor.includes("'/api/me/avatar',{method:'PATCH'")||
-   !avatarEditor.includes('result.avatar!==image')||!profileContext.includes('profileWrites.current.then(save,save)')||
+   !avatarEditor.includes("input.type='file'")||!profileContext.includes("'/api/me/avatar',{method:'PATCH'")||
+   !profileContext.includes('result.avatar!==image')||!profileContext.includes('profileWrites.current.then(save,save)')||
    !personalProfile.includes("flexDirection:'row',flexWrap:'wrap',gap:10")||
    !personalProfile.includes('contentWidth>=850?4:2')||
    !personalProfile.includes('>Paramètres du compte</Text><Ionicons name="settings-outline"')){
   console.error('Approved profile photo, inline autosave, personal workspace tile or settings placement regression.');process.exitCode=1;
+}
+
+
+// Own avatar has exactly one server-confirmed source for desktop and mobile.
+const accountNav=read('src/components/navigation/Nav.tsx');
+if(!accountNav.includes('const {name,email,avatarUrl}=useApp()')||
+   accountNav.includes('user_metadata?.avatar_url')||
+   !accountNav.includes('profileAvatar(24,item.active)')||
+   !accountNav.includes('profileAvatar(28,x.active)')||
+   !avatarEditor.includes('avatarUrl:photo,avatarError,saveAvatar}=useApp()')||
+   !avatarEditor.includes('await saveAvatar(image)')||
+   !profileContext.includes("'/api/me/avatar',{auth:'required'}")||
+   !profileContext.includes('setNetworkAvatar(result.avatar)')||
+   !profileContext.includes('avatarRevision.current===revision')||
+   inlineIdentity.includes('pencil-outline')||
+   !inlineIdentity.includes('onPress={()=>{latest.current=value')){
+  console.error('Profile avatar synchronization or icon-free inline editing regression.');process.exitCode=1;
 }
