@@ -5,6 +5,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {Ionicons} from '@expo/vector-icons';
 import {router,useLocalSearchParams} from 'expo-router';
 import {InlineProfileField} from '@/components/profile/InlineProfileField';
+import {NetworkContactCode} from '@/components/profile/NetworkContactCode';
 import {EditableProfileAvatar} from '@/components/profile/EditableProfileAvatar';
 import {Nav} from '@/components/navigation/Nav';
 import {PageHeader} from '@/components/navigation/PageHeader';
@@ -71,6 +72,7 @@ export default function Profile(){
             {field('name','Mon nom','À compléter',26,true)}
             {field('bio','Ma présentation','Ajouter une présentation',14)}
             {field('church','Mon église','Ajouter mon église',12)}
+            <NetworkContactCode/>
           </View>
           <ProfileTalents key={section==='talents'?'manage':'overview'} contentWidth={contentWidth} initiallyManaging={section==='talents'}/>
           <Pressable onPress={()=>router.push('/profile-preview')} accessibilityRole="button" style={{alignSelf:'center',minHeight:40,paddingHorizontal:14,borderWidth:1,borderColor:theme.border,borderRadius:22,flexDirection:'row',alignItems:'center',gap:8}}>
