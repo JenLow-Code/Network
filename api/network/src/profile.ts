@@ -247,9 +247,13 @@ export async function handleContacts(request:Request,db:ProfileDatabase,security
     if(!peer)throw error(404,'contact_not_found');
     if(peer.id===id)throw error(400,'self_contact');
     const existing=await relation(db,id,peer.id);
-    if(existing)throw error(409,existing.status==='accepted'?'already_contact':existing.status==='pending'?'request_pending':'request_closed');
+    if(existing&&(existing.status!=='declined'||existing.requested_by===id))throw error(409,existing.status==='accepted'?'already_contact':existing.status==='pending'?'request_pending':'request_closed');
     const [a,b]=[id,peer.id].sort(),rid=crypto.randomUUID();
-    const result=await db.prepare("INSERT INTO net_contacts(id,profile_a,profile_b,requested_by,status) SELECT ?,?,?,?,'pending' WHERE (SELECT COUNT(*) FROM net_contacts WHERE requested_by=? AND status='pending')<50 ON CONFLICT(profile_a,profile_b) DO NOTHING").bind(rid,a,b,id,id).run();
+    // Only the person who declined may initiate a new invitation. A fresh ID keeps
+    // prior notifications historical and prevents stale decisions on the new request.
+    // The guarded single statement rechecks consent and the pending limit atomically.
+    // Declined rows cannot have chats; guard explicitly against deleting any chat.
+    const result=await db.prepare("INSERT OR REPLACE INTO net_contacts(id,profile_a,profile_b,requested_by,status) SELECT ?,?,?,?,'pending' WHERE (SELECT COUNT(*) FROM net_contacts WHERE requested_by=? AND status='pending')<50 AND NOT EXISTS (SELECT 1 FROM net_contacts c WHERE c.profile_a=? AND c.profile_b=? AND (c.status<>'declined' OR c.requested_by=? OR EXISTS (SELECT 1 FROM net_conversations v WHERE v.contact_id=c.id))) AND NOT EXISTS (SELECT 1 FROM net_contacts WHERE id=?)").bind(rid,a,b,id,id,a,b,id,rid).run();
     if(!result.success||result.meta?.changes!==1)throw error(409,'request_pending_or_limit');
     return Response.json({request:{id:rid,status:'pending'}},{status:201});
   }
@@ -322,7 +326,7 @@ export async function handleCommunication(request:Request,db:ProfileDatabase,sec
   }
   if(path==='/api/notifications'){
    type Event={id:string;category:string;event_type:string;source_id:string;created_at:string;read_at:string|null;actor_name:string|null;actor_handle:string|null;actor_image:string|null;relation_status:string|null};
-   const rows=await db.prepare("SELECT e.id,e.category,e.event_type,e.source_id,e.created_at,e.read_at,n.display_name AS actor_name,n.handle AS actor_handle,CASE WHEN n.profile_visibility<>'private' THEN a.image ELSE NULL END AS actor_image,c.status AS relation_status FROM net_notifications e LEFT JOIN net_identity_profiles n ON n.id=e.actor_id LEFT JOIN net_profile_avatars a ON a.profile_id=n.id LEFT JOIN net_contacts c ON e.category='contacts' AND c.id=e.source_id AND (c.profile_a=e.recipient_id OR c.profile_b=e.recipient_id) WHERE e.recipient_id=? ORDER BY e.created_at DESC,e.id DESC LIMIT 200").bind(id).all<Event>();
+   const rows=await db.prepare("SELECT e.id,e.category,e.event_type,e.source_id,e.created_at,e.read_at,n.display_name AS actor_name,n.handle AS actor_handle,CASE WHEN n.profile_visibility<>'private' THEN a.image ELSE NULL END AS actor_image,COALESCE(c.status,CASE WHEN e.category='contacts' AND e.event_type='contact_requested' AND EXISTS (SELECT 1 FROM net_notifications old_response WHERE old_response.source_id=e.source_id AND old_response.category='contacts' AND old_response.event_type='contact_declined') THEN 'declined' END) AS relation_status FROM net_notifications e LEFT JOIN net_identity_profiles n ON n.id=e.actor_id LEFT JOIN net_profile_avatars a ON a.profile_id=n.id LEFT JOIN net_contacts c ON e.category='contacts' AND c.id=e.source_id AND (c.profile_a=e.recipient_id OR c.profile_b=e.recipient_id) WHERE e.recipient_id=? ORDER BY e.created_at DESC,e.id DESC LIMIT 200").bind(id).all<Event>();
    const unread=await db.prepare("SELECT COUNT(*) AS count FROM net_notifications WHERE recipient_id=? AND read_at IS NULL").bind(id).first<{count:number}>();
    const items=rows.results.map(e=>{
     const actor=e.actor_name||'Un membre';
