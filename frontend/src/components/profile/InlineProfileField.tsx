@@ -42,9 +42,8 @@ export function InlineProfileField({value,label,placeholder,size,bold=false,mult
       style={{flex:1,fontSize:size,fontWeight:bold?'700':'400',color:theme.foreground,textAlign:'center',borderBottomWidth:1,borderColor:theme.border,paddingVertical:4}}/>
     {busy?<ActivityIndicator size="small" color={theme.muted}/>:null}
     {error?<Pressable onPress={()=>void flush()} accessibilityRole="button" accessibilityLabel="Réessayer l’enregistrement" style={{padding:8}}><Ionicons name="refresh-outline" size={18} color="#CB245C"/></Pressable>:null}
-  </View>:<Pressable onPress={()=>{latest.current=value;confirmed.current=value;setDraft(value);focused.current=true;setEditing(true);setError(false);}} accessibilityRole="button" accessibilityLabel={'Modifier : '+label} style={{minHeight:30,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,maxWidth:'100%'}}>
+  </View>:<Pressable onPress={()=>{latest.current=value;confirmed.current=value;setDraft(value);focused.current=true;setEditing(true);setError(false);}} accessibilityRole="button" accessibilityLabel={'Modifier : '+label} style={{minHeight:30,flexDirection:'row',alignItems:'center',justifyContent:'center',maxWidth:'100%'}}>
     <Text style={{flexShrink:1,fontSize:size,fontWeight:bold?'700':'400',color:bold?theme.foreground:theme.muted,textAlign:'center'}}>{value||placeholder}</Text>
-    <Ionicons name="pencil-outline" size={12} color={theme.muted}/>
   </Pressable>}
   {error?<Text accessibilityRole="alert" style={{fontSize:11,color:'#CB245C',textAlign:'center'}}>{required&&draft.trim().length<2?'Indique au moins deux caractères.':'Enregistrement non confirmé. Réessaie.'}</Text>:null}
  </View>;
