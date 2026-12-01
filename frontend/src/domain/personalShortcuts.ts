@@ -31,3 +31,6 @@ export const notificationCategories=[
  {id:'system',label:'Informations système'},
 ] as const;
 export type NotificationCategory=typeof notificationCategories[number]['id'];
+
+/** The first stored shortcut is the sole mobile pin. Retain the second for compatibility. */
+export const mobileShortcut=(pair:ShortcutPair):ShortcutId=>pair[0];
