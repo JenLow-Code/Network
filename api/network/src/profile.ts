@@ -399,7 +399,7 @@ export async function handleConversations(request:Request,db:ProfileDatabase,sec
    const message=await db.prepare("SELECT id,body FROM net_messages WHERE conversation_id=? AND sender_id=? AND client_message_id=?").bind(v.id,id,b.clientMessageId).first<{id:string;body:string}>();
    if(!message)throw error(403,'contact_required');
    if(message.body!==body)throw error(409,'message_id_conflict');
-   return Response.json({message:{id:message.id}},result.meta?.changes===1?201:200);
+   return Response.json({message:{id:message.id}},{status:result.meta?.changes===1?201:200});
   }
   const rawLimit=Number(new URL(request.url).searchParams.get('limit')||100);
   const limit=Number.isInteger(rawLimit)?Math.min(100,Math.max(1,rawLimit)):100;
