@@ -1,7 +1,7 @@
 import { Text, TextInput } from '@/i18n/LocalizedText';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
+  ActivityIndicator, AppState,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -13,17 +13,18 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { Nav } from '@/components/navigation/Nav';
 import { TopActions } from '@/components/navigation/TopActions';
 import { colors as c } from '@/theme/colors';
+import {useApp} from '@/context/AppContext';
 import { api } from '@/lib/api/client';
 import { useAppTheme } from '@/theme/AppTheme';
 import {workspaceCanvas,workspaceLayout,PAGE_TITLE_FONT_SIZE,PAGE_TITLE_LINE_HEIGHT} from '@/theme/workspaceLayout';
 import { useMusicWorkspaces } from '@/domain/musicWorkspace';
 
 type MusicChatMessage = {
-  id: string; body: string | null; sentAt: string; mine: boolean;
+  id: string; seq?:number; body: string | null; sentAt: string; mine: boolean;
   sender?: { displayName?: string } | null;
   musicSection?: {id:string;title:string}|null;
 };
@@ -36,6 +37,11 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
     sectionId?:string;sectionTitle?:string;projectId?:string;
   }>();
   const workspaces=useMusicWorkspaces();
+  const {communication}=useApp();
+  const refreshMessages=communication.refreshMessages;
+  const alive=useRef(false),focused=useRef(false),loadRevision=useRef(0),sendLock=useRef(false);
+  const retryMessage=useRef<{body:string;id:string}|null>(null);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;loadRevision.current++;};},[]);
   const [contextId,setContextId] = useState(sectionId||'');
   const [contextTitle,setContextTitle] = useState(sectionTitle||'');
   const [title,setTitle] = useState('Conversation');
@@ -44,45 +50,47 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const [loading,setLoading] = useState(true);
-  const reload = async () => {
-    const result = await api<{ items:MusicChatMessage[] }>(
-      '/api/conversations/' + encodeURIComponent(conversationId) + '/messages?limit=100',
-      {auth:'required'});
-    setItems((result.items || []).slice().reverse());
-  };
-  useEffect(() => {
-    let active = true;
-    setLoading(true); setError('');
-    void Promise.all([
-      api<{conversation:{title?:string}}>('/api/conversations/' +
-        encodeURIComponent(conversationId),{auth:'required'}),
-      api<{items:MusicChatMessage[]}>('/api/conversations/' +
-        encodeURIComponent(conversationId) + '/messages?limit=100',{auth:'required'}),
-    ]).then(([detail, messages]) => {
-      if (!active) return;
-      setTitle(detail.conversation.title || 'Conversation');
-      setItems((messages.items || []).slice().reverse());
-    }).catch(e => {
-      if (active) setError(e instanceof Error ? e.message : 'Discussion inaccessible.');
-    }).finally(() => {if(active)setLoading(false);});
-    return()=>{active=false;};
-  },[conversationId]);
+  const reload=useCallback(async()=>{
+    const revision=++loadRevision.current;
+    const result=await api<{items:MusicChatMessage[]}>('/api/conversations/'+encodeURIComponent(conversationId)+'/messages?limit=100',{auth:'required'});
+    if(!alive.current||revision!==loadRevision.current)return;
+    const rows=result.items||[];
+    setItems(rows.slice().reverse());
+    const newest=rows[0]?.seq;
+    if(focused.current&&typeof newest==='number'&&AppState.currentState!=='background'&&AppState.currentState!=='inactive'&&(Platform.OS!=='web'||typeof document==='undefined'||!document.hidden)){
+      await api('/api/conversations/'+encodeURIComponent(conversationId)+'/read',{auth:'required',method:'POST',body:{through:newest}});
+      void refreshMessages();
+    }
+  },[conversationId,refreshMessages]);
+  useFocusEffect(useCallback(()=>{
+    let active=true;focused.current=true;setLoading(true);setError('');
+    void api<{conversation:{title?:string}}>('/api/conversations/'+encodeURIComponent(conversationId),{auth:'required'}).then(detail=>{
+      if(!active)return;setTitle(detail.conversation.title||'Conversation');return reload();
+    }).catch(()=>{if(active)setError('Discussion inaccessible.');}).finally(()=>{if(active)setLoading(false);});
+    const timer=setInterval(()=>{if(active&&AppState.currentState!=='background'&&AppState.currentState!=='inactive'&&(Platform.OS!=='web'||typeof document==='undefined'||!document.hidden))void reload().catch(()=>{});},10000);
+    return()=>{active=false;focused.current=false;loadRevision.current++;clearInterval(timer);};
+  },[conversationId,reload]));
   const sendMessage = async () => {
-    if (!input.trim() || busy || loading || error) return;
+    if (!input.trim() || sendLock.current || loading) return;
+    sendLock.current=true;
     setBusy(true);setError('');
     const body = input.trim();
+    const clientMessageId=retryMessage.current?.body===body?retryMessage.current.id:'msg-'+Date.now()+'-'+Math.random().toString(36).slice(2,10);
+    retryMessage.current={body,id:clientMessageId};
     try {
       await api('/api/conversations/' + encodeURIComponent(conversationId) + '/messages',{
         method:'POST',auth:'required',body:{
-          type:'text',body,clientMessageId:'music-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),
+          type:'text',body,clientMessageId,
           ...(contextId&&contextTitle?{musicSectionId:contextId,musicSectionTitle:contextTitle}:{}),
         },
       });
+      retryMessage.current=null;
+      if(!alive.current)return;
       setInput('');
       setContextId('');setContextTitle('');
-      await reload();
+      await reload();void refreshMessages();
     } catch(e) { setError(e instanceof Error?e.message:'Envoi impossible.'); }
-    finally{setBusy(false);}
+    finally{sendLock.current=false;if(alive.current)setBusy(false);}
   };
   return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
     <View style={{...workspaceCanvas(width),flexDirection:'row',alignItems:'center',gap:12,
@@ -150,9 +158,9 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
     <View style={{...workspaceCanvas(width),paddingVertical:12,gap:8,flexDirection:'row',alignItems:'center',
       borderTopWidth:1,borderColor:theme.border}}>
       <TextInput value={input} onChangeText={setInput}
-        placeholder="Écrire un message…" style={{flex:1,borderRadius:10,
+        maxLength={4000} placeholder="Écrire un message…" style={{flex:1,borderRadius:10,
           padding:12,backgroundColor:theme.surface,color:theme.foreground}}/>
-      <Pressable disabled={busy||loading||!!error||!input.trim()} onPress={()=>{void sendMessage();}}
+      <Pressable disabled={busy||loading||!input.trim()} onPress={()=>{void sendMessage();}}
         accessibilityLabel="Envoyer"><Ionicons name="send" size={23}
         color={busy?'#888':'#CB245C'}/></Pressable>
     </View>
