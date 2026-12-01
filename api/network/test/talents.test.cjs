@@ -14,7 +14,7 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  INSERT INTO users VALUES('a','alice','Alice','active'),('b','bob','Bob','active');
  INSERT INTO product_profiles VALUES('na','a','network','active'),('nb','b','network','active');
  INSERT INTO net_identity_profiles(id,user_id,handle,display_name) VALUES('na','a','alice','Alice'),('nb','b','bob','Bob');
- `);raw.exec(migration);
+ `);raw.exec(migration);raw.exec(readFileSync(process.env.NETWORK_TANDEM_SQL,'utf8'));
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
   const token=r.headers.get('authorization');
@@ -24,7 +24,7 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  }};
  const env={PROFILE_DB:db,SECURITY:security,ALLOWED_ORIGIN:'https://network.jenlow.net'};
  const call=(method,path,token='a',body)=>handle(new Request('https://api-network.jenlow.net'+path,{method,headers:{...(token?{authorization:'Bearer '+token}:{}),origin:'https://network.jenlow.net','x-user-id':'b',...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})}),env);
- const payload={level:3,description:'Piano jazz',canTeach:true,wantsToLearn:false,wantsTandem:true};
+ const payload={level:3,description:'Piano jazz',canTeach:true,wantsToLearn:false,wantsTandem:true,tandemTalents:['Batteur','Chanteur']};
  assert.equal((await call('GET','/api/me/talents',null)).status,401);
  assert.equal((await call('GET','/api/me/talents','tools')).status,403);
  assert.equal((await call('GET','/api/me/talents/a')).status,405);
@@ -38,8 +38,14 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await call('DELETE','/api/me/talents/'+id,'b')).status,404);
  assert.equal((await (await call('GET','/api/me/talents','b')).json()).items.length,0);
  const updated=await call('PATCH','/api/me/talents/'+id,'a',{...payload,level:4,description:'Piano avancé'});assert.equal(updated.status,200,await updated.clone().text());
- const reload=await (await call('GET','/api/me/talents','a')).json();assert.equal(reload.items[0].level,4);assert.equal(reload.items[0].description,'Piano avancé');assert.equal(reload.items[0].visibility,'members');
+ const reload=await (await call('GET','/api/me/talents','a')).json();assert.deepEqual(reload.items[0].tandemTalents,['Batteur','Chanteur']);assert.equal(reload.items[0].level,4);assert.equal(reload.items[0].description,'Piano avancé');assert.equal(reload.items[0].visibility,'members');
  assert.equal((await call('POST','/api/me/talents','a',{name:'Traducteur',...payload})).status,400);
+ assert.equal((await call('PATCH','/api/me/talents/'+id,'a',{...payload,tandemTalents:['invalid']})).status,400);
+ const legacy={...payload};delete legacy.tandemTalents;
+ assert.equal((await call('PATCH','/api/me/talents/'+id,'a',legacy)).status,200);
+ assert.deepEqual((await (await call('GET','/api/me/talents','a')).json()).items[0].tandemTalents,['Batteur','Chanteur']);
+ assert.equal((await call('PATCH','/api/me/talents/'+id,'a',{...legacy,wantsTandem:false})).status,200);
+ assert.deepEqual((await (await call('GET','/api/me/talents','a')).json()).items[0].tandemTalents,[]);
  const translation=await call('POST','/api/me/talents','a',{name:'Traducteur',...payload,sourceLanguage:'Français',targetLanguage:'Allemand'});assert.equal(translation.status,201,await translation.clone().text());assert.equal((await translation.json()).items.find(x=>x.name==='Traducteur').targetLanguage,'Allemand');
  assert.equal((await call('DELETE','/api/me/talents/'+id,'a')).status,200);
  assert.equal((await (await call('GET','/api/me/talents','a')).json()).items.length,1);

@@ -115,17 +115,17 @@ export async function handleOwnAvatar(request:Request,db:ProfileDatabase,securit
 const talentNames=['Batterie','Chant','Piano','Guitariste','Guitariste électrique','Batteur','Chanteur','Pianiste','Bassiste','Photographe','Violoniste','Violoncelliste','Trompettiste','Saxophoniste','Contrebassiste','Ukuléliste','Cavaquinhiste','Traducteur'];
 const talentKey=(name:string)=>name.normalize('NFKC').trim().replace(/\s+/gu,' ').toLocaleLowerCase('fr');
 const catalogue=talentNames.map(name=>({id:'catalogue:'+talentKey(name),name}));
-type TalentRow={id:string;name:string;level:number;description:string;can_teach:number;wants_to_learn:number;wants_tandem:number;visibility:string;source_language:string|null;target_language:string|null};
+type TalentRow={id:string;name:string;level:number;description:string;can_teach:number;wants_to_learn:number;wants_tandem:number;tandem_talents:string;visibility:string;source_language:string|null;target_language:string|null};
 const ownTalentList=async(db:ProfileDatabase,id:Identity)=>{
- const rows=await db.prepare(`SELECT t.id,t.name,t.level,t.description,t.can_teach,t.wants_to_learn,t.wants_tandem,t.visibility,t.source_language,t.target_language
+ const rows=await db.prepare(`SELECT t.id,t.name,t.level,t.description,t.can_teach,t.wants_to_learn,t.wants_tandem,t.tandem_talents,t.visibility,t.source_language,t.target_language
  FROM net_profile_talents t JOIN net_identity_profiles n ON n.id=t.profile_id ${activeJoin}
  WHERE ${activeWhere} ORDER BY t.created_at,t.id`).bind(id.profile_id,id.id).all<TalentRow>();
- return {items:rows.results.map(t=>({talentId:t.id,name:t.name,level:t.level,description:t.description,canTeach:!!t.can_teach,wantsToLearn:!!t.wants_to_learn,wantsTandem:!!t.wants_tandem,visibility:t.visibility,sourceLanguage:t.source_language,targetLanguage:t.target_language}))};
+ return {items:rows.results.map(t=>({talentId:t.id,name:t.name,level:t.level,description:t.description,canTeach:!!t.can_teach,wantsToLearn:!!t.wants_to_learn,wantsTandem:!!t.wants_tandem,tandemTalents:JSON.parse(t.tandem_talents),visibility:t.visibility,sourceLanguage:t.source_language,targetLanguage:t.target_language}))};
 };
 function readTalentBody(body:unknown,creating:boolean){
  if(!body||typeof body!=='object'||Array.isArray(body))throw error(400,'invalid_talent');
  const v=body as Record<string,unknown>;
- const keys=['level','description','canTeach','wantsToLearn','wantsTandem','sourceLanguage','targetLanguage',...(creating?['talentId','name']:[])];
+ const keys=['level','description','canTeach','wantsToLearn','wantsTandem','tandemTalents','sourceLanguage','targetLanguage',...(creating?['talentId','name']:[])];
  if(Object.keys(v).some(k=>!keys.includes(k)))throw error(400,'unknown_talent_field');
  if(typeof v.level!=='number'||!Number.isInteger(v.level)||v.level<1||v.level>5)throw error(400,'invalid_talent_level');
  const text=(x:unknown,max:number,allowEmpty=false)=>{
@@ -144,7 +144,14 @@ function readTalentBody(body:unknown,creating:boolean){
    if(/[\u0000-\u001f\u007f]/u.test(name!))throw error(400,'invalid_talent_name');
    if(talentKey(name!).length>140)throw error(400,'invalid_talent_name');
  }
- return {name,level:v.level,description:text(v.description??'',2000,true),canTeach:flag(v.canTeach),wantsToLearn:flag(v.wantsToLearn),wantsTandem:flag(v.wantsTandem),sourceLanguage,targetLanguage};
+ const wantsTandem=flag(v.wantsTandem);
+ let tandemTalents:string|undefined;
+ if(v.tandemTalents!==undefined){
+   if(!Array.isArray(v.tandemTalents)||v.tandemTalents.length>talentNames.length||v.tandemTalents.some(x=>typeof x!=='string'||!talentNames.includes(x)))throw error(400,'invalid_tandem_talents');
+   if(!wantsTandem&&v.tandemTalents.length)throw error(400,'invalid_tandem_talents');
+   tandemTalents=JSON.stringify([...new Set(v.tandemTalents)]);
+ }
+ return {name,level:v.level,description:text(v.description??'',2000,true),canTeach:flag(v.canTeach),wantsToLearn:flag(v.wantsToLearn),wantsTandem,tandemTalents,sourceLanguage,targetLanguage};
 }
 export async function handleOwnTalents(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
  try{
@@ -163,10 +170,10 @@ export async function handleOwnTalents(request:Request,db:ProfileDatabase,securi
     const draft=readTalentBody(await readJson(request,16384),true),name=draft.name!;
     if(talentKey(name)==='traducteur'&&(!draft.sourceLanguage||!draft.targetLanguage))throw error(400,'translation_languages_required');
     if(talentKey(name)!=='traducteur'&&(draft.sourceLanguage||draft.targetLanguage))throw error(400,'invalid_talent_field');
-    const result=await db.prepare(`INSERT INTO net_profile_talents(id,profile_id,name,name_key,level,description,can_teach,wants_to_learn,wants_tandem,source_language,target_language)
-      SELECT ?,n.id,?,?,?,?,?,?,?,?,? FROM net_identity_profiles n ${activeJoin} WHERE ${activeWhere}
+    const result=await db.prepare(`INSERT INTO net_profile_talents(id,profile_id,name,name_key,level,description,can_teach,wants_to_learn,wants_tandem,tandem_talents,source_language,target_language)
+      SELECT ?,n.id,?,?,?,?,?,?,?,?,?,? FROM net_identity_profiles n ${activeJoin} WHERE ${activeWhere}
       AND (SELECT COUNT(*) FROM net_profile_talents t WHERE t.profile_id=n.id)<100 ON CONFLICT(profile_id,name_key) DO NOTHING`)
-      .bind(crypto.randomUUID(),name,talentKey(name),draft.level,draft.description,draft.canTeach,draft.wantsToLearn,draft.wantsTandem,draft.sourceLanguage,draft.targetLanguage,identity.profile_id,identity.id).run();
+      .bind(crypto.randomUUID(),name,talentKey(name),draft.level,draft.description,draft.canTeach,draft.wantsToLearn,draft.wantsTandem,draft.tandemTalents??'[]',draft.sourceLanguage,draft.targetLanguage,identity.profile_id,identity.id).run();
     if(!result.success)throw error(503,'talent_service_unavailable');
     if(result.meta?.changes!==1)throw error(409,'talent_duplicate_or_limit');
     return Response.json(await ownTalentList(db,identity),{status:201});
@@ -178,14 +185,14 @@ export async function handleOwnTalents(request:Request,db:ProfileDatabase,securi
     if(!result.success)throw error(503,'talent_service_unavailable');
     if(result.meta?.changes!==1)throw error(404,'talent_not_found');
   }else if(request.method==='PATCH'){
-    const existing=await db.prepare('SELECT name,source_language,target_language FROM net_profile_talents WHERE '+where).bind(target,identity.profile_id,identity.id).first<{name:string;source_language:string|null;target_language:string|null}>();
+    const existing=await db.prepare('SELECT name,source_language,target_language,tandem_talents FROM net_profile_talents WHERE '+where).bind(target,identity.profile_id,identity.id).first<{name:string;source_language:string|null;target_language:string|null;tandem_talents:string}>();
     if(!existing)throw error(404,'talent_not_found');
     const draft=readTalentBody(await readJson(request,16384),false);
     const source=draft.sourceLanguage??existing.source_language,targetLanguage=draft.targetLanguage??existing.target_language;
     if(talentKey(existing.name)==='traducteur'&&(!source||!targetLanguage))throw error(400,'translation_languages_required');
     if(talentKey(existing.name)!=='traducteur'&&(source||targetLanguage))throw error(400,'invalid_talent_field');
-    const result=await db.prepare('UPDATE net_profile_talents SET level=?,description=?,can_teach=?,wants_to_learn=?,wants_tandem=?,source_language=?,target_language=?,updated_at=CURRENT_TIMESTAMP WHERE '+where)
-      .bind(draft.level,draft.description,draft.canTeach,draft.wantsToLearn,draft.wantsTandem,source,targetLanguage,target,identity.profile_id,identity.id).run();
+    const result=await db.prepare('UPDATE net_profile_talents SET level=?,description=?,can_teach=?,wants_to_learn=?,wants_tandem=?,tandem_talents=?,source_language=?,target_language=?,updated_at=CURRENT_TIMESTAMP WHERE '+where)
+      .bind(draft.level,draft.description,draft.canTeach,draft.wantsToLearn,draft.wantsTandem,draft.wantsTandem?(draft.tandemTalents??existing.tandem_talents):'[]',source,targetLanguage,target,identity.profile_id,identity.id).run();
     if(!result.success)throw error(503,'talent_service_unavailable');
     if(result.meta?.changes!==1)throw error(404,'talent_not_found');
   }else throw error(405,'method_not_allowed');
@@ -205,8 +212,8 @@ export async function handlePublicProfile(request:Request,db:ProfileDatabase,sec
    WHERE n.handle=? COLLATE NOCASE AND p.product='network' AND p.status='active' AND u.account_status='active'
    AND n.profile_visibility IN ('public','members')`).bind(handle).first<Profile&{image:string|null}>();
   if(!row)throw error(404,'profile_not_found');
-  const rows=await db.prepare("SELECT id,name,level,description,can_teach,wants_to_learn,wants_tandem FROM net_profile_talents WHERE profile_id=? AND visibility IN ('public','members') ORDER BY created_at,id").bind(row.id).all<TalentRow>();
+  const rows=await db.prepare("SELECT id,name,level,description,can_teach,wants_to_learn,wants_tandem,tandem_talents FROM net_profile_talents WHERE profile_id=? AND visibility IN ('public','members') ORDER BY created_at,id").bind(row.id).all<TalentRow>();
   const levels=['Grand débutant','Quelques notions','Intermédiaire','Avancé','Professionnel'];
-  return Response.json({profile:{id:row.id,handle:row.handle,displayName:row.display_name,avatarUrl:row.image,church:row.show_church?row.church_name:null,bio:row.bio,city:null,isSelf:row.user_id===identity.id,isDemo:false,featured:null,talents:rows.results.map(t=>({talentId:t.id,showcaseId:null,name:t.name,level:t.level,levelLabel:levels[t.level-1]??null,illustration:null,description:t.description,experience:null,seeking:[...(t.wants_tandem?['Tandem']:[]),...(t.can_teach?['Enseigner']:[]),...(t.wants_to_learn?['Apprendre']:[])]}))}});
+  return Response.json({profile:{id:row.id,handle:row.handle,displayName:row.display_name,avatarUrl:row.image,church:row.show_church?row.church_name:null,bio:row.bio,city:null,isSelf:row.user_id===identity.id,isDemo:false,featured:null,talents:rows.results.map(t=>({talentId:t.id,showcaseId:null,name:t.name,level:t.level,levelLabel:levels[t.level-1]??null,illustration:null,description:t.description,experience:null,seeking:[...(t.wants_tandem?['Tandem',...(JSON.parse(t.tandem_talents) as string[]).map(name=>'Tandem : '+name)]:[]),...(t.can_teach?['Enseigner']:[]),...(t.wants_to_learn?['Apprendre']:[])]}))}});
  }catch(e){const failure=e instanceof InputError?e:error(503,'profile_service_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
 }
