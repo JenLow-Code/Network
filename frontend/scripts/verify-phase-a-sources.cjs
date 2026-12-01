@@ -11,7 +11,7 @@ const files=[...walk(path.join(root,'app')),...walk(path.join(root,'src'))];
 const legacy=/^src\/(?:mocks\/|lib\/api\/(?:demo|musicPreview)\.ts$|domain\/(?:mockGrowthPreview|dreamPersistence)\.ts$|components\/music\/MusicProposalDemoAudio\.tsx$)/;
 const prefs=new Set([
   'src/theme/AppTheme.tsx','src/lib/supabaseClient.ts','src/context/AuthProvider.tsx',
-  'src/domain/musicLibraryPreferences.ts','src/i18n/locale.tsx','src/lib/api/session.ts',
+  'src/domain/musicLibraryPreferences.ts','src/domain/headerShortcuts.ts','src/i18n/locale.tsx','src/lib/api/session.ts',
   // Offline public-domain scripture is a read-only content cache, not user records.
   'src/domain/bibleLibrary.ts'
 ]);

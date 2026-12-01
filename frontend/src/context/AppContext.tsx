@@ -1,6 +1,5 @@
 import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import {DEFAULT_HEADER_SLOTS,parseHeaderSlots,type HeaderSlots} from '@/domain/headerShortcuts';
+import {DEFAULT_HEADER_SLOTS,readHeaderSlots,writeHeaderSlots,type HeaderSlots} from '@/domain/headerShortcuts';
 import {Alert,Platform} from 'react-native';
 import {useAuth} from './AuthProvider';
 import {api} from '@/lib/api/client';
@@ -91,10 +90,10 @@ function AccountProvider({children}:{children:React.ReactNode}){
   const [headerSlots,setHeaderSlots]=useState<HeaderSlots>(DEFAULT_HEADER_SLOTS);
   const [headerSlotsReady,setHeaderSlotsReady]=useState(false);
   const headerWriteLock=useRef(false);
-  const headerKey=user?.id?'jenlow.network.header-shortcuts.v1.'+user.id:null;
+  const headerKey=user?.id||null;
   useEffect(()=>{
     let live=true;
-    if(headerKey)void AsyncStorage.getItem(headerKey).then(value=>{if(live)setHeaderSlots(parseHeaderSlots(value));}).catch(()=>{}).finally(()=>{if(live)setHeaderSlotsReady(true);});
+    if(headerKey)void readHeaderSlots(headerKey).then(value=>{if(live)setHeaderSlots(value);}).catch(()=>{}).finally(()=>{if(live)setHeaderSlotsReady(true);});
     return()=>{live=false;};
   },[headerKey]);
   const [profile,setProfile]=useState<ProfileResponse['user']|null>(null);
@@ -164,7 +163,7 @@ function AccountProvider({children}:{children:React.ReactNode}){
     headerSlots,headerSlotsReady,saveHeaderSlots:async slots=>{
       if(!headerKey||!headerSlotsReady||headerWriteLock.current||slots[0]===slots[1])return false;
       headerWriteLock.current=true;
-      try{await AsyncStorage.setItem(headerKey,JSON.stringify(slots));if(profileAlive.current)setHeaderSlots(slots);return true;}catch{return false;}finally{headerWriteLock.current=false;}
+      try{await writeHeaderSlots(headerKey,slots);if(profileAlive.current)setHeaderSlots(slots);return true;}catch{return false;}finally{headerWriteLock.current=false;}
     },
     signedIn:!!user,email,name:profile?.displayName||(typeof user?.user_metadata?.display_name==='string'?user.user_metadata.display_name:''),bio:profile?.bio||'',city:profile?.city||'',church:profile?.church||'',profileError,
     avatarUrl:networkAvatar||(typeof user?.user_metadata?.avatar_url==='string'&&user.user_metadata.avatar_url.trim()?user.user_metadata.avatar_url:undefined),
