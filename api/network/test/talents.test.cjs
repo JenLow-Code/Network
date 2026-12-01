@@ -67,6 +67,9 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await call('PATCH','/api/me/talents/'+translated.talentId,'a',payload)).status,200);assert.equal((await discovery('b','?q=Allemand')).items[0].translationBidirectional,true);
  assert.equal((await call('PATCH','/api/me/talents/'+translated.talentId,'a',{...payload,translationBidirectional:'true'})).status,400);
  const translationProfile=await (await call('GET','/api/users/alice','b')).json();assert.equal(translationProfile.profile.talents.find(x=>x.name==='Traducteur').sourceLanguage,'Français');assert.equal(translationProfile.profile.talents.find(x=>x.name==='Traducteur').targetLanguage,'Allemand');assert.equal(translationProfile.profile.talents.find(x=>x.name==='Traducteur').translationBidirectional,true);
+ assert.equal((await call('PATCH','/api/me/talents/'+translated.talentId,'a',{...payload,translationBidirectional:false})).status,200);
+ assert.equal((await discovery('b','?q=Allemand')).items[0].translationBidirectional,false);
+ assert.equal((await call('PATCH','/api/me/talents/'+id,'a',{...payload,translationBidirectional:true})).status,400);
  assert.equal((await call('DELETE','/api/me/talents/'+id,'a')).status,200);
  assert.equal((await (await call('GET','/api/me/talents','a')).json()).items.length,1);
  const name=await call('PATCH','/api/me','a',{displayName:'Alice Network',church:'Église',bio:'Description'});assert.equal(name.status,200,await name.clone().text());assert.equal((await name.json()).user.displayName,'Alice Network');
