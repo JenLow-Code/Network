@@ -86,10 +86,13 @@ export type PersonPublication = PublicationBase & {
   description: string;
   experience?: string;
   skill: string;
+  sourceLanguage?: string;
+  targetLanguage?: string;
+  translationBidirectional?: boolean;
   level: string;
   instrument: 'drums' | 'cello' | 'trumpet' | 'acoustic-guitar' | 'singing' | 'bass' | 'violin'
     | 'saxophone' | 'piano' | 'double-bass' | 'ukulele' | 'electric-guitar' | 'guitar' | 'cavaquinho'
-    | 'viola' | 'camera';
+    | 'viola' | 'camera' | 'translator';
   seeking: string[];
 };
 export type Publication =
