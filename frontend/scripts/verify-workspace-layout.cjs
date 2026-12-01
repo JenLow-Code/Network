@@ -592,3 +592,16 @@ const directOpener=read('src/lib/api/directConversation.ts');
 const chatScreen=read('app/chat/[id].tsx');
 const discoverScreen=read('app/discover.tsx');
 if(!directOpener.includes("'/api/conversations',{auth:'required',method:'POST',body:{handle}}")||!contactSheet.includes('openDirectConversation(member.handle)')||!contactSheet.includes("accessibilityLabel={'Écrire à '+member.displayName}")||!publicProfile.includes('openDirectConversation(profile.handle)')||!publicProfile.includes('disabled={!personalConnection||busy}')||!chatScreen.includes('!direct&&contextId&&contextTitle')||!chatScreen.includes('!available||!input.trim()')||!discoverScreen.includes('useDiscovery({q:query.trim()})')||!personalSettings.includes('changePrivacy({discoverable:!privacy.discoverable})')){console.error('Direct chat or real talent Discovery regression.');process.exitCode=1;}
+
+// Translation direction is explicit, never inferred from fluency or a country.
+const translationSource=read('src/domain/translationLanguages.ts');
+const translationModule={exports:{}};
+new Function('module','exports',require('typescript').transpileModule(translationSource,{compilerOptions:{module:require('typescript').ModuleKind.CommonJS}}).outputText)(translationModule,translationModule.exports);
+const languageLabel=translationModule.exports.languageLabel;
+shortcutAssert.equal(languageLabel('Français (France)'),'FR (Fr)');
+shortcutAssert.equal(languageLabel('Portugais brésilien'),'PT (Br)');
+shortcutAssert.equal(languageLabel('pt-BR'),'PT (Br)');
+shortcutAssert.equal(languageLabel('Portugais'),'PT');
+shortcutAssert.equal(languageLabel('Klingon'),'Klingon');
+shortcutAssert.ok(read('src/components/talent/TranslationPair.tsx').includes("bidirectional?'swap-horizontal':'arrow-forward'"));
+for(const path of ['src/components/publication/PublicationGallery.tsx','src/components/detail/DetailHero.tsx','src/components/profile/PublicMemberProfileScreen.tsx'])shortcutAssert.ok(read(path).includes('<TranslationPair'));
