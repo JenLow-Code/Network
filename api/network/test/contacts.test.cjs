@@ -16,6 +16,8 @@ test('contact codes and consent: real SQLite, two accounts, privacy and cross-pr
  INSERT INTO net_profile_avatars VALUES('nb','private-image');`);
  raw.exec(readFileSync(process.env.NETWORK_TALENT_SQL,'utf8'));
  raw.exec(readFileSync(process.env.NETWORK_CONTACT_SQL,'utf8'));
+ raw.exec(readFileSync(process.env.NETWORK_PREFERENCES_SQL,'utf8'));
+ raw.exec(readFileSync(process.env.NETWORK_CONVERSATIONS_SQL,'utf8'));
  raw.exec("INSERT INTO net_profile_talents(id,profile_id,name,name_key,level,visibility) VALUES('tal1','nb','Piano','piano',3,'members'),('tal2','nb','Chant','chant',4,'private')");
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
@@ -71,10 +73,19 @@ test('contact codes and consent: real SQLite, two accounts, privacy and cross-pr
  assert.equal((await ok('GET','/api/contacts','a')).requests.length,0);
  assert.equal((await ok('GET','/api/contacts','c')).items.length,0);
  assert.equal((await call('POST','/api/contacts/requests','a',{code:cc.code})).status,409);
+ const reversed=await ok('POST','/api/contacts/requests','c',{code:a.code},201);
+ assert.notEqual(reversed.request.id,second.request.id);
+ assert.equal((await ok('GET','/api/contacts','a')).requests[0].direction,'incoming');
+ assert.equal((await ok('GET','/api/contacts','c')).requests[0].direction,'outgoing');
+ assert.equal((await call('PATCH','/api/contacts/requests/'+second.request.id,'a',{decision:'accept'})).status,404);
+ assert.equal((await call('PATCH','/api/contacts/requests/'+reversed.request.id,'c',{decision:'accept'})).status,404);
+ await ok('PATCH','/api/contacts/requests/'+reversed.request.id,'a',{decision:'accept'});
+ assert.equal((await ok('GET','/api/contacts','c')).items[0].member.displayName,'Alice');
+ assert.deepEqual(raw.prepare('PRAGMA foreign_key_check').all(),[]);
  // Attempts are persisted and enforced for a separate account, even for nonexistent codes.
  const own=await ok('POST','/api/me/contact-code','c');
  const missing=['0000-AAAA','0001-AAAA','0002-AAAA','0003-AAAA'].find(x=>![a.code,b.code,own.code].includes(x));
- for(let i=0;i<10;i++)assert.equal((await call('POST','/api/contacts/requests','c',{code:missing})).status,404);
+ for(let i=0;i<9;i++)assert.equal((await call('POST','/api/contacts/requests','c',{code:missing})).status,404);
  assert.equal((await call('POST','/api/contacts/requests','c',{code:missing})).status,429);
  raw.close();
 });
