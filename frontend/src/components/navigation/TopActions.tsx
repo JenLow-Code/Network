@@ -29,9 +29,10 @@ export function TopActions(_props:{showFire?:boolean}={}){
  const action=(id:ShortcutId,overflowItem=false)=>{
   const feature=personalFeatures.find(f=>f.id===id)!;
   const count=countFor(id);
+  const iconColor=overflowItem?(hovered===id||focused===id?(theme.dark?'#FFB7D5':'#821344'):theme.accent):ink(id);
   return <Pressable key={id} accessibilityRole="button" accessibilityLabel={feature.title+(count?' ('+count+' non lues)':'')}
-    {...interaction(id)} onPress={()=>navigate(id)} style={{width:desktop?36:43,height:overflowItem?43:44,alignItems:'center',justifyContent:'center',backgroundColor:'transparent'}}>
-    {id==='messages'?<MessageIcon size={22} color={ink(id)}/>:<Ionicons name={feature.icon} size={22} color={ink(id)}/>}
+    {...interaction(id)} onPress={()=>navigate(id)} style={{width:desktop?36:43,height:44,alignItems:'center',justifyContent:'center',backgroundColor:'transparent'}}>
+    {id==='messages'&&!overflowItem?<MessageIcon size={22} color={iconColor}/>:<Ionicons name={feature.icon} size={22} color={iconColor}/>}
     {count>0?<View style={{position:'absolute',top:1,right:0,minWidth:16,height:16,paddingHorizontal:3,borderRadius:8,backgroundColor:'#CB245C',alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:10,fontWeight:'700',color:'#fff'}}>{count>99?'99+':count}</Text></View>:null}
   </Pressable>;
  };
@@ -42,7 +43,7 @@ export function TopActions(_props:{showFire?:boolean}={}){
     <Ionicons name="ellipsis-horizontal" size={24} color={ink('menu')}/>
     {hiddenUnread>0?<View style={{position:'absolute',top:3,right:3,width:8,height:8,borderRadius:4,backgroundColor:'#CB245C'}}/>:null}
    </Pressable>
-   {expanded?<View pointerEvents="box-none" accessibilityLabel="Autres raccourcis" style={{position:'absolute',top:49,right:0,width:43,alignItems:'center',gap:7,zIndex:31,overflow:'visible'}}>
+   {expanded?<View pointerEvents="box-none" accessibilityLabel="Autres raccourcis" style={{position:'absolute',top:44,right:0,width:43,alignItems:'center',gap:0,zIndex:31,overflow:'visible'}}>
     {overflow.map(f=>action(f.id,true))}
    </View>:null}
   </>}
