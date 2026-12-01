@@ -11,7 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { classifyOAuthNotice, oauthNoticeMessage } from '@/lib/api/oauthNotice';
 import { useApp } from '@/context/AppContext';
 import { NetworkLogo } from '@/components/brand/NetworkLogo';
 import { GoogleMark } from '@/icons/GoogleMark';
@@ -21,6 +22,11 @@ import { PAGE_TITLE_FONT_SIZE, PAGE_TITLE_LINE_HEIGHT } from '@/theme/workspaceL
 
 export default function Login() {
   const theme=useAppTheme();
+  const params=useLocalSearchParams<{oauthNotice?:string;error?:string;error_code?:string;error_description?:string}>();
+  const [socialError,setSocialError]=useState('');
+  const [dismissedNotice,setDismissedNotice]=useState(false);
+  const incomingNotice=oauthNoticeMessage(params.oauthNotice)||((params.error_description||params.error_code||params.error)?oauthNoticeMessage(classifyOAuthNotice(params.error_description||params.error_code||params.error)):'');
+  const googleNotice=socialError||(!dismissedNotice?incomingNotice:'');
   const [register, setRegister] = useState(false),
     [email, setEmail] = useState(''),
     [password, setPassword] = useState(''),
@@ -86,7 +92,7 @@ export default function Login() {
           <Text style={[s.subheading,{color:theme.muted}]}>
             {register ? 'Créer mon compte' : 'Se connecter à JenLow Network'}
           </Text>
-          {validationError?<View style={{width:'100%',gap:10,
+          {validationError&&!googleNotice?<View style={{width:'100%',gap:10,
             borderWidth:1,borderRadius:12,borderColor:theme.border,
             backgroundColor:theme.surface,padding:14,marginBottom:16}}>
             <Text style={{fontWeight:'700',fontSize:13,color:theme.foreground}}>
@@ -194,8 +200,9 @@ export default function Login() {
             disabled={!configured || busy}
             onPress={() => {
               setBusy(true);
+              setSocialError('');setDismissedNotice(true);
               void signInWithSocial('google')
-                .catch(e => setError(e.message || 'Google login failed'))
+                .catch(e => setSocialError(oauthNoticeMessage(classifyOAuthNotice(e instanceof Error?e.message:''))))
                 .finally(() => setBusy(false));
             }}
             style={[s.oauth,{backgroundColor:theme.surface,borderColor:theme.border,borderWidth:1}, (!configured || busy) && { opacity: 0.55 }]}
@@ -203,6 +210,7 @@ export default function Login() {
             <GoogleMark size={18} />
             <Text style={[s.oauthLabel,{color:theme.foreground}]}>Continuer avec Google</Text>
           </Pressable>
+          {googleNotice?<Text accessibilityRole="alert" style={[s.error,{alignSelf:'center',textAlign:'center',marginTop:0,marginBottom:10,color:theme.dark?'#FFB0C8':'#A91C58'}]}>{googleNotice}</Text>:null}
           <Pressable disabled style={[s.oauth,{backgroundColor:theme.surface,borderColor:theme.border,borderWidth:1}, { opacity: 0.55 }]}>
             <Ionicons name="logo-apple" size={19} color={theme.foreground} />
             <Text style={[s.oauthLabel,{color:theme.foreground}]}>Apple · configuration développeur requise</Text>
