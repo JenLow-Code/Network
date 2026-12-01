@@ -192,3 +192,87 @@ export async function handleOwnTalents(request:Request,db:ProfileDatabase,securi
   return Response.json(await ownTalentList(db,identity));
  }catch(e){const failure=e instanceof InputError?e:error(503,'talent_service_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
 }
+
+
+// Contact discovery is deliberate: exact shareable code, never a member directory.
+const activeNetwork="p.product='network' AND p.status='active' AND u.account_status='active'";
+const codePattern=/^[0-9A-F]{20}$/;
+const formatCode=(code:string)=>code.match(/.{4}/g)!.join('-');
+const makeCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
+type ContactPeer={id:string;handle:string;display_name:string;profile_visibility:string;image:string|null};
+const contactPeer=(r:ContactPeer)=>({id:r.id,handle:r.handle,displayName:r.display_name,avatarUrl:r.profile_visibility==='private'?null:r.image,isDemo:false});
+const peerColumns="n.id,n.handle,n.display_name,n.profile_visibility,a.image";
+const peerJoin=activeJoin+" LEFT JOIN net_profile_avatars a ON a.profile_id=n.id";
+const codePeer=(db:ProfileDatabase,code:string)=>db.prepare("SELECT "+peerColumns+" FROM net_contact_codes k JOIN net_identity_profiles n ON n.id=k.profile_id "+peerJoin+" WHERE k.code=? AND "+activeNetwork).bind(code).first<ContactPeer>();
+const parseCode=(value:unknown)=>{if(typeof value!=='string'||value.length>40)throw error(400,'invalid_contact_code');const c=value.replace(/[\s-]/g,'').toUpperCase();if(!codePattern.test(c))throw error(400,'invalid_contact_code');return c;};
+type Relation={id:string;requested_by:string;status:string;profile_a:string;profile_b:string};
+const relation=(db:ProfileDatabase,a:string,b:string)=>db.prepare("SELECT id,requested_by,status,profile_a,profile_b FROM net_contacts WHERE profile_a=? AND profile_b=?").bind(...[a,b].sort()).first<Relation>();
+export async function handleContacts(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
+ try{
+  const identity=await authenticate(request,security);
+  const own=await load(db,identity);if(!own)throw error(403,'network_identity_required');
+  const id=own.id,path=new URL(request.url).pathname,method=request.method;
+  if(path==='/api/me/contact-code'){
+    let row=await db.prepare("SELECT code FROM net_contact_codes WHERE profile_id=?").bind(id).first<{code:string}>();
+    if(!row){
+      for(let attempt=0;attempt<3&&!row;attempt++){
+        const result=await db.prepare("INSERT INTO net_contact_codes(profile_id,code) VALUES(?,?) ON CONFLICT DO NOTHING").bind(id,makeCode()).run();
+        if(!result.success)throw error(503,'contacts_unavailable');
+        row=await db.prepare("SELECT code FROM net_contact_codes WHERE profile_id=?").bind(id).first<{code:string}>();
+      }
+    }
+    if(!row)throw error(503,'contacts_unavailable');
+    return Response.json({code:formatCode(row.code)});
+  }
+  if(path==='/api/contacts'&&method==='GET'){
+    const rows=await db.prepare("SELECT "+peerColumns+",c.id AS relation_id,c.status,c.requested_by FROM net_contacts c JOIN net_identity_profiles n ON n.id=CASE WHEN c.profile_a=? THEN c.profile_b ELSE c.profile_a END "+peerJoin+" WHERE (c.profile_a=? OR c.profile_b=?) AND "+activeNetwork+" AND c.status IN ('accepted','pending') ORDER BY c.updated_at DESC LIMIT 200").bind(id,id,id).all<ContactPeer&{relation_id:string;status:string;requested_by:string}>();
+    const items=rows.results.map(r=>({id:r.relation_id,member:contactPeer(r),status:r.status,direction:r.requested_by===id?'outgoing':'incoming'}));
+    return Response.json({items:items.filter(x=>x.status==='accepted'),requests:items.filter(x=>x.status==='pending')});
+  }
+  if(path==='/api/contacts/lookup'||path==='/api/contacts/requests'){
+    const body=await readJson(request,512) as {code?:unknown};
+    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='code'))throw error(400,'invalid_contact_code');
+    const peer=await codePeer(db,parseCode(body.code));
+    if(!peer)throw error(404,'contact_not_found');
+    if(peer.id===id)throw error(400,'self_contact');
+    const existing=await relation(db,id,peer.id);
+    if(path.endsWith('/lookup'))return Response.json({member:contactPeer(peer),status:existing?.status||'none'});
+    if(existing)throw error(409,existing.status==='accepted'?'already_contact':existing.status==='pending'?'request_pending':'request_closed');
+    const [a,b]=[id,peer.id].sort(),rid=crypto.randomUUID();
+    const result=await db.prepare("INSERT INTO net_contacts(id,profile_a,profile_b,requested_by,status) SELECT ?,?,?,?,'pending' WHERE (SELECT COUNT(*) FROM net_contacts WHERE requested_by=? AND status='pending')<50 ON CONFLICT(profile_a,profile_b) DO NOTHING").bind(rid,a,b,id,id).run();
+    if(!result.success||result.meta?.changes!==1)throw error(409,'request_pending_or_limit');
+    return Response.json({request:{id:rid,status:'pending'}},{status:201});
+  }
+  const match=/^\/api\/contacts\/requests\/([0-9a-f-]{36})$/.exec(path);
+  if(match){
+    const body=await readJson(request,256) as {decision?:unknown};
+    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!==1||!['accept','decline'].includes(String(body.decision)))throw error(400,'invalid_contact_decision');
+    const status=body.decision==='accept'?'accepted':'declined';
+    const result=await db.prepare("UPDATE net_contacts SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending' AND requested_by<>? AND (profile_a=? OR profile_b=?) AND EXISTS (SELECT 1 FROM net_identity_profiles n "+activeJoin+" WHERE n.id=net_contacts.requested_by AND "+activeNetwork+")").bind(status,match[1],id,id,id).run();
+    if(!result.success||result.meta?.changes!==1)throw error(404,'request_not_found');
+    return Response.json({request:{id:match[1],status}});
+  }
+  throw error(404,'route_not_found');
+ }catch(e){const failure=e instanceof InputError?e:error(503,'contacts_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
+}
+
+// Public profile projection: private fields stay private even after contact consent.
+const levelLabels=['','Débutant','Notions','Intermédiaire','Avancé','Professionnel'];
+function talentIllustration(name:string){const s=talentKey(name);return /piano/.test(s)?'piano':/chant/.test(s)?'singing':/batt/.test(s)?'drums':/bass/.test(s)?'bass':/guit/.test(s)?'guitar':/violoncell/.test(s)?'cello':/violon/.test(s)?'violin':/tromp/.test(s)?'trumpet':/saxo/.test(s)?'saxophone':/photo/.test(s)?'camera':null;}
+export async function handleMemberProfile(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
+ try{
+  const identity=await authenticate(request,security);if(!await load(db,identity))throw error(403,'network_identity_required');
+  const match=/^\/api\/users\/([^/]+)$/.exec(new URL(request.url).pathname);
+  if(!match)throw error(404,'profile_not_found');
+  let handle:string;try{handle=decodeURIComponent(match[1]);}catch{throw error(404,'profile_not_found');}
+  if(!handle||handle.length>160)throw error(404,'profile_not_found');
+  const row=await db.prepare("SELECT "+peerColumns+",n.bio,n.church_name,n.show_church FROM net_identity_profiles n "+peerJoin+" WHERE n.handle=? COLLATE NOCASE AND "+activeNetwork).bind(handle).first<ContactPeer&{bio:string;church_name:string|null;show_church:number}>();
+  if(!row)throw error(404,'profile_not_found');
+  const self=row.id===identity.profile_id;
+  const contact=self?null:await relation(db,identity.profile_id,row.id);
+  if(!self&&row.profile_visibility==='private'&&contact?.status!=='accepted')throw error(404,'profile_not_found');
+  const visible=row.profile_visibility!=='private';
+  const talents=visible?(await db.prepare("SELECT id,name,level,description,can_teach,wants_to_learn,wants_tandem FROM net_profile_talents WHERE profile_id=? AND visibility IN ('public','members') ORDER BY created_at,id LIMIT 100").bind(row.id).all<TalentRow>()).results:[];
+  return Response.json({profile:{id:row.id,handle:row.handle,displayName:row.display_name,avatarUrl:visible?row.image:null,bio:visible?row.bio:'',church:visible&&row.show_church?row.church_name:null,city:null,isSelf:self,isDemo:false,featured:null,visibility:row.profile_visibility,contactStatus:contact?.status||'none',talents:talents.map(t=>({talentId:t.id,showcaseId:null,name:t.name,level:t.level,levelLabel:levelLabels[t.level]||null,illustration:talentIllustration(t.name),description:t.description,experience:null,seeking:[t.can_teach?'Enseigner':null,t.wants_to_learn?'Apprendre':null,t.wants_tandem?'Tandem':null].filter(Boolean)}))}});
+ }catch(e){const failure=e instanceof InputError?e:error(503,'profile_service_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
+}
