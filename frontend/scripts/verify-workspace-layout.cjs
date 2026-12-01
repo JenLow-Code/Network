@@ -398,7 +398,7 @@ const memberRoute=read('app/member/[name].tsx');
 const ordered=(source,needles)=>needles.every((needle,i)=>source.includes(needle)&&(i===0||source.indexOf(needle)>source.indexOf(needles[i-1])));
 if(!ordered(personalProfile,["field('name'","field('bio'","field('church'",'<ProfileTalents key=','Voir mon profil public','Mon espace personnel','{personal.map'])||
    personalProfile.includes('anchors.current')||
-   !["section==='music'","otherFeatures(app.communication.shortcuts)","section==='prayers'","section==='settings'","section==='bible'"].every(s=>personalProfile.includes(s))||
+   !["section==='music'","const personal=personalFeatures","section==='prayers'","section==='settings'","section==='bible'"].every(s=>personalProfile.includes(s))||
    !['profile-talents','profile-publications','prayers','settings'].every(route=>read('app/'+route+'.tsx').includes("pathname:'/profile'"))){
   console.error('Personal profile must retain inline identity, compact talents, complementary workspaces and legacy links.');process.exitCode=1;
 }
@@ -462,7 +462,7 @@ if(!personalProfile.includes('<EditableProfileAvatar')||!personalProfile.include
    !avatarEditor.includes('type="file"')||!avatarEditor.includes('ref={fileInput}')||!avatarEditor.includes('openAvatarPicker(fileInput.current)')||!avatarEditor.includes('takeAvatarFile(event.currentTarget)')||!profileContext.includes("'/api/me/avatar',{method:'PATCH'")||
    !profileContext.includes('result?.avatar!==image')||!profileContext.includes('profileWrites.current.then(save,save)')||
    !personalProfile.includes("flexDirection:'row',flexWrap:'wrap',gap:10")||
-   !personalProfile.includes('contentWidth>=850?4:2')||
+   !personalProfile.includes('contentWidth>=850?3:2')||
    !personalProfile.includes('openPersonalFeature(item.id)')){
   console.error('Approved profile photo, inline autosave, personal workspace tile or settings placement regression.');process.exitCode=1;
 }
@@ -550,7 +550,7 @@ const shortcutModule={exports:{}};
 const shortcutTS=require('typescript');
 const shortcutJS=shortcutTS.transpileModule(read('src/domain/personalShortcuts.ts'),{compilerOptions:{module:shortcutTS.ModuleKind.CommonJS,target:shortcutTS.ScriptTarget.ES2022}}).outputText;
 new Function('module','exports',shortcutJS)(shortcutModule,shortcutModule.exports);
-const {personalFeatures,defaultShortcuts,otherFeatures,selectShortcut,isShortcutPair}=shortcutModule.exports;
+const {personalFeatures,defaultShortcuts,otherFeatures,selectShortcut,isShortcutPair,mobileShortcut}=shortcutModule.exports;
 const shortcutAssert=require('node:assert/strict');
 shortcutAssert.equal(personalFeatures.length,6);
 shortcutAssert.deepEqual(otherFeatures(defaultShortcuts).map(f=>f.id),['settings','bible','prayers','notifications']);
@@ -558,6 +558,8 @@ shortcutAssert.deepEqual(otherFeatures(selectShortcut(defaultShortcuts,0,'prayer
 for(const a of personalFeatures)for(const b of personalFeatures)if(a.id!==b.id){
  const pair=[a.id,b.id];shortcutAssert.ok(isShortcutPair(pair));
  shortcutAssert.equal(otherFeatures(pair).length,4);
+ shortcutAssert.equal(mobileShortcut(pair),a.id);
+ shortcutAssert.equal(new Set(personalFeatures.map(f=>f.id)).size,6);
  shortcutAssert.equal(new Set([...pair,...otherFeatures(pair).map(f=>f.id)]).size,6);
  for(const slot of [0,1])for(const feature of personalFeatures){
    const next=selectShortcut(pair,slot,feature.id);shortcutAssert.ok(isShortcutPair(next));shortcutAssert.equal(next[slot],feature.id);
@@ -567,10 +569,10 @@ for(const a of personalFeatures)for(const b of personalFeatures)if(a.id!==b.id){
 shortcutAssert.ok(!isShortcutPair(['fire','fire']));
 const communication=read('src/lib/api/useCommunication.ts');
 const personalSettings=read('src/components/profile/ProfileSettings.tsx');
-if(!contactTopActions.includes('communication.shortcuts.map')||
+if(!contactTopActions.includes('desktop?personalFeatures.map(f=>action(f.id))')||!contactTopActions.includes('personalFeatures.map(f=>action(f.id,true))')||!contactTopActions.includes('action(pinned)')||!contactTopActions.includes('name="ellipsis-horizontal"')||!personalProfile.includes("borderStyle:'dashed',borderColor:item.color")||
    !contactTopActions.includes("id==='notifications'?communication.feed.unread:id==='messages'?communication.messages.unread")||
-   !personalProfile.includes('otherFeatures(app.communication.shortcuts)')||
-   !personalSettings.includes('selectShortcut(communication.shortcuts,slot,feature.id)')||
+   !personalProfile.includes('const personal=personalFeatures')||
+   !personalSettings.includes('selectShortcut(communication.shortcuts,0,feature.id)')||
    !communication.includes("'/api/me/preferences',{auth:'required',method:'PATCH'")||
    !communication.includes("'/api/notifications',{auth:'required'")||
    !communication.includes("'/api/conversations',{auth:'required'")||
@@ -580,4 +582,10 @@ if(!contactTopActions.includes('communication.shortcuts.map')||
    !contactNotifications.includes("act(n,'decline')")){
  console.error('Dynamic shortcut, independent messages or chronological notification feed regression.');process.exitCode=1;
 }
-console.log('PASS all 30 ordered shortcut pairs and 360 replacement cases; four complementary features always accessible.');
+console.log('PASS all 30 ordered shortcut pairs and 360 replacement cases; one mobile pin and all six destinations accessible on every device.');
+
+// Actual direct chat entry points and authorized Discovery integration.
+const directOpener=read('src/lib/api/directConversation.ts');
+const chatScreen=read('app/chat/[id].tsx');
+const discoverScreen=read('app/discover.tsx');
+if(!directOpener.includes("'/api/conversations',{auth:'required',method:'POST',body:{handle}}")||!contactSheet.includes('openDirectConversation(member.handle)')||!contactSheet.includes("accessibilityLabel={'Écrire à '+member.displayName}")||!publicProfile.includes('openDirectConversation(profile.handle)')||!publicProfile.includes('disabled={!personalConnection||busy}')||!chatScreen.includes('!direct&&contextId&&contextTitle')||!chatScreen.includes('!available||!input.trim()')||!discoverScreen.includes('useDiscovery({q:query.trim()})')||!personalSettings.includes('changePrivacy({discoverable:!privacy.discoverable})')){console.error('Direct chat or real talent Discovery regression.');process.exitCode=1;}
