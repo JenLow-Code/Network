@@ -4,7 +4,7 @@
  * No functional endpoint is forwarded until the Network backend is installed
  * and its resource authorization contract is verified.
  */
-import {handleOwnAvatar,handleOwnProfile,handleOwnTalents,handlePublicProfile,type ProfileDatabase} from './profile';
+import {handleOwnAvatar,handleOwnProfile,handleOwnTalents,handlePublicProfile,handleContacts,type ProfileDatabase} from './profile';
 type Fetcher={fetch(request:Request):Promise<Response>};
 type Env={SECURITY?:Fetcher;ALLOWED_ORIGIN?:string;PROFILE_DB?:ProfileDatabase};
 const routes=new Map<string,{method:string;path:string}>([
@@ -45,12 +45,17 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   const talentCatalogue=url.pathname==='/api/talents';
   const talentRoute=talentCollection||talentDetail||talentCatalogue;
   const publicProfileRoute=/^\/api\/users\/[^/]+$/.test(url.pathname);
+  const contactRoute=/^\/api\/contacts(?:\/lookup|\/requests(?:\/[a-f0-9-]{36})?)?$/i.test(url.pathname);
   const route=routes.get(url.pathname);
   if(request.method==='OPTIONS'){
-    if(!route&&!profileRoute&&!avatarRoute&&!talentRoute&&!publicProfileRoute)return error('route_not_found',404);
+    if(!route&&!profileRoute&&!avatarRoute&&!talentRoute&&!publicProfileRoute&&!contactRoute)return error('route_not_found',404);
     return finish(new Response(null,{status:204}));
   }
   if(url.pathname==='/health'&&request.method==='GET')return json({status:'ok',product:'network',security:env.SECURITY?'bound':'not_configured',functionalBackend:'not_connected'});
+  if(contactRoute){
+    if(!env.SECURITY||!env.PROFILE_DB)return error('contact_service_unavailable',503);
+    return finish(await handleContacts(request,env.PROFILE_DB,env.SECURITY,requestId));
+  }
   if(publicProfileRoute){
     if(request.method!=='GET')return error('method_not_allowed',405);
     if(!env.SECURITY||!env.PROFILE_DB)return error('profile_service_unavailable',503);

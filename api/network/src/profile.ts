@@ -217,3 +217,58 @@ export async function handlePublicProfile(request:Request,db:ProfileDatabase,sec
   return Response.json({profile:{id:row.id,handle:row.handle,displayName:row.display_name,avatarUrl:row.image,church:row.show_church?row.church_name:null,bio:row.bio,city:null,isSelf:row.user_id===identity.id,isDemo:false,featured:null,talents:rows.results.map(t=>({talentId:t.id,showcaseId:null,name:t.name,level:t.level,levelLabel:levels[t.level-1]??null,illustration:null,description:t.description,experience:null,seeking:[...(t.wants_tandem?['Tandem',...(JSON.parse(t.tandem_talents) as string[]).map(name=>'Tandem : '+name)]:[]),...(t.can_teach?['Enseigner']:[]),...(t.wants_to_learn?['Apprendre']:[])]}))}});
  }catch(e){const failure=e instanceof InputError?e:error(503,'profile_service_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
 }
+
+type ContactMember={id:string;handle:string;displayName:string;visibility:string};
+const activeContact="p.product='network' AND p.status='active' AND u.account_status='active'";
+const contactSelect="n.id,n.handle,n.display_name AS displayName,n.profile_visibility AS visibility";
+export async function handleContacts(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
+ try{
+  const identity=await authenticate(request,security);
+  if(!await load(db,identity))throw error(403,'network_identity_required');
+  const self=identity.profile_id,path=new URL(request.url).pathname;
+  const getCode=async()=>{
+    await db.prepare("INSERT INTO net_contact_codes(profile_id,code) VALUES(?,?) ON CONFLICT(profile_id) DO NOTHING").bind(self,crypto.randomUUID().replace(/-/g,'')).run();
+    const row=await db.prepare("SELECT code FROM net_contact_codes WHERE profile_id=?").bind(self).first<{code:string}>();
+    if(!row)throw error(503,'contact_service_unavailable');return row.code;
+  };
+  const lookup=async(code:unknown)=>{
+    if(typeof code!=='string')throw error(400,'invalid_contact_code');
+    const key=code.trim().toLowerCase().replace(/[-\s]/g,'');
+    if(!/^[a-f0-9]{32}$/.test(key))throw error(400,'invalid_contact_code');
+    const member=await db.prepare(`SELECT ${contactSelect} FROM net_contact_codes c JOIN net_identity_profiles n ON n.id=c.profile_id ${activeJoin} WHERE c.code=? AND ${activeContact}`).bind(key).first<ContactMember>();
+    if(!member)throw error(404,'contact_not_found');
+    if(member.id===self)throw error(400,'self_contact');
+    return member;
+  };
+  const summary=async()=>{
+    const rows=await db.prepare(`SELECT r.id AS requestId,r.sender_id AS senderId,r.status,${contactSelect}
+      FROM net_contact_requests r JOIN net_identity_profiles n ON n.id=CASE WHEN r.sender_id=? THEN r.recipient_id ELSE r.sender_id END
+      ${activeJoin} WHERE (r.sender_id=? OR r.recipient_id=?) AND r.status IN ('accepted','pending') AND ${activeContact} ORDER BY r.created_at DESC`).bind(self,self,self).all<ContactMember&{requestId:string;senderId:string;status:string}>();
+    const items=rows.results.map(row=>({id:row.requestId,status:row.status,direction:row.senderId===self?'sent':'received',member:{id:row.id,handle:row.handle,displayName:row.displayName}}));
+    return {code:await getCode(),items:items.filter(i=>i.status==='accepted'),requests:items.filter(i=>i.status==='pending')};
+  };
+  if(path==='/api/contacts'&&request.method==='GET')return Response.json(await summary());
+  if(path==='/api/contacts/lookup'&&request.method==='POST'){
+    const body=await readJson(request,1024) as {code?:unknown}|null;
+    const member=await lookup(body?.code);
+    return Response.json({member:{displayName:member.displayName,...(member.visibility!=='private'?{handle:member.handle}:{})}});
+  }
+  if(path==='/api/contacts/requests'&&request.method==='POST'){
+    const body=await readJson(request,1024) as {code?:unknown}|null;
+    const member=await lookup(body?.code);
+    const result=await db.prepare("INSERT INTO net_contact_requests(id,sender_id,recipient_id) VALUES(?,?,?) ON CONFLICT DO NOTHING").bind(crypto.randomUUID(),self,member.id).run();
+    if(!result.success)throw error(503,'contact_service_unavailable');
+    if(result.meta?.changes!==1)throw error(409,'contact_already_exists');
+    return Response.json(await summary(),{status:201});
+  }
+  if(/^\/api\/contacts\/requests\/[a-f0-9-]{36}$/i.test(path)&&request.method==='PATCH'){
+    const body=await readJson(request,1024) as {status?:unknown}|null;
+    if(body?.status!=='accepted'&&body?.status!=='declined')throw error(400,'invalid_contact_status');
+    const result=await db.prepare(`UPDATE net_contact_requests SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND recipient_id=? AND status='pending' AND sender_id IN (SELECT n.id FROM net_identity_profiles n ${activeJoin} WHERE ${activeContact})`).bind(body.status,path.split('/').pop()!,self).run();
+    if(!result.success)throw error(503,'contact_service_unavailable');
+    if(result.meta?.changes!==1)throw error(404,'contact_not_found');
+    return Response.json(await summary());
+  }
+  throw error(405,'method_not_allowed');
+ }catch(e){const failure=e instanceof InputError?e:error(503,'contact_service_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
+}

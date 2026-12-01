@@ -14,7 +14,7 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  INSERT INTO users VALUES('a','alice','Alice','active'),('b','bob','Bob','active');
  INSERT INTO product_profiles VALUES('na','a','network','active'),('nb','b','network','active');
  INSERT INTO net_identity_profiles(id,user_id,handle,display_name) VALUES('na','a','alice','Alice'),('nb','b','bob','Bob');
- `);raw.exec(migration);raw.exec(readFileSync(process.env.NETWORK_TANDEM_SQL,'utf8'));
+ `);raw.exec(migration);raw.exec(readFileSync(process.env.NETWORK_TANDEM_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_CONTACT_SQL,'utf8'));
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
   const token=r.headers.get('authorization');
@@ -70,5 +70,18 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await call('POST','/api/me','a',{})).status,405);
  assert.equal((await call('GET','/unknown','a')).status,404);
  assert.equal((await call('OPTIONS','/api/me/talents/'+id,null)).headers.get('Access-Control-Allow-Methods').includes('DELETE'),true);
+ const aContacts=await (await call('GET','/api/contacts','a')).json(),bContacts=await (await call('GET','/api/contacts','b')).json();
+ assert.match(aContacts.code,/^[a-f0-9]{32}$/);assert.notEqual(aContacts.code,bContacts.code);
+ assert.equal((await call('GET','/api/contacts',null)).status,401);
+ assert.equal((await call('POST','/api/contacts/lookup','a',{code:aContacts.code})).status,400);
+ const found=await (await call('POST','/api/contacts/lookup','a',{code:bContacts.code})).json();assert.equal(found.member.displayName,'Bob');assert.equal(found.member.handle,undefined);
+ const sent=await call('POST','/api/contacts/requests','a',{code:bContacts.code});assert.equal(sent.status,201,await sent.clone().text());
+ const request=(await sent.json()).requests[0];assert.equal(request.direction,'sent');
+ assert.equal((await call('POST','/api/contacts/requests','b',{code:aContacts.code})).status,409);
+ assert.equal((await call('PATCH','/api/contacts/requests/'+request.id,'a',{status:'accepted'})).status,404);
+ assert.equal((await call('PATCH','/api/contacts/requests/'+request.id,'b',{status:'accepted'})).status,200);
+ assert.equal((await (await call('GET','/api/contacts','a')).json()).items[0].member.displayName,'Bob');
+ assert.equal((await (await call('GET','/api/contacts','b')).json()).items[0].member.displayName,'Alice Network');
+ assert.equal((await call('GET','/api/contacts','tools')).status,403);
  raw.close();
 });
