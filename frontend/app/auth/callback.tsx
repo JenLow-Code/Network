@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/context/AuthProvider';
@@ -34,7 +34,7 @@ export default function AuthCallback() {
       router.replace({pathname:'/login',params:{oauthNotice:notice}});
     };
     // Supabase may return an error in the fragment instead of the query.
-    const hash=typeof window!=='undefined'?new URLSearchParams(window.location.hash.slice(1)):null;
+    const hash=Platform.OS==='web'&&typeof window!=='undefined'&&window.location?new URLSearchParams(window.location.hash.slice(1)):null;
     const providerError=params.error_description||params.error_code||params.error||
       hash?.get('error_description')||hash?.get('error_code')||hash?.get('error');
     if(providerError){fail(classifyOAuthNotice(providerError));return;}
@@ -47,7 +47,7 @@ export default function AuthCallback() {
         const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
         if (exchangeError) throw exchangeError;
         if (!data.session) {fail('verification');return;}
-        if (typeof window !== 'undefined') {
+        if (Platform.OS==='web' && typeof window !== 'undefined' && window.location) {
           const clean = new URL(window.location.href);
           clean.searchParams.delete('code');
           window.history.replaceState(window.history.state, '', clean.pathname + clean.search + clean.hash);
