@@ -24,6 +24,9 @@ type AppState = {
   logout: () => void;
   edit: (patch: Partial<ProfileChanges>) => Promise<boolean>;
   profileError:string|null;
+  avatarUrl:string|undefined;
+  avatarError:string|null;
+  saveAvatar:(image:string)=>Promise<boolean>;
   firePublications:Publication[];
   prayerPublications:Publication[];
   fireError:string|null;
@@ -82,6 +85,10 @@ function AccountProvider({children}:{children:React.ReactNode}){
   const email=user?.email||'';
   const [profile,setProfile]=useState<ProfileResponse['user']|null>(null);
   const profileWrites=useRef<Promise<unknown>>(Promise.resolve());
+  const [networkAvatar,setNetworkAvatar]=useState<string|null>(null);
+  const [avatarError,setAvatarError]=useState<string|null>(null);
+  const avatarRevision=useRef(0);
+  const avatarWriteLock=useRef(false);
   const profileAlive=useRef(true);
   useEffect(()=>{profileAlive.current=true;return()=>{profileAlive.current=false;};},[]);
   const [profileError,setProfileError]=useState<string|null>(null);
@@ -110,12 +117,19 @@ function AccountProvider({children}:{children:React.ReactNode}){
   };
   useEffect(()=>{
     if(!email)return;
+    let active=true;
+    const revision=++avatarRevision.current;
     void api<ProfileResponse>('/api/me',{auth:'required'}).then(result=>{
+      if(!active)return;
       if(result.user.email.toLowerCase()!==email.toLowerCase())throw Error('identity_mismatch');
       setProfile(result.user);
-    }).catch(()=>setProfileError('Profil serveur indisponible.'));
+      return api<{avatar:string|null}>('/api/me/avatar',{auth:'required'}).then(result=>{
+        if(active&&avatarRevision.current===revision){setNetworkAvatar(result.avatar||null);setAvatarError(null);}
+      }).catch(()=>{if(active&&avatarRevision.current===revision)setAvatarError('Photo du profil indisponible.');});
+    }).catch(()=>{if(active)setProfileError('Profil serveur indisponible.');});
     void loadFire().catch(()=>setFireError('Liste Fire indisponible.'));
     void loadPrayers().catch(()=>setPrayerError('Liste de prière indisponible.'));
+    return()=>{active=false;};
   },[email]);
   const fireIds=firePublications.map(p=>p.id);
   const prayerPublications=toPublications(prayers.map(p=>p.item));
@@ -134,6 +148,19 @@ function AccountProvider({children}:{children:React.ReactNode}){
   const publicationPath=(id:string)=>'/api/publications/'+encode(id);
   const value:AppState={
     signedIn:!!user,email,name:profile?.displayName||(typeof user?.user_metadata?.display_name==='string'?user.user_metadata.display_name:''),bio:profile?.bio||'',city:profile?.city||'',church:profile?.church||'',profileError,
+    avatarUrl:networkAvatar||(typeof user?.user_metadata?.avatar_url==='string'&&user.user_metadata.avatar_url.trim()?user.user_metadata.avatar_url:undefined),
+    avatarError,
+    saveAvatar:async image=>{
+      if(!profileAlive.current||!email||avatarWriteLock.current)return false;
+      avatarWriteLock.current=true;
+      try{
+        const result=await api<{avatar:string}>('/api/me/avatar',{method:'PATCH',auth:'required',body:image});
+        if(!profileAlive.current||result.avatar!==image)return false;
+        avatarRevision.current++;
+        setNetworkAvatar(result.avatar);setAvatarError(null);return true;
+      }catch{if(profileAlive.current)setAvatarError('Photo non enregistrée. Réessaie.');return false;}
+      finally{avatarWriteLock.current=false;}
+    },
     login:unavailable,logout:()=>{void signOut();},
     edit:patch=>{
       const save=async()=>{
