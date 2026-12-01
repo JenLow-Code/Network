@@ -107,29 +107,24 @@ export function usePublication(id: string | undefined) {
 export function useMemberProfile(handle: string | undefined) {
   const [profile, setProfile] = useState<ApiProfile | null>(null);
   const [posts, setPosts] = useState<Publication[]>([]);
+  const [postsUnavailable,setPostsUnavailable]=useState(false);
   const [state, setState] = useState<LoadState | 'not_found'>('loading');
   const requestId = useRef(0);
   const load = useCallback(async () => {
     const id=++requestId.current;
-    setProfile(null);setPosts([]);setState('loading');
+    setProfile(null);setPosts([]);setPostsUnavailable(false);setState('loading');
     if (!handle) return;
     try {
-      const [p, feed] = await Promise.all([
-        api<{ profile: ApiProfile }>(`/api/users/${encodeURIComponent(handle)}`),
-        api<{ items: ApiFeedItem[] }>(`/api/users/${encodeURIComponent(handle)}/publications?limit=50`),
-      ]);
+      const p=await api<{profile:ApiProfile}>(`/api/users/${encodeURIComponent(handle)}`,{auth:'required'});
       if(requestId.current!==id)return;
-      if (isRetiredFixture(p.profile)) {setState('not_found');return;}
-      let projected=p.profile;
-      if(projected.isSelf){
-        const own=await api<{items:{talentId:string;visibility:string}[]}>('/api/me/talents',{auth:'required'});
-        if(requestId.current!==id)return;
-        const visible=new Set(own.items.filter(t=>t.visibility==='public'||t.visibility==='members').map(t=>t.talentId));
-        projected={...projected,talents:projected.talents.filter(t=>visible.has(t.talentId))};
-      }
-      const mapped = toPublications(feed.items.filter(item=>!item.locked&&item.visibility!=='private'&&(!projected.isSelf||item.visibility==='public')));
-      mapped.forEach(x => cache.set(x.id, x));
+      if(isRetiredFixture(p.profile)){setState('not_found');return;}
+      const projected=p.profile;
       setProfile(projected);
+      const feed=await api<{items:ApiFeedItem[]}>(`/api/users/${encodeURIComponent(handle)}/publications?limit=50`,{auth:'required'}).catch(()=>null);
+      if(requestId.current!==id)return;
+      setPostsUnavailable(!feed);
+      const mapped=feed?toPublications(feed.items.filter(item=>!item.locked&&item.visibility!=='private'&&(!projected.isSelf||item.visibility==='public'))):[];
+      mapped.forEach(x=>cache.set(x.id,x));
       setPosts(mapped);
       setState('ready');
     } catch (e) {
@@ -144,5 +139,5 @@ export function useMemberProfile(handle: string | undefined) {
     return()=>{requestId.current++;};
   }, [load]);
   const current=profile?.handle.toLocaleLowerCase()===handle?.toLocaleLowerCase()?profile:null;
-  return { profile:current, posts:current?posts:[], state:!current&&state==='ready'?'loading' as const:state, retry: load };
+  return { profile:current, posts:current?posts:[], postsUnavailable, state:!current&&state==='ready'?'loading' as const:state, retry: load };
 }

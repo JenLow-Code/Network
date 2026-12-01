@@ -11,11 +11,11 @@ import { DREAM_TALENT_CHOICES } from '@/components/dream/dreamTalentCatalog';
 import { TranslatorLanguageFields } from '@/components/talent/TranslatorLanguageFields';
 import type { TalentIllustration } from '@/components/talent/TalentArt';
 
-type Talent = { talentId: string; name: string; level: number; interests: string[]; description?: string; sourceLanguage?: string; targetLanguage?: string };
-type ApiTalent={talentId:string;name:string;level:number;description?:string|null;canTeach:boolean;wantsToLearn:boolean;wantsTandem:boolean;sourceLanguage?:string|null;targetLanguage?:string|null};
+type Talent = { talentId: string; name: string; level: number; interests: string[]; tandemTalents:string[]; description?: string; sourceLanguage?: string; targetLanguage?: string };
+type ApiTalent={talentId:string;name:string;level:number;description?:string|null;canTeach:boolean;wantsToLearn:boolean;wantsTandem:boolean;tandemTalents?:string[];sourceLanguage?:string|null;targetLanguage?:string|null};
 type CatalogueTalent={id:string;name:string};
-const fromApi=(t:ApiTalent):Talent=>({talentId:t.talentId,name:t.name,level:t.level-1,description:t.description??'',sourceLanguage:t.sourceLanguage??undefined,targetLanguage:t.targetLanguage??undefined,interests:[...(t.wantsTandem?['Tandem']:[]),...(t.canTeach?['Enseigner']:[]),...(t.wantsToLearn?['Apprendre']:[])]});
-const toApi=(draft:{level:number;description?:string;interests:string[];sourceLanguage?:string;targetLanguage?:string})=>({level:draft.level+1,description:draft.description??'',canTeach:draft.interests.includes('Enseigner'),wantsToLearn:draft.interests.includes('Apprendre'),wantsTandem:draft.interests.includes('Tandem'),...(draft.sourceLanguage&&draft.targetLanguage?{sourceLanguage:draft.sourceLanguage.trim(),targetLanguage:draft.targetLanguage.trim()}:{})});
+const fromApi=(t:ApiTalent):Talent=>({talentId:t.talentId,name:t.name,level:t.level-1,description:t.description??'',sourceLanguage:t.sourceLanguage??undefined,targetLanguage:t.targetLanguage??undefined,tandemTalents:t.tandemTalents??[],interests:[...(t.wantsTandem?['Tandem']:[]),...(t.canTeach?['Enseigner']:[]),...(t.wantsToLearn?['Apprendre']:[])]});
+const toApi=(draft:{level:number;description?:string;interests:string[];tandemTalents:string[];sourceLanguage?:string;targetLanguage?:string})=>({level:draft.level+1,description:draft.description??'',canTeach:draft.interests.includes('Enseigner'),wantsToLearn:draft.interests.includes('Apprendre'),wantsTandem:draft.interests.includes('Tandem'),tandemTalents:draft.interests.includes('Tandem')?draft.tandemTalents:[],...(draft.sourceLanguage&&draft.targetLanguage?{sourceLanguage:draft.sourceLanguage.trim(),targetLanguage:draft.targetLanguage.trim()}:{})});
 const levels = [
   { name: 'Grand débutant', color: '#287D58' },
   { name: 'Quelques notions', color: '#2ECA65' },
@@ -27,6 +27,7 @@ const interests = ['Tandem', 'Enseigner', 'Apprendre'];
 const TALENT_NAMES=[...new Set([
   'Batterie','Chant','Piano',...DREAM_TALENT_CHOICES.map(item=>item.title),
 ])];
+const searchKey=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('fr');
 const talentArt = (name: string): TalentIllustration | undefined => {
  const s=name.toLocaleLowerCase('fr');
  if(s.includes('batt'))return 'drums';
@@ -49,9 +50,12 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
   const [loaded, setLoaded] = useState(false);
   const [managing,setManaging]=useState(initiallyManaging);
   const [newTalent, setNewTalent] = useState('');
+  const search=searchKey(newTalent);
+  const suggestions=TALENT_NAMES.filter(name=>!search||searchKey(name).startsWith(search)||searchKey(name).includes(search)).sort((a,b)=>Number(searchKey(b).startsWith(search))-Number(searchKey(a).startsWith(search))||a.localeCompare(b,'fr'));
   const [newLevel,setNewLevel]=useState(-1);
   const [newDescription,setNewDescription]=useState('');
   const [newInterests,setNewInterests]=useState<string[]>([]);
+  const [newTandemTalents,setNewTandemTalents]=useState<string[]>([]);
   const [newSourceLanguage,setNewSourceLanguage] = useState('');
   const [newTargetLanguage,setNewTargetLanguage] = useState('');
   const [addLanguageError,setAddLanguageError] = useState(false);
@@ -69,7 +73,7 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
     return()=>{active=false;};
   },[app.email]);
   const updateTalent=(_index:number,patch:Partial<Talent>)=>setEditDraft(draft=>draft?{...draft,...patch}:null);
-  const openTalent=(index:number)=>{setError('');setEditDraft({...talents[index],interests:[...talents[index].interests]});setSelectedTalent(index);};
+  const openTalent=(index:number)=>{setError('');setEditDraft({...talents[index],interests:[...talents[index].interests],tandemTalents:[...talents[index].tandemTalents]});setSelectedTalent(index);};
   const saveTalent=async(remove=false)=>{
     if(!editDraft||busy)return;
     if(!remove&&editDraft.level<0){setError('Choisis ton niveau.');return;}
@@ -109,6 +113,15 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
         </Pressable>)}
       </View>
     </View>;
+  const tandemPicker=(selected:string[],onChange:(next:string[])=>void)=><View style={{gap:7}}>
+    <Text style={{fontWeight:'700',fontSize:13,color:theme.foreground}}>Avec quels talents aimerais-tu former un tandem ?</Text>
+    <Text style={{fontSize:11,color:theme.muted}}>Sélectionne plusieurs talents complémentaires, ou laisse vide si tu es ouvert à tous.</Text>
+    <View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{TALENT_NAMES.map(name=><Pressable key={name}
+      accessibilityRole="checkbox" accessibilityState={{checked:selected.includes(name)}} onPress={()=>onChange(selected.includes(name)?selected.filter(v=>v!==name):[...selected,name])}
+      style={{flexDirection:'row',alignItems:'center',gap:6,padding:9,borderRadius:8,borderWidth:1,borderColor:selected.includes(name)?'#CB245C':theme.border}}>
+      <Ionicons name={selected.includes(name)?'checkbox-outline':'square-outline'} size={17} color={selected.includes(name)?'#CB245C':theme.muted}/><Text style={{fontSize:12,color:theme.foreground}}>{name}</Text>
+    </Pressable>)}</View>
+  </View>;
   const columns=contentWidth<350?2:contentWidth<650?3:4;
   const cardWidth=Math.max(76,Math.min(168,Math.floor((contentWidth-10*(columns-1))/columns)));
   const manager=<View style={{gap:8}}>
@@ -124,7 +137,7 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
               {t.description?<Text numberOfLines={2} style={{fontSize:11,lineHeight:16,color:theme.foreground}}>{t.description}</Text>:null}
               <View style={{flexDirection:'row',alignItems:'center',gap:5}}><Text numberOfLines={1} style={{flex:1,fontSize:10,color:theme.muted}}>{t.description?'Mon intention':'Personnaliser'}</Text><Ionicons name="arrow-forward-outline" size={12} color={theme.muted}/></View>
             </Pressable></View>)}
-          <Pressable accessibilityRole="button" accessibilityLabel="Ajouter un talent" onPress={()=>{setError('');setAddTalentOpen(true);}}
+          <Pressable accessibilityRole="button" accessibilityLabel="Ajouter un talent" onPress={()=>{setError('');setTalentPickerOpen(true);setAddTalentOpen(true);}}
             style={{width:cardWidth,minHeight:cardWidth,borderRadius:10,borderWidth:1.5,
               borderStyle:'dashed',borderColor:'#27845B',backgroundColor:theme.surface,
               alignItems:'center',justifyContent:'center',alignSelf:'flex-start'}}>
@@ -161,42 +174,21 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
                 <Ionicons name="close-outline" size={23} color={theme.foreground}/>
               </Pressable>
             </View>
-            <Pressable accessibilityRole="button"
-              accessibilityLabel="Choisir un talent dans la liste"
-              accessibilityState={{expanded:talentPickerOpen}}
-              onPress={()=>setTalentPickerOpen(value=>!value)}
-              style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',
-                minHeight:45,paddingHorizontal:13,borderWidth:1,
-                borderColor:theme.border,borderRadius:10}}>
-              <Text style={{fontSize:13,fontWeight:'600',color:theme.foreground}}>
-                {TALENT_NAMES.includes(newTalent)?newTalent:'Choisir un talent'}
-              </Text>
-              <Ionicons name={talentPickerOpen?'chevron-up':'chevron-down'} size={18}
-                color={theme.muted}/>
-            </Pressable>
-            {talentPickerOpen?<ScrollView nestedScrollEnabled
-              keyboardShouldPersistTaps="handled" style={{maxHeight:190}}
-              contentContainerStyle={{gap:2}}>
-              {TALENT_NAMES.map(name=><Pressable key={name}
-                onPress={()=>{setNewTalent(name);setTalentPickerOpen(false);
-                  setAddLanguageError(false);}}
-                accessibilityRole="button" accessibilityLabel={'Sélectionner '+name}
-                accessibilityState={{selected:newTalent===name}}
-                style={{minHeight:40,flexDirection:'row',alignItems:'center',
-                  paddingHorizontal:12,borderRadius:8,
-                  backgroundColor:newTalent===name?
-                    (theme.dark?'#452B36':'#FAEDF2'):'transparent'}}>
+            <TextInput value={newTalent} onChangeText={value=>{setNewTalent(value);setTalentPickerOpen(true);setAddLanguageError(false);}} maxLength={70}
+              onFocus={()=>setTalentPickerOpen(true)}
+              accessibilityLabel="Rechercher ou saisir un talent"
+              placeholder="Rechercher un talent (ex. Piano)"
+              style={{borderWidth:1,borderColor:theme.border,borderRadius:10,padding:13,color:theme.foreground,fontSize:14}}/>
+            {talentPickerOpen?<ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{maxHeight:190}} contentContainerStyle={{gap:2}}>
+              {suggestions.map(name=><Pressable key={name}
+                onPress={()=>{setNewTalent(name);setTalentPickerOpen(false);setAddLanguageError(false);}}
+                accessibilityRole="button" accessibilityLabel={'Sélectionner '+name} accessibilityState={{selected:newTalent===name}}
+                style={{minHeight:40,flexDirection:'row',alignItems:'center',paddingHorizontal:12,borderRadius:8,backgroundColor:newTalent===name?(theme.dark?'#452B36':'#FAEDF2'):'transparent'}}>
                 <Text style={{flex:1,fontSize:13,color:theme.foreground}}>{name}</Text>
                 {newTalent===name?<Ionicons name="checkmark" color="#CB245C" size={17}/>:null}
               </Pressable>)}
+              {search&&!suggestions.length?<Text style={{padding:10,color:theme.muted,fontSize:12}}>Aucun résultat dans la liste. Tu peux conserver ton talent personnalisé.</Text>:null}
             </ScrollView>:null}
-            <Text style={{fontSize:11,color:theme.muted}}>
-              Ou écris un talent personnalisé :
-            </Text>
-            <TextInput value={newTalent} onChangeText={setNewTalent} maxLength={70}
-              placeholder="Ex. Guitare, photographie, chant…"
-              style={{borderWidth:1,borderColor:theme.border,borderRadius:10,
-                padding:13,color:theme.foreground,fontSize:14}}/>
             {newTalent.trim().toLocaleLowerCase('fr')==='traducteur'?<TranslatorLanguageFields
               sourceLanguage={newSourceLanguage} targetLanguage={newTargetLanguage}
               onChangeSource={v=>{setNewSourceLanguage(v);setAddLanguageError(false);}}
@@ -234,6 +226,7 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
                 </Pressable>)}
               </View>
             </View>
+            {newInterests.includes('Tandem')?tandemPicker(newTandemTalents,setNewTandemTalents):null}
             {error?<Text accessibilityRole="alert" style={{color:theme.muted,fontSize:12}}>{error}</Text>:null}
             <Pressable accessibilityRole="button" disabled={busy} onPress={async()=>{
               if(busy||!newTalent.trim())return;
@@ -244,10 +237,10 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
               try{
                 const catalogue=await api<{items:CatalogueTalent[]}>('/api/talents?q='+encodeURIComponent(newTalent.trim()),{auth:'required'});
                 const match=catalogue.items.find(t=>t.name.trim().toLocaleLowerCase('fr')===newTalent.trim().toLocaleLowerCase('fr'));
-                const draft={level:newLevel,description:newDescription.trim(),interests:newInterests,sourceLanguage:translator?newSourceLanguage.trim():undefined,targetLanguage:translator?newTargetLanguage.trim():undefined};
+                const draft={level:newLevel,description:newDescription.trim(),interests:newInterests,tandemTalents:newTandemTalents,sourceLanguage:translator?newSourceLanguage.trim():undefined,targetLanguage:translator?newTargetLanguage.trim():undefined};
                 const result=await api<{items:ApiTalent[]}>('/api/me/talents',{auth:'required',method:'POST',body:{...(match?{talentId:match.id}:{name:newTalent.trim()}),...toApi(draft)}});
                 setTalents(result.items.map(fromApi));setLoaded(true);
-                setNewTalent('');setNewLevel(-1);setNewDescription('');setNewInterests([]);
+                setNewTalent('');setNewLevel(-1);setNewDescription('');setNewInterests([]);setNewTandemTalents([]);
                 setNewSourceLanguage('');setNewTargetLanguage('');setAddLanguageError(false);setAddTalentOpen(false);setTalentPickerOpen(false);
               }catch(e){setError(e instanceof ApiRequestError&&e.code==='talent_duplicate_or_limit'?'Ce talent existe déjà ou la limite est atteinte.':'Création non confirmée par le serveur. Réessaie plus tard.');}finally{setBusy(false);}
             }} style={{backgroundColor:'#242322',borderRadius:10,padding:14,alignItems:'center'}}>
@@ -273,6 +266,7 @@ export function ProfileTalents({contentWidth, initiallyManaging=false}: {content
               <TextInput multiline value={editDraft.description||''} onChangeText={description=>updateTalent(selectedTalent,{description})} placeholder="Ce que je peux partager, mon expérience…" style={{minHeight:90,borderWidth:1,borderColor:theme.border,borderRadius:9,padding:12,color:theme.foreground,textAlignVertical:'top'}}/>
               <Text style={{fontWeight:'700',color:theme.foreground}}>Je souhaite</Text>
               <View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}>{interests.map(interest=><Pressable key={interest} onPress={()=>{const t=editDraft;updateTalent(selectedTalent,{interests:t.interests.includes(interest)?t.interests.filter(x=>x!==interest):[...t.interests,interest]});}} style={{padding:11,borderWidth:1,borderColor:editDraft.interests.includes(interest)?'#D71D77':theme.border,borderRadius:9}}><Text style={{color:theme.foreground}}>{interest}</Text></Pressable>)}</View>
+              {editDraft.interests.includes('Tandem')?tandemPicker(editDraft.tandemTalents,tandemTalents=>updateTalent(selectedTalent,{tandemTalents})):null}
               {error?<Text accessibilityRole="alert" style={{color:theme.muted,fontSize:12}}>{error}</Text>:null}
               <Pressable disabled={busy} onPress={()=>{void saveTalent(true);}} style={{alignItems:'center',padding:12}}><Text style={{color:'#C34D65'}}>Retirer ce talent</Text></Pressable>
               <Pressable disabled={busy} onPress={()=>{void saveTalent();}} style={{backgroundColor:'#D71D77',borderRadius:9,padding:13,alignItems:'center'}}><Text style={{color:'#fff',fontWeight:'700'}}>Enregistrer</Text></Pressable>
