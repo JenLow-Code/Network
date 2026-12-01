@@ -190,6 +190,8 @@ export type ApiProfile = {
   isSelf: boolean;
   isDemo: boolean;
   featured: ApiFeedItem | null;
+  visibility?: 'private'|'members'|'public';
+  contactStatus?: string;
   talents: {
     talentId: string;
     showcaseId: string | null;

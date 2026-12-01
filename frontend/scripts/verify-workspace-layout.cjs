@@ -414,7 +414,7 @@ if(![previewRoute,memberRoute].every(source=>source.includes('<PublicMemberProfi
 const publicProfileHook=read('src/lib/api/hooks.ts');
 if(!publicProfileHook.includes("!item.locked&&item.visibility!=='private'")||
    !publicProfileHook.includes("!projected.isSelf||item.visibility==='public'")||
-   !publicProfileHook.includes("t.visibility==='public'||t.visibility==='members'")||
+   !publicProfileHook.includes("projected.visibility==='private'")||
    !publicProfile.includes('publicOnly={self}')||
    !publicProfile.includes('disabled={self||busy')){
   console.error('Public profile privacy or self-preview action guard regression.');process.exitCode=1;
@@ -482,4 +482,24 @@ if(!accountNav.includes('const {name,email,avatarUrl}=useApp()')||
    inlineIdentity.includes('pencil-outline')||
    !inlineIdentity.includes('onPress={()=>{latest.current=value')){
   console.error('Profile avatar synchronization or icon-free inline editing regression.');process.exitCode=1;
+}
+
+
+// Contacts are intentional and consent based. No people directory or profile-level add shortcut.
+const contactSheet=read('src/components/ui/ContactSheet.tsx');
+const ownerCode=read('src/components/profile/NetworkContactCode.tsx');
+if(contactSheet.includes('/api/contacts/lookup')||
+   contactSheet.includes('/api/me/contact-code')||
+   !contactSheet.includes('Envoyer la demande')||
+   !ownerCode.includes("'/api/me/contact-code'")||
+   !ownerCode.includes('Mon code Network')||
+   !personalProfile.includes('<NetworkContactCode/>')||
+   !contactSheet.includes("body:{code}")||
+   !contactSheet.includes("decide(id,'accept')")||
+   !contactSheet.includes("decide(id,'decline')")||
+   !contactSheet.includes("pathname:'/member/[name]'")||
+   publicProfile.includes("contactAction('contact')")||
+   !publicProfileHook.includes("setProfile(projected);setState('ready')")||
+   !publicProfile.includes('Publications indisponibles pour le moment.')){
+  console.error('Intentional contact discovery or independent profile loading regression.');process.exitCode=1;
 }

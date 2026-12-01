@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import {api} from '@/lib/api/client';
 import { useApp } from '@/context/AppContext';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useLocale, Language, LANGUAGE_KEY } from '@/i18n/locale';
@@ -16,6 +17,22 @@ const choices: { id: Language; label: string }[] = [
 export function Settings({onMusicLayoutChange}: {onMusicLayoutChange?:(value:MusicLibraryLayout)=>void}) {
   const { language, setLanguage, t, tr } = useLocale();
   const { logout, email } = useApp();
+  type Privacy={profileVisibility:'private'|'members'|'public';showChurch:boolean};
+  const [privacy,setPrivacy]=useState<Privacy|null>(null);
+  const [privacyBusy,setPrivacyBusy]=useState(false),[privacyError,setPrivacyError]=useState('');
+  const privacyLock=React.useRef(false),privacyGeneration=React.useRef(0);
+  useEffect(()=>{
+    const generation=++privacyGeneration.current;setPrivacy(null);setPrivacyError('');setPrivacyBusy(false);privacyLock.current=false;
+    void api<{user:Privacy}>('/api/me',{auth:'required'}).then(r=>{if(generation===privacyGeneration.current)setPrivacy(r.user);}).catch(()=>{if(generation===privacyGeneration.current)setPrivacyError('Confidentialité indisponible.');});
+    return()=>{privacyGeneration.current++;};
+  },[email]);
+  const changePrivacy=async(patch:Partial<Privacy>)=>{
+    if(privacyLock.current||!privacy)return;
+    const generation=privacyGeneration.current;privacyLock.current=true;setPrivacyBusy(true);setPrivacyError('');
+    try{const r=await api<{user:Privacy}>('/api/me',{method:'PATCH',auth:'required',body:patch});if(generation===privacyGeneration.current)setPrivacy(r.user);}
+    catch{if(generation===privacyGeneration.current)setPrivacyError('Modification non confirmée.');}
+    finally{if(generation===privacyGeneration.current){privacyLock.current=false;setPrivacyBusy(false);}}
+  };
   const [musicLayout, setMusicLayout] = useState<MusicLibraryLayout>('cards');
   useEffect(() => {
     let live = true;
@@ -120,6 +137,13 @@ export function Settings({onMusicLayoutChange}: {onMusicLayoutChange?:(value:Mus
             </Pressable>
           ))}
         </View>
+        <Text style={{color:foreground,fontSize:16,fontWeight:'700',marginTop:30,marginBottom:10}}>Visibilité du profil</Text>
+        <Text style={{fontSize:12,color:muted,marginBottom:10}}>Les contacts s’ajoutent uniquement avec un code. Choisis les informations que les autres membres peuvent consulter.</Text>
+        {privacy?<View style={{borderWidth:1,borderColor:border,borderRadius:10,overflow:'hidden'}}>
+          {([{id:'private',label:'Privé — nom uniquement pour les contacts acceptés'},{id:'members',label:'Membres — profil visible aux membres'},{id:'public',label:'Public — profil partageable'}] as const).map(o=><Pressable key={o.id} disabled={privacyBusy} accessibilityRole="radio" accessibilityState={{checked:privacy.profileVisibility===o.id}} onPress={()=>void changePrivacy({profileVisibility:o.id})} style={{padding:12,borderBottomWidth:1,borderColor:border,flexDirection:'row',alignItems:'center',gap:10}}><Text style={{flex:1,color:foreground,fontSize:12}}>{o.label}</Text><Ionicons name={privacy.profileVisibility===o.id?'radio-button-on':'radio-button-off'} size={18} color={privacy.profileVisibility===o.id?'#CB245C':muted}/></Pressable>)}
+          <Pressable disabled={privacyBusy} accessibilityRole="checkbox" accessibilityState={{checked:privacy.showChurch}} onPress={()=>void changePrivacy({showChurch:!privacy.showChurch})} style={{padding:12,flexDirection:'row',alignItems:'center',gap:10}}><Text style={{flex:1,fontSize:12,color:foreground}}>Afficher mon église sur le profil partagé</Text><Ionicons name={privacy.showChurch?'checkbox-outline':'square-outline'} size={18} color={muted}/></Pressable>
+        </View>:null}
+        {!!privacyError&&<Text accessibilityRole="alert" style={{fontSize:12,color:'#CB245C'}}>{privacyError}</Text>}
         <Text style={{ color:foreground, fontSize: 16, fontWeight: '700', marginTop: 34, marginBottom: 12 }}>
           {t('account')}
         </Text>
