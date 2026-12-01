@@ -54,7 +54,7 @@ const checks=[
     shared.includes("if(initialized&&!user&&!validationError)router.replace('/login')")&&
     shared.includes('if(!initialized||!user)return')&&
     shared.includes('return <AuthorizedSharedMusicFolder/>')&&
-    authProvider.includes('client().auth.getUser()')],
+    authProvider.includes('client().auth.getUser(candidate.access_token)')],
   ['Backend 401 must not be mistaken for a rejected collaboration',
     shared.includes("e.status===401||e.code==='not_authenticated'")&&
     shared.includes("kind:'api_session'")&&
