@@ -29,6 +29,7 @@ assert.deepEqual(uncovered,[],'Every file-based private route must be protected'
 
 const profile=read('app/profile.tsx');
 const checks=[
+  ['Local inactivity never rejects a new session before provider and Worker verification',provider.indexOf('const raw=activityKey?await AsyncStorage.getItem(activityKey)')>provider.indexOf('if(!workerAccepted)')&&provider.includes('verifiedActivityKey.current===sessionActivityKey(next.access_token,next.user.id)')],
   ['Concurrent callback and auth-state events share one verification per bearer',provider.includes('verification.current.run(candidate.access_token,async isCurrent=>')&&provider.includes('verification.current.invalidate()')&&provider.includes('revision!==verification.current.revision()')&&api.includes('if(!isCurrent())return null;')],
   ['Callback URL cleanup cannot cancel in-flight OAuth verification',oauth.indexOf('if (attempted.current) return;')<oauth.indexOf('const code = params.code;')&&oauth.includes('if (!accepted && mounted.current)')&&!oauth.includes('let alive = true;')],
   ['Visible personal profile logout calls the real auth provider and prevents duplicate submission',
@@ -82,7 +83,9 @@ const checks=[
     supabase.includes('autoRefreshToken: true')],
   ['One week without activity requires new sign-in',
     provider.includes('INACTIVITY_TIMEOUT_MS=7*24*60*60*1000')&&
-    provider.includes('ACTIVITY_KEY+uid')],
+    provider.includes('sessionActivityKey(candidate.access_token,uid)')&&
+    provider.includes('localActivityBaseline(raw,now,INACTIVITY_TIMEOUT_MS)')&&
+    !provider.includes('ACTIVITY_KEY+uid')],
   ['Background refresh never extends inactivity window',
     provider.includes("event==='TOKEN_REFRESHED'")&&
     provider.includes('Token rotation is not user activity')],
@@ -128,4 +131,97 @@ const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {
   assert.equal(await coordinator.run('rejected',async()=>false),false);
   assert.equal(await coordinator.run('rejected',async()=>true),true);
   console.log('PASS executable session verification: duplicate callback, superseded candidate, logout and failed verification retry');
+})().catch(error=>{console.error(error);process.exitCode=1;});
+
+
+// Exercise the real AuthProvider verification path with simulated provider/Worker
+// responses and persistent storage from an expired earlier login. No real JWTs,
+// private accounts or network requests are involved.
+const compileModule=(file,requireModule=()=>{throw Error('unexpected dependency');},fetcher=()=>{throw Error('unexpected fetch');})=>{
+  const compiled=ts.transpileModule(read(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
+  const module={exports:{}};
+  new Function('require','module','exports','fetch',compiled)(requireModule,module,module.exports,fetcher);
+  return module.exports;
+};
+const activity=compileModule('src/lib/api/sessionActivity.ts');
+const uid='11111111-1111-4111-8111-111111111111';
+const oldSid='22222222-2222-4222-8222-222222222222';
+const newSid='33333333-3333-4333-8333-333333333333';
+const token=(sid,rotation=1)=>'synthetic.'+Buffer.from(JSON.stringify({sub:uid,session_id:sid,rotation})).toString('base64url')+'.test';
+const oldKey=activity.sessionActivityKey(token(oldSid),uid);
+const freshKey=activity.sessionActivityKey(token(newSid),uid);
+assert.notEqual(oldKey,freshKey);
+assert.equal(activity.sessionActivityKey(token(newSid,2),uid),freshKey);
+assert.equal(activity.sessionActivityKey('invalid',uid),null);
+assert.equal(activity.sessionActivityKey(token(newSid),'44444444-4444-4444-8444-444444444444'),null);
+const week=7*24*60*60*1000;
+const now=Date.now();
+assert.equal(activity.localActivityBaseline(String(now-week-100),now,week),now);
+assert.equal(activity.localActivityBaseline(String(now-1000),now,week),now-1000);
+assert.equal(activity.localActivityBaseline(String(now+1000),now,week),now);
+function providerHarness({workerReject=false,identityMismatch=false,storageUnavailable=false}={}){
+  const events=[];
+  const storage=new Map([['jenlow.network.activity.v1.'+uid,String(now-week-1000)],[oldKey,String(now-week-1000)]]);
+  const user={id:uid,email:'synthetic@example.test',is_anonymous:false};
+  const candidate={user,access_token:token(newSid)};
+  const sb={auth:{
+    getUser:async bearer=>{events.push('provider');assert.equal(bearer,candidate.access_token);return {data:{user},error:null};},
+    signOut:async()=>{events.push('logout');return {error:null};},
+  }};
+  const React={
+    createContext:()=>({Provider:'ContextProvider'}),
+    createElement:(_type,props)=>props,
+    useCallback:fn=>fn,
+    useContext:()=>null,
+    useEffect:()=>{},
+    useMemo:fn=>fn(),
+    useRef:current=>({current}),
+    useState:value=>[value,()=>{}],
+  };
+  const storageApi={
+    getItem:async key=>{events.push('read:'+key);if(storageUnavailable)throw Error('unavailable');return storage.get(key)??null;},
+    setItem:async(key,value)=>{events.push('write:'+key);storage.set(key,value);},
+    removeItem:async key=>{storage.delete(key);},
+  };
+  const dependencies={
+    react:React,'react-native':{Alert:{alert(){}},AppState:{},Platform:{OS:'web'}},
+    '@react-native-async-storage/async-storage':storageApi,'expo-linking':{},'expo-web-browser':{maybeCompleteAuthSession(){}},
+    '@/lib/supabaseClient':{authConfigured:true,supabase:sb},
+    '@/lib/api/session':{setAccessToken(){}},'@/lib/authApi':{API_BASE:'https://synthetic.example.test'},
+    '@/lib/api/sessionVerification':{createSessionVerification},'@/lib/api/sessionActivity':activity,
+    '@/lib/api/client':{
+      api:async()=>{events.push('server-activity');return {ok:true};},
+      exchangeSupabaseBearer:async(bearer,current)=>{events.push('worker-exchange');assert.equal(bearer,candidate.access_token);assert.ok(current());return workerReject?null:'synthetic-worker-bearer';},
+      latestAuthBridgeFailure:()=>workerReject?{code:'session_revoked_or_inactive',status:401}:null,
+      onSessionChange:()=>()=>{},
+    },
+  };
+  const {AuthProvider}=compileModule('src/context/AuthProvider.tsx',name=>{
+    if(!(name in dependencies))throw Error('Unexpected dependency '+name);
+    return dependencies[name];
+  },async url=>{
+    events.push('worker-me');assert.ok(url.endsWith('/v1/auth/me'));
+    return {ok:true,json:async()=>({user:{email:identityMismatch?'different@example.test':user.email,account_status:'active'}})};
+  });
+  const auth=AuthProvider({children:null}).value;
+  return {auth,candidate,events,storage};
+}
+(async()=>{
+  const fresh=providerHarness();
+  assert.equal(await fresh.auth.completeOAuthSession(fresh.candidate),true);
+  assert.deepEqual(fresh.events.slice(0,4),['provider','worker-exchange','worker-me','read:'+freshKey]);
+  assert.ok(!fresh.events.includes('logout'));
+  assert.ok(!fresh.events.includes('server-activity'));
+  assert.ok(!fresh.events.some(event=>event==='read:'+oldKey||event==='read:jenlow.network.activity.v1.'+uid));
+  assert.ok(Number(fresh.storage.get(freshKey))>now-week);
+  const revoked=providerHarness({workerReject:true});
+  assert.equal(await revoked.auth.completeOAuthSession(revoked.candidate),false);
+  assert.deepEqual(revoked.events,['provider','worker-exchange','logout']);
+  const mismatch=providerHarness({identityMismatch:true});
+  assert.equal(await mismatch.auth.completeOAuthSession(mismatch.candidate),false);
+  assert.deepEqual(mismatch.events,['provider','worker-exchange','worker-me']);
+  const unavailable=providerHarness({storageUnavailable:true});
+  assert.equal(await unavailable.auth.completeOAuthSession(unavailable.candidate),true);
+  assert.ok(!unavailable.events.includes('logout'));
+  console.log('PASS actual AuthProvider: fresh login ignores expired account/old-session timestamp; revoked server session and identity mismatch remain rejected; storage failure cannot revoke new login');
 })().catch(error=>{console.error(error);process.exitCode=1;});
