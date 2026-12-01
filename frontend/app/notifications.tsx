@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { PageHeader } from '@/components/navigation/PageHeader';
 import { Nav } from '@/components/navigation/Nav';
 import { api, ApiRequestError } from '@/lib/api/client';
@@ -18,6 +18,8 @@ type Notification={
 export default function Notifications(){
   const theme=useAppTheme();
   const {contactInbox}=useApp();
+  const refreshContacts=contactInbox.refresh;
+  useFocusEffect(useCallback(()=>{void refreshContacts();},[refreshContacts]));
   const {width}=useWindowDimensions();
   const [items,setItems]=useState<Notification[]>([]);
   const [loading,setLoading]=useState(true);
@@ -29,7 +31,7 @@ export default function Notifications(){
     }catch(e){
       setError(e instanceof ApiRequestError&&e.status===401
         ? 'Connecte-toi à JenLow Network pour consulter tes notifications.'
-        : 'Les notifications ne sont pas disponibles pour le moment.');
+        : 'Les autres notifications ne sont pas disponibles pour le moment.');
     }finally{setLoading(false);}
   },[]);
   useEffect(()=>{void refresh();},[refresh]);
@@ -48,7 +50,7 @@ export default function Notifications(){
     <ScrollView style={{flex:1}} contentContainerStyle={{...workspaceCanvas(width),paddingTop:12,paddingBottom:92}}>
       <PageHeader title="Notifications" onBack={()=>router.back()}/>
       <Text style={{fontSize:12,color:theme.muted,lineHeight:20,marginBottom:19}}>
-        Invitations, acceptations, retraits et nouvelles de tes projets.
+        Invitations, demandes de contact et nouvelles de tes projets.
       </Text>
       {loading?<ActivityIndicator color="#D71D77" style={{marginTop:22}}/>:null}
       {!!error?<View style={{padding:17,borderWidth:1,borderColor:theme.border,borderRadius:11,gap:9}}>
