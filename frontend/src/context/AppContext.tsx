@@ -4,6 +4,7 @@ import {useAuth} from './AuthProvider';
 import {api,ApiRequestError} from '@/lib/api/client';
 import {useCommunication} from '@/lib/api/useCommunication';
 import {useContactInbox} from '@/lib/api/useContactInbox';
+import {useBibleBookmarks} from '@/lib/api/useBibleBookmarks';
 import {toPublications,type ApiFeedItem} from '@/lib/api/adapters';
 import type {Publication} from '@/domain/publication';
 
@@ -40,8 +41,9 @@ type AppState = {
   fireIds: string[];
   fireFolders: FireFolder[];
   fireBibleVerses: FireBibleVerse[];
-  saveBibleVerseToFire: (verse: FireBibleVerse, folderId?: string) => void;
-  removeBibleVerseFromFire: (verseId: string) => void;
+  bibleBookmarks:ReturnType<typeof useBibleBookmarks>;
+  saveBibleVerseToFire: (verse: FireBibleVerse, folderId?: string) => Promise<boolean>;
+  removeBibleVerseFromFire: (verseId: string) => Promise<boolean>;
   toggleFireFolderVerse: (folderId: string, verseId: string) => void;
   createFireFolder: (name: string) => void;
   renameFireFolder: (folderId: string, name: string) => void;
@@ -90,6 +92,7 @@ function AccountProvider({children}:{children:React.ReactNode}){
   const contactInbox=useContactInbox(email);
   const [profile,setProfile]=useState<ProfileResponse['user']|null>(null);
   const communication=useCommunication(email,!!profile);
+  const bibleBookmarks=useBibleBookmarks(!!profile&&!!email);
   const profileWrites=useRef<Promise<unknown>>(Promise.resolve());
   const [networkAvatar,setNetworkAvatar]=useState<string|null>(null);
   const [avatarError,setAvatarError]=useState<string|null>(null);
@@ -195,8 +198,9 @@ function AccountProvider({children}:{children:React.ReactNode}){
       return next;
     },
     rejectedContacts:[],rejectContact:unavailable,messages:[],send:unavailable,
-    fireIds,fireFolders,firePublications,fireError,fireBibleVerses:[],
-    saveBibleVerseToFire:unavailable,removeBibleVerseFromFire:unavailable,toggleFireFolderVerse:unavailable,
+    fireIds,fireFolders,firePublications,fireError,fireBibleVerses:bibleBookmarks.items,bibleBookmarks,
+    saveBibleVerseToFire:async(verse,folderId)=>{if(folderId){unavailable();return false;}return bibleBookmarks.save(verse);},
+    removeBibleVerseFromFire:async id=>{const ok=await bibleBookmarks.remove(id);if(!ok)failure('Suppression du verset non confirmée.');return ok;},toggleFireFolderVerse:unavailable,
     createFireFolder:name=>{void mutate('fire','/api/me/fire/folders','POST',{name});},
     renameFireFolder:(id,name)=>{void mutate('fire',folderPath(id),'PATCH',{name});},
     deleteFireFolder:id=>{void mutate('fire',folderPath(id),'DELETE');},
