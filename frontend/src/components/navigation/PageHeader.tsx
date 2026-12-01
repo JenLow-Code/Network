@@ -30,7 +30,7 @@ export function PageHeader({ title, center, onBack, showFire = true, centerOverl
    </Pressable>
    {(desktop||centerOverlayOnMobile)&&center
     ? <View pointerEvents="box-none" style={{
-        position:'absolute',left:desktop?0:52,right:desktop?0:90,
+        position:'absolute',left:desktop?0:52,right:desktop?224:90,
         top:0,bottom:0,alignItems:'center',justifyContent:'center'}}>
         {center}
       </View>
