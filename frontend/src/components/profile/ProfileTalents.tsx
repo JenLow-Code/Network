@@ -29,6 +29,7 @@ const TALENT_NAMES=[...new Set([
 ])];
 const talentArt = (name: string): TalentIllustration | undefined => {
  const s=name.toLocaleLowerCase('fr');
+ if(s==='traducteur')return 'translator';
  if(s.includes('batt'))return 'drums';
  if(s.includes('chant')||s.includes('voix'))return 'singing';
  if(s.includes('piano'))return 'piano';
