@@ -59,7 +59,8 @@ const read=rel=>fs.readFileSync(path.join(root,rel),'utf8');
 for(const rel of ['src/components/profile/ProfileMusic.tsx','app/music-hub.tsx','app/music-listen/[id].tsx'])
   assert.ok(read(rel).includes('.filter(isRealProposal)'),rel+' must reject retired proposal records');
 assert.ok(read('app/space.tsx').includes("'/api/conversations'"));
-assert.ok(read('src/components/ui/ContactSheet.tsx').includes("'/api/contacts'"));
+assert.ok(read('src/lib/api/useContactInbox.ts').includes("'/api/contacts'"));
+assert.ok(read('src/components/ui/ContactSheet.tsx').includes('contactInbox'));
 assert.ok(!read('app/publish/music.tsx').includes('setDone(true)'));
 const routeFiles=files.filter(f=>path.relative(root,f).startsWith('app'+path.sep));
 console.log('Route modules inspected:',routeFiles.length);
