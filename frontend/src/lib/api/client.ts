@@ -44,7 +44,8 @@ export const latestAuthBridgeFailure=()=>lastBridgeFailure;
  * This only mints a Worker bearer. Private navigation still requires
  * AuthProvider to check /v1/auth/me and match active user + email.
  */
-export async function exchangeSupabaseBearer(supabaseBearer:string):Promise<string|null>{
+export async function exchangeSupabaseBearer(supabaseBearer:string,isCurrent:()=>boolean=()=>true):Promise<string|null>{
+  if(!isCurrent())return null;
   if(!supabaseBearer){
     lastBridgeFailure={code:'supabase_session_missing',status:0};
     return null;
@@ -55,10 +56,12 @@ export async function exchangeSupabaseBearer(supabaseBearer:string):Promise<stri
       method:'POST',
       headers:{Accept:'application/json',Authorization:'Bearer '+supabaseBearer},
     });
+    if(!isCurrent())return null;
     if(!response.ok){
       const body=await response.json().catch(()=>null) as {
         error?:string|{code?:string};
       }|null;
+      if(!isCurrent())return null;
       const rawCode=typeof body?.error==='string'?body.error:
         body?.error?.code||'exchange_http_'+response.status;
       // Do not render arbitrary server error bodies on the login screen.
@@ -73,6 +76,7 @@ export async function exchangeSupabaseBearer(supabaseBearer:string):Promise<stri
     const exchanged=await response.json() as {
       accessToken?:string;expiresIn?:number;
     };
+    if(!isCurrent())return null;
     if(!exchanged.accessToken){
       lastBridgeFailure={code:'exchange_response_invalid',status:response.status};
       return null;
@@ -81,6 +85,7 @@ export async function exchangeSupabaseBearer(supabaseBearer:string):Promise<stri
     listeners.forEach(fn=>fn(true));
     return exchanged.accessToken;
   }catch{
+    if(!isCurrent())return null;
     lastBridgeFailure={code:'exchange_network_unreachable',status:0};
     return null;
   }

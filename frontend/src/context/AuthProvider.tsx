@@ -7,6 +7,7 @@ import * as WebBrowser from 'expo-web-browser';
 import {authConfigured,supabase} from '@/lib/supabaseClient';
 import {setAccessToken} from '@/lib/api/session';
 import {API_BASE} from '@/lib/authApi';
+import {createSessionVerification} from '@/lib/api/sessionVerification';
 import {api,exchangeSupabaseBearer,latestAuthBridgeFailure,onSessionChange} from '@/lib/api/client';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -57,11 +58,11 @@ export function AuthProvider({children}:{children:React.ReactNode}){
   const activeAt=useRef(0);
   const lastWrite=useRef(0);
   const verifiedUser=useRef<string|null>(null);
-  const validationId=useRef(0);
+  const verification=useRef(createSessionVerification());
   const validating=useRef<Promise<void>|null>(null);
 
   const clear=useCallback(()=>{
-    validationId.current+=1;
+    verification.current.invalidate();
     verifiedAt.current=0;
     activeAt.current=0;
     verifiedUser.current=null;
@@ -88,31 +89,29 @@ export function AuthProvider({children}:{children:React.ReactNode}){
     if(!revocationConfirmed)Alert.alert('Déconnexion locale','La session locale est fermée, mais le serveur n’a pas confirmé sa révocation.');
   },[clear]);
 
-  const verify=useCallback(async(candidate:Session|null):Promise<boolean>=>{
-    const ticket=++validationId.current;
-    if(!candidate){
-      clear();
-      return false;
-    }
+  const verify=useCallback((candidate:Session|null):Promise<boolean>=>{
+    if(!candidate){clear();return Promise.resolve(false);}
+    return verification.current.run(candidate.access_token,async isCurrent=>{
     try{
       const uid=candidate.user.id;
       if(!uid || candidate.user.is_anonymous){
         await client().auth.signOut({scope:'local'});
-        if(ticket===validationId.current)clear();
+        if(isCurrent())clear();
         return false;
       }
       const raw=await AsyncStorage.getItem(ACTIVITY_KEY+uid);
+      if(!isCurrent())return false;
       const last=raw?Number(raw):NaN;
       if(Number.isFinite(last)&&Date.now()-last>=INACTIVITY_TIMEOUT_MS){
         await client().auth.signOut({scope:'local'});
-        if(ticket===validationId.current)clear();
+        if(isCurrent())clear();
         return false;
       }
       // getSession() alone reads untrusted local storage. The Auth server
       // validates the session before any protected screen can be mounted.
-      const {data,error}=await client().auth.getUser();
+      const {data,error}=await client().auth.getUser(candidate.access_token);
       if(error||!data.user||data.user.id!==uid){
-        if(ticket!==validationId.current)return false;
+        if(!isCurrent())return false;
         if(error && (error.status===0 || !error.status || error.status>=500)){
           verifiedAt.current=0;
           verifiedUser.current=null;
@@ -122,10 +121,10 @@ export function AuthProvider({children}:{children:React.ReactNode}){
           return false; // Network outage: keep credentials for a later retry.
         }
         await client().auth.signOut({scope:'local'}).catch(()=>{});
-        if(ticket===validationId.current)clear();
+        if(isCurrent())clear();
         return false;
       }
-      if(ticket!==validationId.current)return false;
+      if(!isCurrent())return false;
       // A valid Supabase login is NOT sufficient to open JenLow Network.
       // The Worker must independently verify and map this same user before
       // any protected screen, including Discovery, can render.
@@ -136,7 +135,8 @@ export function AuthProvider({children}:{children:React.ReactNode}){
         // Unlike a generic background refresh, the OAuth callback has an
         // authoritative, freshly exchanged Supabase session. Avoid reading
         // an older getSession() or joining an in-flight startup refresh.
-        const token=await exchangeSupabaseBearer(candidate.access_token);
+        const token=await exchangeSupabaseBearer(candidate.access_token,isCurrent);
+        if(!isCurrent())return false;
         if(token){
           const response=await fetch(API_BASE+'/v1/auth/me',{
             method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/json'},
@@ -155,11 +155,11 @@ export function AuthProvider({children}:{children:React.ReactNode}){
         // Fail closed, never fall back to Supabase-only access.
         failure='jenlow_worker_network_unreachable';
       }
-      if(ticket!==validationId.current)return false;
+      if(!isCurrent())return false;
       if(!workerAccepted){
         if(failure==='session_revoked_or_inactive'){
           await client().auth.signOut({scope:'local'}).catch(()=>{});
-          if(ticket===validationId.current)clear();
+          if(isCurrent())clear();
           return false;
         }
         verifiedAt.current=0;
@@ -186,22 +186,27 @@ export function AuthProvider({children}:{children:React.ReactNode}){
         ACTIVITY_KEY+uid,String(now)).catch(()=>{});
       return true;
     }catch{
-      if(ticket===validationId.current){
+      if(isCurrent()){
         verifiedAt.current=0;
         verifiedUser.current=null;
+        setAccessToken(null);
+        setAuthFailure('session_verification_failed');
         setValidationError(true);
         setSession(null);
         setInitialized(true);
       }
       return false;
     }
+    });
   },[clear]);
 
   const revalidate=useCallback(async()=>{
     if(validating.current)return validating.current;
     const work=(async()=>{
       if(!supabase){clear();return;}
+      const revision=verification.current.revision();
       const {data,error}=await supabase.auth.getSession();
+      if(revision!==verification.current.revision())return;
       if(error){setValidationError(true);setInitialized(true);return;}
       await verify(data.session);
     })();

@@ -29,13 +29,15 @@ assert.deepEqual(uncovered,[],'Every file-based private route must be protected'
 
 const profile=read('app/profile.tsx');
 const checks=[
+  ['Concurrent callback and auth-state events share one verification per bearer',provider.includes('verification.current.run(candidate.access_token,async isCurrent=>')&&provider.includes('verification.current.invalidate()')&&provider.includes('revision!==verification.current.revision()')&&api.includes('if(!isCurrent())return null;')],
+  ['Callback URL cleanup cannot cancel in-flight OAuth verification',oauth.indexOf('if (attempted.current) return;')<oauth.indexOf('const code = params.code;')&&oauth.includes('if (!accepted && mounted.current)')&&!oauth.includes('let alive = true;')],
   ['Visible personal profile logout calls the real auth provider and prevents duplicate submission',
     profile.includes("accessibilityLabel={t('logout')}")&&profile.includes('await auth.signOut()')&&profile.includes('disabled={signingOut}')&&profile.includes('name="log-out-outline"')],
   ['Every private screen requires the unified API-verified identity',
     layout.includes('<Stack.Protected guard={!!user&&!validationError} redirectTo="/login">')&&
     protectedScreens.has('discover')&&protectedScreens.has('music-hub')],
   ['Supabase login alone can never authorize the UI',
-    provider.includes('const token=await exchangeSupabaseBearer(candidate.access_token)')&&
+    provider.includes('const token=await exchangeSupabaseBearer(candidate.access_token,isCurrent)')&&
     provider.includes("API_BASE+'/v1/auth/me'")&&
     provider.includes('if(!workerAccepted)')&&
     provider.includes('setSession(null)')],
@@ -63,7 +65,7 @@ const checks=[
     !oauth.includes("if(initialized&&validationError)")],
   ['OAuth validation passes explicit server-verified session rather than stale initial session',
     provider.includes('completeOAuthSession:verify')&&
-    api.includes('export async function exchangeSupabaseBearer(supabaseBearer:string)')&&
+    api.includes('export async function exchangeSupabaseBearer(supabaseBearer:string,isCurrent:()=>boolean=()=>true)')&&
     api.includes('lastBridgeFailure={code,status:response.status}')&&
     login.includes('Diagnostic serveur : {authFailure}')],
   ['Auth callback and login remain accessible',
@@ -74,7 +76,7 @@ const checks=[
     layout.includes('!desktop&&!!user&&!validationError?')&&
     layout.includes('desktop&&!!user&&!validationError?')],
   ['Stored Supabase session validated by its authentication server',
-    provider.includes('client().auth.getUser()')&&provider.includes('setSession(candidate)')],
+    provider.includes('client().auth.getUser(candidate.access_token)')&&provider.includes('setSession(candidate)')],
   ['Two-hour revalidation with silent short-lived token refresh',
     provider.includes('SESSION_VALIDATION_MS=2*60*60*1000')&&
     supabase.includes('autoRefreshToken: true')],
@@ -95,3 +97,35 @@ for(const [name,passes] of checks){
   else console.error('FAIL',name);
 }
 assert.ok(checks.every(([,passes])=>passes),'Authentication guard regression');
+
+
+// Execute the actual coordinator source, not a second model of its behavior.
+const ts=require('typescript');
+const js=ts.transpileModule(read('src/lib/api/sessionVerification.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const mod={exports:{}};
+new Function('module','exports',js)(mod,mod.exports);
+const {createSessionVerification}=mod.exports;
+const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
+(async()=>{
+  const coordinator=createSessionVerification();
+  const work=deferred();let calls=0;
+  const first=coordinator.run('candidate-a',async current=>{calls++;assert.ok(current());return work.promise;});
+  const duplicate=coordinator.run('candidate-a',async()=>{throw Error('duplicate verification');});
+  assert.equal(first,duplicate);
+  await Promise.resolve();assert.equal(calls,1);
+  work.resolve(true);assert.deepEqual(await Promise.all([first,duplicate]),[true,true]);
+  const pending=deferred();let obsolete;
+  const older=coordinator.run('old',async current=>{obsolete=current;return pending.promise;});
+  await Promise.resolve();
+  const newer=coordinator.run('fresh',async current=>{assert.ok(current());return true;});
+  assert.equal(obsolete(),false);
+  pending.resolve(true);
+  assert.equal(await older,false);assert.equal(await newer,true);
+  const revoked=deferred();
+  const logout=coordinator.run('fresh',async()=>revoked.promise);
+  await Promise.resolve();coordinator.invalidate();revoked.resolve(true);
+  assert.equal(await logout,false);
+  assert.equal(await coordinator.run('rejected',async()=>false),false);
+  assert.equal(await coordinator.run('rejected',async()=>true),true);
+  console.log('PASS executable session verification: duplicate callback, superseded candidate, logout and failed verification retry');
+})().catch(error=>{console.error(error);process.exitCode=1;});
