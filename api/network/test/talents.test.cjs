@@ -14,7 +14,7 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  INSERT INTO users VALUES('a','alice','Alice','active'),('b','bob','Bob','active');
  INSERT INTO product_profiles VALUES('na','a','network','active'),('nb','b','network','active');
  INSERT INTO net_identity_profiles(id,user_id,handle,display_name) VALUES('na','a','alice','Alice'),('nb','b','bob','Bob');
- `);raw.exec(migration);
+ `);raw.exec(migration);raw.exec(readFileSync(process.env.NETWORK_BOOKMARK_SQL,'utf8'));
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
   const token=r.headers.get('authorization');
@@ -87,5 +87,19 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await call('POST','/api/me','a',{})).status,405);
  assert.equal((await call('GET','/unknown','a')).status,404);
  assert.equal((await call('OPTIONS','/api/me/talents/'+id,null)).headers.get('Access-Control-Allow-Methods').includes('DELETE'),true);
+ // Private bookmarks: real migration, idempotency, exact server reference, account isolation.
+ const bp='/api/me/bible/bookmarks',bookmark={id:'bible:LSG1910:John:3:16',text:'Texte de test privé'};
+ assert.equal((await call('GET',bp,null)).status,401);
+ assert.equal((await call('GET',bp,'tools')).status,403);
+ assert.equal((await call('POST',bp,'a',{...bookmark,profile_id:'nb'})).status,400);
+ assert.equal((await call('POST',bp,'a',{...bookmark,id:'bible:LSG1910:Fake:1:1'})).status,400);
+ assert.equal((await call('POST',bp,'a',{...bookmark,text:''})).status,400);
+ for(let n=0;n<2;n++){const response=await call('POST',bp,'a',bookmark);assert.equal(response.status,200,await response.clone().text());const data=await response.json();assert.equal(data.items.length,1);assert.equal(data.items[0].reference,'Jean 3:16');assert.equal(data.items[0].text,bookmark.text);}
+ assert.equal((await (await call('GET',bp,'b')).json()).items.length,0);
+ assert.equal((await call('DELETE',bp+'/'+encodeURIComponent(bookmark.id),'b')).status,200);
+ assert.equal((await (await call('GET',bp,'a')).json()).items.length,1);
+ assert.equal((await call('DELETE',bp+'/'+encodeURIComponent(bookmark.id),'a')).status,200);
+ assert.equal((await (await call('GET',bp,'a')).json()).items.length,0);
+ assert.deepEqual(raw.prepare('PRAGMA foreign_key_check').all(),[]);
  raw.close();
 });
