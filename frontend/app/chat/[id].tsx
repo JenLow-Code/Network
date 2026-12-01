@@ -52,7 +52,7 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
   const [busy,setBusy] = useState(false);
   const [loading,setLoading] = useState(true);
   const [available,setAvailable]=useState(false);
-  const scroll=useRef<ScrollView>(null);
+  const scroll=useRef<React.ComponentRef<typeof ScrollView>>(null);
   const reload=useCallback(async()=>{
     const revision=++loadRevision.current;
     const result=await api<{items:MusicChatMessage[]}>('/api/conversations/'+encodeURIComponent(conversationId)+'/messages?limit=100',{auth:'required'});
