@@ -20,13 +20,9 @@ import {MusicLibrary} from '@/components/profile/ProfileMusic';
 import {Prayers} from '@/components/profile/ProfilePrayers';
 import {ProfileMarkedVerses} from '@/components/profile/ProfileMarkedVerses';
 import {Settings} from '@/components/profile/ProfileSettings';
+import {personalFeatures,otherFeatures} from '@/domain/personalShortcuts';
+import {openPersonalFeature} from '@/components/navigation/openPersonalFeature';
 
-const personal=[
-  {id:'music',title:'Ma musique',subtitle:'Créer et collaborer',icon:'musical-note-outline',color:'#7364A6'},
-  {id:'bible',title:'Ma Bible',subtitle:'Lire, étudier et méditer',icon:'book-outline',color:'#B88962'},
-  {id:'prayers',title:'Mes prières',subtitle:'Mon cheminement spirituel',icon:'heart-outline',color:'#C83D77'},
-  {id:'fire',title:'Ma Fire List',subtitle:'Retrouver mes inspirations',icon:'flame-outline',color:'#CB245C'},
-] as const;
 type Field='name'|'bio'|'church';
 export default function Profile(){
   const app=useApp(),auth=useAuth(),theme=useAppTheme(),{t}=useLocale();
@@ -40,13 +36,9 @@ export default function Profile(){
     <InlineProfileField key={key} value={app[key]} label={label} placeholder={placeholder} size={size}
       bold={bold} multiline={key==='bio'} required={key==='name'} onSave={value=>app.edit({[key]:value})}/>
   );
-  const open=(id:string)=>{
-    if(id==='music')router.push('/music-library');
-    else if(id==='fire')router.push('/fire');
-    else router.push({pathname:'/profile',params:{section:id}});
-  };
+  const personal=otherFeatures(app.communication.shortcuts);
   const detail=section==='music'||section==='bible'||section==='prayers'||section==='settings'||section==='publications';
-  const title=section==='settings'?'Paramètres du compte':section==='publications'?'Mes publications':personal.find(p=>p.id===section)?.title||'Mon profil';
+  const title=section==='settings'?'Paramètres du compte':section==='publications'?'Mes publications':personalFeatures.find(p=>p.id===section)?.title||'Mon profil';
   return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{...workspaceCanvas(width),paddingTop:12,paddingBottom:ws.desktop?100:75,gap:16}}>
       <PageHeader title={detail?title:'Mon profil'}/>
@@ -81,19 +73,16 @@ export default function Profile(){
           <View style={{borderTopWidth:1,borderColor:theme.border,paddingTop:17,gap:12,marginTop:5}}>
             <Text accessibilityRole="header" style={{fontSize:20,fontWeight:'700',color:theme.foreground}}>Mon espace personnel</Text>
             <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>
-              {personal.map(item=><Pressable key={item.id} onPress={()=>open(item.id)} accessibilityRole="button" accessibilityLabel={item.title}
+              {personal.map(item=><Pressable key={item.id} onPress={()=>openPersonalFeature(item.id)} accessibilityRole="button" accessibilityLabel={item.title}
                 style={{width:Math.floor((contentWidth-(contentWidth>=850?30:10))/(contentWidth>=850?4:2)),minHeight:108,padding:12,borderWidth:1,borderColor:theme.border,borderRadius:12,backgroundColor:theme.surface,gap:8}}>
                 <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
                   <View style={{width:38,height:38,borderRadius:11,backgroundColor:theme.background,justifyContent:'center',alignItems:'center'}}><Ionicons name={item.icon} size={21} color={item.color}/></View>
-                  <Ionicons name="chevron-forward-outline" size={17} color={theme.muted}/>
+                  {item.id==='notifications'&&app.communication.feed.unread>0?<View style={{backgroundColor:'#CB245C',borderRadius:10,minWidth:20,height:20,paddingHorizontal:5,alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:10,fontWeight:'700',color:'#fff'}}>{app.communication.feed.unread>99?'99+':app.communication.feed.unread}</Text></View>:<Ionicons name="chevron-forward-outline" size={17} color={theme.muted}/>}
                 </View>
                 <View style={{gap:4}}><Text style={{fontSize:14,fontWeight:'700',color:theme.foreground}}>{item.title}</Text><Text style={{fontSize:11,color:theme.muted}}>{item.subtitle}</Text></View>
               </Pressable>)}
             </View>
           </View>
-          <Pressable onPress={()=>open('settings')} accessibilityRole="button" style={{marginTop:12,borderTopWidth:1,borderColor:theme.border,paddingVertical:17,flexDirection:'row',alignItems:'center',gap:10}}>
-            <Text style={{flex:1,fontSize:13,color:theme.muted}}>Paramètres du compte</Text><Ionicons name="settings-outline" size={18} color={theme.muted}/>
-          </Pressable>
         </>}
       </View>
     </ScrollView><Nav/>
