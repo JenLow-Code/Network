@@ -459,8 +459,8 @@ const profileContext=read('src/context/AppContext.tsx');
 if(!personalProfile.includes('<EditableProfileAvatar')||!personalProfile.includes('<InlineProfileField')||
    !inlineIdentity.includes('onBlur={close}')||!inlineIdentity.includes('setTimeout(()=>void flush(),850)')||
    !inlineIdentity.includes('onPress={()=>{latest.current=value')||
-   !avatarEditor.includes("input.type='file'")||!profileContext.includes("'/api/me/avatar',{method:'PATCH'")||
-   !profileContext.includes('result.avatar!==image')||!profileContext.includes('profileWrites.current.then(save,save)')||
+   !avatarEditor.includes('type="file"')||!avatarEditor.includes('ref={fileInput}')||!avatarEditor.includes('openAvatarPicker(fileInput.current)')||!avatarEditor.includes('takeAvatarFile(event.currentTarget)')||!profileContext.includes("'/api/me/avatar',{method:'PATCH'")||
+   !profileContext.includes('result?.avatar!==image')||!profileContext.includes('profileWrites.current.then(save,save)')||
    !personalProfile.includes("flexDirection:'row',flexWrap:'wrap',gap:10")||
    !personalProfile.includes('contentWidth>=850?4:2')||
    !personalProfile.includes('openPersonalFeature(item.id)')){
