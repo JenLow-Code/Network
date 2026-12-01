@@ -416,7 +416,7 @@ if(!publicProfileHook.includes("!item.locked&&item.visibility!=='private'")||
    !publicProfileHook.includes("!projected.isSelf||item.visibility==='public'")||
    !publicProfileHook.includes("projected.visibility==='private'")||
    !publicProfile.includes('publicOnly={self}')||
-   !publicProfile.includes('disabled={self||busy')){
+   !publicProfile.includes('disabled={!personalConnection||busy}')){
   console.error('Public profile privacy or self-preview action guard regression.');process.exitCode=1;
 }
 
