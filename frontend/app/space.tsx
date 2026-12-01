@@ -23,9 +23,8 @@ type Conversation={id:string;type:string;title?:string|null;members?:{id:string;
 export default function Space() {
   const theme = useAppTheme();
   const {width}=useWindowDimensions();
-  const {email,contactInbox}=useApp();
+  const {email}=useApp();
   const {contacts}=useLocalSearchParams<{contacts?:string}>();
-  const pending=contactInbox.incoming.length;
   const { t } = useLocale();
   const [tab, setTab] = useState<Kind>('All');
   const [activities,setActivities]=useState<Conversation[]>([]);
@@ -41,28 +40,7 @@ export default function Space() {
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
       <View style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{...workspaceCanvas(width),paddingTop:12,paddingBottom:148}}>
-          <PageHeader title={t('space')} />
-          <Pressable accessibilityRole="button" onPress={()=>router.push('/notifications')}
-            style={{marginBottom:10,borderRadius:11,borderWidth:1,borderColor:theme.border,
-              padding:14,flexDirection:'row',alignItems:'center',gap:11,backgroundColor:theme.dark?'#32242C':'#FCF7F8'}}>
-            <Ionicons name="notifications-outline" size={21} color="#CB245C"/>
-            <View style={{flex:1,gap:3}}>
-              <Text style={{fontSize:13,color:theme.foreground,fontWeight:'700'}}>Mes notifications</Text>
-              <Text style={{fontSize:11,color:theme.muted}}>Réponses à mes demandes et actualités de mes aspirations</Text>
-            </View>
-            {pending>0?<View style={{minWidth:21,height:21,paddingHorizontal:5,borderRadius:11,backgroundColor:'#CB245C',alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:11,fontWeight:'700',color:'#fff'}}>{pending}</Text></View>:null}
-            <Ionicons name="chevron-forward" size={18} color={theme.muted}/>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={()=>router.push('/talent-invitations')}
-            style={{marginBottom:16,borderRadius:11,borderWidth:1,borderColor:theme.border,
-              padding:14,flexDirection:'row',alignItems:'center',gap:11,backgroundColor:theme.dark?'#26352D':'#F4F7F2'}}>
-            <Ionicons name="people-outline" size={21} color="#27845B"/>
-            <View style={{flex:1,gap:3}}>
-              <Text style={{fontSize:13,color:theme.foreground,fontWeight:'700'}}>Invitations de talents</Text>
-              <Text style={{fontSize:11,color:theme.muted}}>Accepter ou refuser une invitation à participer à une aspiration</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={theme.muted}/>
-          </Pressable>
+          <PageHeader title="Messages" />
           <View style={{ flexDirection: 'row', gap: 6, marginBottom: 20 }}>
             {(['All', 'Chats', 'Collabs', 'Lessons'] as Kind[]).map(t => (
               <Pill key={t} text={t} active={tab === t} onPress={() => setTab(t)} />
