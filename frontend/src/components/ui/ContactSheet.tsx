@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {api,ApiRequestError} from '@/lib/api/client';
-import {isRetiredFixture} from '@/lib/api/realRecords';
+import {workspaceLayout} from '@/theme/workspaceLayout';
+import type {ContactMember as Member} from '@/lib/api/useContactInbox';
 import {
   Animated,
   Image, Modal, ScrollView, TextInput,
-  Dimensions,
+  useWindowDimensions, Platform, ActivityIndicator,
   PanResponder,
   Pressable,
   StyleSheet,
@@ -16,32 +17,28 @@ import { router, useFocusEffect } from 'expo-router';
 import {useAppTheme} from '@/theme/AppTheme';
 import { Avatar } from './Avatar';
 import { useApp } from '@/context/AppContext';
-type Member={id:string;handle:string;displayName:string;avatarUrl?:string|null;isDemo?:boolean};
-type Contact={id:string;member:Member;status:string;direction:'incoming'|'outgoing'};
-export function ContactSheet() {
-  const {email}=useApp();
+export function ContactSheet({initiallyOpen=false}:{initiallyOpen?:boolean}) {
+  const {email,contactInbox}=useApp();
+  const {items:contacts,requests,state,refresh,refreshing}=contactInbox;
+  const {width,height:viewportHeight}=useWindowDimensions();
+  const desktop=Platform.OS==='web'&&workspaceLayout(width).desktop;
   const theme=useAppTheme();
-  const [requests,setRequests]=useState<Contact[]>([]);
-  const [reload,setReload]=useState(0);
   const [add,setAdd]=useState(false),[code,setCode]=useState('');
   const [notice,setNotice]=useState('');
   const lock=useRef(false);
   const generation=useRef(0);
-  useFocusEffect(React.useCallback(()=>{setReload(n=>n+1);},[]));
+  useFocusEffect(React.useCallback(()=>{void refresh();},[refresh]));
   useEffect(()=>{generation.current++;setAdd(false);setCode('');setNotice('');lock.current=false;setBusy(false);return()=>{generation.current++;};},[email]);
-  const [contacts,setContacts]=useState<Contact[]>([]);
-  const [state,setState]=useState<'loading'|'ready'|'error'>('loading');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  const expandedHeight = Math.min(Dimensions.get('window').height * 0.64, 490);
+  const expandedHeight = Math.min(viewportHeight * 0.64, 490);
   const translate = useRef(new Animated.Value(0)).current;
   const [open, setOpen] = useState(false);
-  useEffect(()=>{let active=true;setContacts([]);setRequests([]);setError('');setState('loading');
-    if(open)void api<{items:Contact[];requests:Contact[]}>('/api/contacts',{auth:'required'}).then(result=>{
-      if(active){setContacts(result.items.filter(p=>p.member?.id&&p.member.handle&&!isRetiredFixture(p.member)));setRequests((result.requests||[]).filter(p=>p.member?.id&&!isRetiredFixture(p.member)));setState('ready');}
-    }).catch(()=>{if(active)setState('error');});
-    return()=>{active=false;};
-  },[email,open,reload]);
+  useEffect(()=>{
+    if(!add||notice!=='Demande envoyée.')return;
+    const timeout=setTimeout(()=>{setAdd(false);setNotice('');},2200);
+    return()=>clearTimeout(timeout);
+  },[add,notice]);
   const act=async(work:()=>Promise<void>)=>{
     if(lock.current)return;const current=generation.current;lock.current=true;setBusy(true);setNotice('');setError('');
     try{await work();}catch(e){if(current===generation.current){
@@ -51,14 +48,15 @@ export function ContactSheet() {
       setError(messages[code]||'Action non confirmée. Réessaie.');
     }}finally{if(current===generation.current){lock.current=false;setBusy(false);}}
   };
-  const send=()=>void act(async()=>{const current=generation.current;const r=await api<{request:{status:string}}>('/api/contacts/requests',{method:'POST',auth:'required',body:{code}});if(r.request.status!=='pending')throw Error('not confirmed');if(current===generation.current){setNotice('Demande envoyée.');setCode('');setReload(n=>n+1);}});
-  const decide=(id:string,decision:'accept'|'decline')=>void act(async()=>{const current=generation.current;const result=await api<{request:{status:string}}>('/api/contacts/requests/'+encodeURIComponent(id),{method:'PATCH',auth:'required',body:{decision}});if(result.request.status!==(decision==='accept'?'accepted':'declined'))throw Error('not confirmed');if(current===generation.current)setReload(n=>n+1);});
+  const send=()=>void act(async()=>{const current=generation.current;const r=await api<{request:{status:string}}>('/api/contacts/requests',{method:'POST',auth:'required',body:{code}});if(r.request.status!=='pending')throw Error('not confirmed');if(current===generation.current){setNotice('Demande envoyée.');setCode('');void refresh();}});
+  const decide=(id:string,decision:'accept'|'decline')=>void act(async()=>{const current=generation.current;const result=await api<{request:{status:string}}>('/api/contacts/requests/'+encodeURIComponent(id),{method:'PATCH',auth:'required',body:{decision}});if(result.request.status!==(decision==='accept'?'accepted':'declined'))throw Error('not confirmed');if(current===generation.current)void refresh();});
   const avatar=(member:Member)=>member.avatarUrl?<Image source={{uri:member.avatarUrl}} style={{width:32,height:32,borderRadius:16}}/>:<Avatar size={32}/>;
   const profile=(member:Member)=>router.push({pathname:'/member/[name]',params:{name:member.handle}});
   const openRef = useRef(false);
   function go(next: boolean) {
     openRef.current = next;
     setOpen(next);
+    if(next)void refresh();
     Animated.spring(translate, {
       toValue: next ? 1 : 0,
       useNativeDriver: false,
@@ -66,6 +64,7 @@ export function ContactSheet() {
       friction: 12,
     }).start();
   }
+  useEffect(()=>{if(initiallyOpen)go(true);},[initiallyOpen]);
   const pan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
@@ -80,11 +79,17 @@ export function ContactSheet() {
   const height = translate.interpolate({ inputRange: [0, 1], outputRange: [54, expandedHeight] });
   return (
     <Animated.View style={[styles.shell, { height,backgroundColor:theme.surface,borderColor:theme.border }]}>
-      <View {...pan.panHandlers} style={styles.handleArea}>
-        <View style={styles.handle} />
+      <View style={styles.handleArea}>
+        <View {...pan.panHandlers} style={{paddingVertical:5}}><View style={styles.handle}/></View>
         <View style={styles.titleRow}>
-          <Text style={[styles.heading,{color:theme.foreground}]}>Mes contacts</Text>
-          <Ionicons name={open ? 'chevron-down' : 'chevron-up'} size={16} color="#9a9a9a" />
+          <Pressable onPress={()=>go(!open)} accessibilityRole="button" accessibilityState={{expanded:open}} style={{flexDirection:'row',alignItems:'center',gap:8}}>
+            <Text style={[styles.heading,{color:theme.foreground}]}>Mes contacts</Text>
+          </Pressable>
+          <Pressable onPress={()=>void refresh()} accessibilityRole="button" accessibilityLabel="Actualiser les contacts" disabled={refreshing} style={{flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:7,minHeight:30}}>
+            {refreshing?<ActivityIndicator size="small" color={theme.muted}/>:<Ionicons name="refresh-outline" size={17} color={theme.muted}/>}
+            {desktop?<Text style={{fontSize:12,color:theme.muted}}>Actualiser</Text>:null}
+          </Pressable>
+          <Pressable onPress={()=>go(!open)} accessibilityRole="button" accessibilityLabel={open?'Réduire les contacts':'Ouvrir les contacts'} style={{flex:1,alignItems:'flex-end',paddingVertical:5}}><Ionicons name={open?'chevron-down':'chevron-up'} size={16} color={theme.muted}/></Pressable>
         </View>
       </View>
       <View style={{ flex: 1, overflow: 'hidden' }}>
@@ -92,11 +97,12 @@ export function ContactSheet() {
           <Pressable onPress={()=>{setAdd(true);setNotice('');setError('');setCode('');}} accessibilityRole="button" style={[styles.contact,{height:44}]}>
             <Ionicons name="person-add-outline" size={20} color={theme.accent}/><Text style={{color:theme.accent,fontSize:13,fontWeight:'600'}}>Ajouter un contact</Text>
           </Pressable>
-          <Pressable onPress={()=>setReload(n=>n+1)} accessibilityRole="button" style={{padding:12}}><Text style={{fontSize:12,color:theme.muted}}>Actualiser</Text></Pressable>
-          {state==='loading'?<Text style={{padding:12,color:theme.muted}}>Chargement…</Text>:state==='error'?<Text style={{padding:12,color:theme.muted}}>Contacts indisponibles.</Text>:!contacts.length&&!requests.length?<Text style={{padding:12,color:theme.muted}}>Aucun contact.</Text>:null}
+          {state==='loading'?<Text style={{padding:12,color:theme.muted}}>Chargement…</Text>:state==='error'?<Text style={{padding:12,color:theme.muted}}>Contacts indisponibles.</Text>:null}
           {!!error&&!add&&<Text accessibilityRole="alert" style={{padding:12,color:'#A51D4F'}}>{error}</Text>}
           {requests.map(({member,id,direction})=><View key={id} style={[styles.contact,{height:'auto',minHeight:61,paddingVertical:8,flexWrap:'wrap'}]}>
-            {avatar(member)}<View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:'600'}}>{member.displayName}</Text><Text style={{fontSize:11,color:theme.muted}}>{direction==='incoming'?'Demande reçue':'Demande envoyée'}</Text></View>
+            <Pressable onPress={()=>profile(member)} accessibilityRole="button" accessibilityLabel={'Voir le profil de '+member.displayName} style={{flex:1,flexDirection:'row',alignItems:'center',gap:11,minWidth:100}}>
+              {avatar(member)}<View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:'600'}}>{member.displayName}</Text><Text style={{fontSize:11,color:theme.muted}}>{direction==='incoming'?'Demande reçue':'Demande envoyée'}</Text></View>
+            </Pressable>
             {direction==='incoming'?<><Pressable disabled={busy} onPress={()=>decide(id,'accept')} accessibilityRole="button" style={{padding:8}}><Text style={{color:theme.accent,fontWeight:'600'}}>Accepter</Text></Pressable><Pressable disabled={busy} onPress={()=>decide(id,'decline')} accessibilityRole="button" style={{padding:8}}><Text style={{color:theme.muted}}>Refuser</Text></Pressable></>:null}
           </View>)}
           {contacts.map(({member})=><Pressable key={member.id} onPress={()=>profile(member)} accessibilityRole="button" style={[styles.contact,{borderBottomWidth:1,borderColor:theme.border}]}>
@@ -106,12 +112,12 @@ export function ContactSheet() {
       </View>
       <Modal visible={add} transparent animationType="fade" onRequestClose={()=>{if(!busy)setAdd(false);}}>
         <View style={{flex:1,justifyContent:'center',padding:20,backgroundColor:'rgba(0,0,0,.45)'}}>
-          <ScrollView keyboardShouldPersistTaps="handled" style={{maxHeight:'85%',maxWidth:460,width:'100%',alignSelf:'center',backgroundColor:theme.surface,borderRadius:15}} contentContainerStyle={{padding:20,gap:12}}>
+          <View style={{maxWidth:460,width:'100%',alignSelf:'center',backgroundColor:theme.surface,borderRadius:15,padding:20,gap:12}}>
             <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={{fontSize:18,fontWeight:'700',color:theme.foreground}}>Ajouter un contact</Text><Pressable disabled={busy} onPress={()=>setAdd(false)} accessibilityLabel="Fermer"><Ionicons name="close" size={24} color={theme.foreground}/></Pressable></View>
-            <TextInput value={code} editable={!busy} onChangeText={value=>{const clean=value.toUpperCase().replace(/[^0-9A-Z]/g,'').slice(0,8);setCode(clean.length>4?clean.slice(0,4)+'-'+clean.slice(4):clean);setNotice('');}} autoCapitalize="characters" autoCorrect={false} maxLength={14} placeholder="1234-ABCD" placeholderTextColor={theme.muted} accessibilityLabel="Code Network du contact" style={{minHeight:48,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12,color:theme.foreground,fontSize:18,textAlign:'center',letterSpacing:2}}/>
-            <Pressable disabled={busy||!/^\d{4}-[A-HJ-NP-Z]{4}$/.test(code)} accessibilityRole="button" onPress={send} style={{padding:12,alignItems:'center',backgroundColor:theme.accent,borderRadius:8,opacity:busy||!/^\d{4}-[A-HJ-NP-Z]{4}$/.test(code)?0.5:1}}><Text style={{color:'#fff',fontWeight:'600'}}>Envoyer la demande</Text></Pressable>
+            <TextInput value={code} editable={!busy&&notice!=='Demande envoyée.'} onChangeText={value=>{const clean=value.toUpperCase().replace(/[^0-9A-Z]/g,'').slice(0,8);setCode(clean.length>4?clean.slice(0,4)+'-'+clean.slice(4):clean);setNotice('');}} autoCapitalize="characters" autoCorrect={false} maxLength={14} placeholder="1234-ABCD" placeholderTextColor={theme.muted} accessibilityLabel="Code Network du contact" style={{minHeight:48,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12,color:theme.foreground,fontSize:18,textAlign:'center',letterSpacing:2}}/>
+            <Pressable disabled={busy||notice==='Demande envoyée.'||!/^\d{4}-[A-HJ-NP-Z]{4}$/.test(code)} accessibilityRole="button" onPress={send} style={{padding:12,alignItems:'center',backgroundColor:theme.accent,borderRadius:8,opacity:busy||notice==='Demande envoyée.'||!/^\d{4}-[A-HJ-NP-Z]{4}$/.test(code)?0.5:1}}><Text style={{color:'#fff',fontWeight:'600'}}>Envoyer la demande</Text></Pressable>
             {!!notice&&<Text accessibilityRole="alert" style={{fontSize:12,color:theme.foreground}}>{notice}</Text>}
-          </ScrollView>
+          </View>
         </View>
       </Modal>
     </Animated.View>
@@ -136,16 +142,16 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 4,
   },
-  handleArea: { height: 50, justifyContent: 'center', paddingHorizontal: 15 },
+  handleArea: { height: 54, justifyContent: 'center', paddingHorizontal: 15 },
   handle: {
     alignSelf: 'center',
     height: 4,
     width: 42,
     borderRadius: 4,
     backgroundColor: '#d5d5d5',
-    marginBottom: 8,
+    marginBottom: 0,
   },
-  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  titleRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   heading: { fontWeight: '700', fontSize: 13, color: '#111' },
   contact: {
     height: 61,
