@@ -4,7 +4,7 @@
  * No functional endpoint is forwarded until the Network backend is installed
  * and its resource authorization contract is verified.
  */
-import {handleOwnAvatar,handleOwnProfile,handleOwnTalents,handleContacts,handleMemberProfile,handleCommunication,type ProfileDatabase} from './profile';
+import {handleOwnAvatar,handleOwnProfile,handleOwnTalents,handleContacts,handleMemberProfile,handleCommunication,handleConversations,type ProfileDatabase} from './profile';
 type Fetcher={fetch(request:Request):Promise<Response>};
 type Env={SECURITY?:Fetcher;ALLOWED_ORIGIN?:string;PROFILE_DB?:ProfileDatabase};
 const routes=new Map<string,{method:string;path:string}>([
@@ -47,12 +47,18 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   const contactMethod=url.pathname==='/api/me/contact-code'||url.pathname==='/api/contacts/requests'?'POST':url.pathname==='/api/contacts'?'GET':/^\/api\/contacts\/requests\/[0-9a-f-]{36}$/.test(url.pathname)?'PATCH':null;
   const memberRoute=/^\/api\/users\/[^/]+$/.test(url.pathname);
   const communicationMethods=url.pathname==='/api/me/preferences'?['GET','PATCH']:url.pathname==='/api/notifications'?['GET']:/^\/api\/notifications\/[^/]+\/read$/.test(url.pathname)?['POST']:null;
+  const conversationMethods=url.pathname==='/api/conversations'?['GET','POST']:/^\/api\/conversations\/[0-9a-f-]{36}\/messages$/.test(url.pathname)?['GET','POST']:/^\/api\/conversations\/[0-9a-f-]{36}\/read$/.test(url.pathname)?['POST']:/^\/api\/conversations\/[0-9a-f-]{36}$/.test(url.pathname)?['GET']:null;
   const route=routes.get(url.pathname);
   if(request.method==='OPTIONS'){
-    if(!route&&!profileRoute&&!avatarRoute&&!talentRoute&&!contactMethod&&!memberRoute&&!communicationMethods)return error('route_not_found',404);
+    if(!route&&!profileRoute&&!avatarRoute&&!talentRoute&&!contactMethod&&!memberRoute&&!communicationMethods&&!conversationMethods)return error('route_not_found',404);
     return finish(new Response(null,{status:204}));
   }
   if(url.pathname==='/health'&&request.method==='GET')return json({status:'ok',product:'network',security:env.SECURITY?'bound':'not_configured',functionalBackend:'not_connected'});
+  if(conversationMethods){
+    if(!conversationMethods.includes(request.method))return error('method_not_allowed',405);
+    if(!env.SECURITY||!env.PROFILE_DB)return error('conversation_unavailable',503);
+    return finish(await handleConversations(request,env.PROFILE_DB,env.SECURITY,requestId));
+  }
   if(communicationMethods){
     if(!communicationMethods.includes(request.method))return error('method_not_allowed',405);
     if(!env.SECURITY||!env.PROFILE_DB)return error('communication_unavailable',503);
