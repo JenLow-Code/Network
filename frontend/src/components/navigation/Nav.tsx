@@ -6,7 +6,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useGlobalSearchParams, usePathname } from 'expo-router';
 import { useLocale } from '@/i18n/locale';
 import { useAppTheme } from '@/theme/AppTheme';
-import { useAuth } from '@/context/AuthProvider';
 import { useApp } from '@/context/AppContext';
 import { useDreams } from '@/domain/dreamRepository';
 import { useMusicWorkspaces } from '@/domain/musicWorkspace';
@@ -27,13 +26,10 @@ export const MOBILE_NAV_HEIGHT=72;
 /** Five durable destinations. Fire and Messages live in the global header. */
 export function Nav({ placement = 'page' }: { placement?: 'page' | 'desktop' | 'root' }) {
   const theme = useAppTheme();
-  const {user}=useAuth();
-  const {name}=useApp();
-  const avatarUrl=typeof user?.user_metadata?.avatar_url==='string' &&
-    user.user_metadata.avatar_url.trim()?user.user_metadata.avatar_url:undefined;
+  const {name,email,avatarUrl}=useApp();
   const [avatarFailed,setAvatarFailed]=useState(false);
   useEffect(()=>setAvatarFailed(false),[avatarUrl]);
-  const avatarInitial=(name.trim()||user?.email?.trim()||'?').charAt(0).toUpperCase();
+  const avatarInitial=(name.trim()||email.trim()||'?').charAt(0).toUpperCase();
   const insets=useSafeAreaInsets();
   const path = usePathname();
   const { t } = useLocale();
