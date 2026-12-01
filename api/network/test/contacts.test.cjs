@@ -15,6 +15,7 @@ test('contact codes and consent: real SQLite, two accounts, privacy and cross-pr
  INSERT INTO net_identity_profiles(id,user_id,handle,display_name,bio,church_name) VALUES('na','a','alice','Alice','Alice bio','Church A'),('nb','b','bob','Bob','Bob bio','Church B'),('nc','c','carol','Carol','Carol bio','Church C');
  INSERT INTO net_profile_avatars VALUES('nb','private-image');`);
  raw.exec(readFileSync(process.env.NETWORK_TALENT_SQL,'utf8'));
+ raw.exec(readFileSync(process.env.NETWORK_TRANSLATION_SQL,'utf8'));
  raw.exec(readFileSync(process.env.NETWORK_CONTACT_SQL,'utf8'));
  raw.exec(readFileSync(process.env.NETWORK_PREFERENCES_SQL,'utf8'));
  raw.exec(readFileSync(process.env.NETWORK_CONVERSATIONS_SQL,'utf8'));
