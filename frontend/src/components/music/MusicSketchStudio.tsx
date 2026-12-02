@@ -19,6 +19,7 @@ type ScoreResult={title:string;events:MusicNotationEvent[];bpm:number;
   meterNumerator?:number;meterDenominator?:number;
   sampleEndMode?:SampleEndMode};
 type Props={
+  projectId?:string;
   initialFile?:MusicProjectFile|null;
   onSave:(value:ScoreResult)=>void;
   onAutoSave?:(value:ScoreResult)=>void;
@@ -365,7 +366,7 @@ function playSound(ctx:AudioContext,pitch:number,drum:boolean,level:number,
   return osc;
 }
 
-export function MusicSketchStudio({initialFile,onSave,onAutoSave,onDirtyChange,active=true}:Props){
+export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDirtyChange,active=true}:Props){
   const theme=useAppTheme();
   const {width,height}=useWindowDimensions();
   const compact=width<650;
@@ -791,7 +792,7 @@ export function MusicSketchStudio({initialFile,onSave,onAutoSave,onDirtyChange,a
           .filter((value):value is NonNullable<typeof value>=>!!value)
           .sort((left,right)=>right.confidence-left.confidence);
         const detected=possible[0]||null;
-        const id=await saveDraftAudio(file);
+        const id=await saveDraftAudio(file,projectId);
         sampleRef.current=buffer;
         setSampleName(file.name);setSampleId(id);
         setSampleReady(true);
@@ -833,7 +834,7 @@ export function MusicSketchStudio({initialFile,onSave,onAutoSave,onDirtyChange,a
           throw Error('La percussion doit durer au moins 25 ms.');
         if(sampleAudioRegion(decoded).peak<.002)
           throw Error('Cet enregistrement ne contient pas de percussion audible.');
-        const localFileId=await saveDraftAudio(file);
+        const localFileId=await saveDraftAudio(file,projectId);
         drumBuffers.current.set(midi,{id:localFileId,buffer:decoded});
         setDrumSamples(previous=>({...previous,
           [String(midi)]:{localFileId,name:file.name}}));

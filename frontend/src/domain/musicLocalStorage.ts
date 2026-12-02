@@ -1,18 +1,29 @@
-/**
- * Retired device-only music persistence.
- * Keep the function contracts temporarily for existing editor imports; no
- * IndexedDB or AsyncStorage access and no success without server persistence.
- * Existing device data is not erased or silently migrated.
- */
-const unavailable = (): never => {
-  throw new Error('Le stockage musical sur le serveur n’est pas encore disponible.');
-};
-export async function readMusicWorkspace(_key: string): Promise<string | null> { return null; }
-export async function writeMusicWorkspace(_key: string, _value: string): Promise<void> { unavailable(); }
-export async function saveDraftAudio(_file: File): Promise<string> { return unavailable(); }
-export async function getDraftAudio(_id: string): Promise<Blob | null> { return null; }
-export async function saveDraftAttachment(_file: File): Promise<string> { return unavailable(); }
-export async function getDraftAttachment(_id: string): Promise<Blob | null> { return null; }
-export async function saveMusicWorkspaceFile(_file: File): Promise<string> { return unavailable(); }
-export async function deleteLocalMusicFile(_id: string): Promise<void> { unavailable(); }
-export const deleteUnassignedMusicTake = deleteLocalMusicFile;
+/** The legacy field name localFileId is retained for compatibility, but new
+ * IDs refer exclusively to authorized R2 objects. No device persistence. */
+import {apiBinary} from '@/lib/api/client';
+const pattern=/^r2:(music-[a-z0-9-]{1,80}):([a-f0-9-]{36})$/;
+export const musicAssetProject=(id?:string)=>id?pattern.exec(id)?.[1]:undefined;
+const mime:Record<string,string>={wav:'audio/wav',mp3:'audio/mpeg',m4a:'audio/mp4',ogg:'audio/ogg',webm:'audio/webm',aac:'audio/aac',mid:'audio/midi',midi:'audio/midi',pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',doc:'application/msword',txt:'text/plain',md:'text/plain',xml:'application/xml',musicxml:'application/xml',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'};
+export async function readMusicWorkspace(_key:string):Promise<string|null>{return null;}
+export async function writeMusicWorkspace(_key:string,_value:string):Promise<void>{throw Error('Utilise le stockage de projet authentifié.');}
+export async function saveMusicWorkspaceFile(file:File,projectId?:string):Promise<string>{
+ if(!projectId||!/^music-[a-z0-9-]{1,80}$/.test(projectId))throw Error('Choisis un morceau avant d’enregistrer ce fichier.');
+ if(!file.size||file.size>16*1024*1024)throw Error('Fichier vide ou supérieur à 16 Mio.');
+ const type=mime[file.name.split('.').pop()?.toLowerCase()||'']||file.type.split(';')[0];
+ const res=await apiBinary('/api/music-workspaces/'+projectId+'/assets',{method:'POST',body:file,contentType:type});
+ const data=await res.json() as {id?:string};
+ if(!data.id||musicAssetProject(data.id)!==projectId)throw Error('Sauvegarde du fichier non confirmée.');
+ return data.id;
+}
+export const saveDraftAudio=saveMusicWorkspaceFile;
+export const saveDraftAttachment=saveMusicWorkspaceFile;
+export async function getDraftAudio(id:string):Promise<Blob|null>{
+ const match=pattern.exec(id);if(!match)return null;
+ const res=await apiBinary('/api/music-workspaces/'+match[1]+'/assets/'+match[2]);
+ return res.blob();
+}
+export const getDraftAttachment=getDraftAudio;
+// Immutable originals are retained until server-side reference-aware cleanup.
+// Never remove bytes before a revision-protected workspace update is confirmed.
+export async function deleteLocalMusicFile(_id:string):Promise<void>{}
+export const deleteUnassignedMusicTake=deleteLocalMusicFile;

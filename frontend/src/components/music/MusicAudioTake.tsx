@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Platform,Pressable,Text,View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
-import {getDraftAudio} from '@/domain/musicLocalStorage';
+import {getDraftAudio,musicAssetProject} from '@/domain/musicLocalStorage';
 import {punchInAudio} from '@/domain/musicEditing';
 import {MusicWaveformEditor} from './MusicWaveformEditor';
 import {MusicAudioCapture} from './MusicAudioCapture';
@@ -113,7 +113,7 @@ export function MusicAudioTake({file,compact=false,editable=false,onUpdate,onOpe
   </View>;
   return <View style={{gap:compact?8:13}}>
     {editing?<View style={{gap:9}}>
-      <MusicAudioCapture initialTake={{
+      <MusicAudioCapture projectId={musicAssetProject(file.localFileId)} initialTake={{
         file:blob,durationSeconds:duration,markers:file.markers||[],title:file.title
       }} initialCursorSeconds={cursor}
          onSaved={saveEdited} onDraftChange={setDraftActive}/>

@@ -1,5 +1,46 @@
 import {authenticate,readJson,InputError,type ProfileDatabase} from './profile';
 type Security={fetch(request:Request):Promise<Response>};
+export type MusicBucket={
+ put(key:string,body:ArrayBuffer,options?:{httpMetadata:{contentType:string}}):Promise<unknown>;
+ get(key:string):Promise<{body:ReadableStream<Uint8Array>;size:number}|null>;
+ delete(key:string):Promise<void>;
+};
+const assetLimit=16*1024*1024,workspaceQuota=128*1024*1024;
+const assetPattern=/^r2:(music-[a-z0-9-]{1,80}):([a-f0-9-]{36})$/;
+const mediaTypes=new Set(['audio/wav','audio/mpeg','audio/mp4','audio/ogg','audio/webm','audio/aac','audio/midi','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/msword','text/plain','application/xml','image/png','image/jpeg','image/webp']);
+type Asset={id:string;uploader_id:string;byte_size:number;mime_type:string;state:string};
+const assetKey=(workspace:string,id:string)=>workspace+'/'+id;
+function assetRefs(value:unknown,ids=new Set<string>()):Set<string>{
+ if(Array.isArray(value)){for(const v of value)assetRefs(v,ids);}
+ else if(value&&typeof value==='object'){
+  for(const [k,v] of Object.entries(value)){
+   if(['localFileId','instrumentSampleLocalId','scoreLocalId','localAudioId','coverLocalId'].includes(k)&&v!==undefined&&v!==null&&v!==''){
+    if(typeof v!=='string'||!assetPattern.test(v))fail(422,'music_media_unavailable');
+    ids.add(v as string);
+   }else if(v&&typeof v==='object')assetRefs(v,ids);
+  }
+ }
+ return ids;
+}
+async function validateAssetRefs(db:ProfileDatabase,project:Obj,id:string){
+ const refs=assetRefs(project);
+ if(!refs.size)return;
+ if(refs.size>500)return fail(413,'music_too_many_assets');
+ const rows=await db.prepare("SELECT id FROM net_music_assets WHERE workspace_id=? AND state='ready'").bind(id).all<{id:string}>();
+ const allowed=new Set(rows.results.map(r=>'r2:'+id+':'+r.id));
+ if([...refs].some(key=>!allowed.has(key)))return fail(422,'music_asset_not_found');
+}
+async function readMedia(request:Request){
+ const declared=Number(request.headers.get('content-length')||0);
+ if(declared>assetLimit)return fail(413,'music_asset_too_large');
+ if(!request.body)return fail(400,'music_asset_empty');
+ const reader=request.body.getReader(),chunks:Uint8Array[]=[];let total=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>assetLimit){await reader.cancel();return fail(413,'music_asset_too_large');}chunks.push(value);}}
+ finally{reader.releaseLock();}
+ if(!total)return fail(400,'music_asset_empty');
+ const bytes=new Uint8Array(total);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.byteLength;}return bytes.buffer;
+}
+
 type Obj=Record<string,unknown>;
 type Role='owner'|'co-owner'|'active'|'passive';
 type Row={id:string;document:string;revision:number;owner_profile_id:string;role:Role};
@@ -25,9 +66,8 @@ function validate(value:unknown,id:string,email:string):Obj{
  if(projectFiles.length>300)return fail(413,'music_too_many_files');
  for(const f of projectFiles){
    if(!object(f)||typeof f.id!=='string'||typeof f.title!=='string'||!Array.isArray(f.sectionIds)||
-      !['lyrics','note','idea','score'].includes(String(f.kind))||
-      f.localFileId||f.externalUrl||f.instrumentSampleLocalId||f.renderedFromMidiId||
-      (object(f.drumSamples)&&Object.keys(f.drumSamples).length))return fail(422,'music_media_unavailable');
+      !['lyrics','note','idea','score','audio','track','document'].includes(String(f.kind))||
+      f.externalUrl)return fail(422,'music_media_unavailable');
    if(f.musicEvents!==undefined){
      if(!Array.isArray(f.musicEvents)||f.musicEvents.length>16000)return fail(400,'invalid_music_notes');
      for(const n of f.musicEvents){
@@ -37,6 +77,7 @@ function validate(value:unknown,id:string,email:string):Obj{
      }
    }
  }
+ assetRefs(value);
  return value;
 }
 const encode=(value:Obj,ownerName:string,createdAt?:unknown)=>{
@@ -53,7 +94,7 @@ const accessSql="SELECT w.id,w.document,w.revision,w.owner_profile_id,CASE WHEN 
 const editCondition="(owner_profile_id=? OR EXISTS (SELECT 1 FROM net_music_memberships m WHERE m.workspace_id=net_music_workspaces.id AND m.profile_id=? AND m.status='accepted' AND m.role IN ('co-owner','active')))";
 type Membership={id:string;profile_id:string;invited_by:string;role:Exclude<Role,'owner'>;status:string};
 
-export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
+export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,security:Security,requestId:string,bucket?:MusicBucket):Promise<Response>{
  try{
   const identity=await authenticate(request,security);
   const owner=await db.prepare("SELECT n.display_name,n.handle FROM net_identity_profiles n JOIN product_profiles p ON p.id=n.id AND p.user_id=n.user_id JOIN users u ON u.id=p.user_id WHERE n.id=? AND n.user_id=? AND p.product='network' AND p.status='active' AND u.account_status='active'").bind(identity.profile_id,identity.id).first<{display_name:string;handle:string}>();
@@ -88,6 +129,7 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
     const input=await readJson(request,limit);
     if(!object(input)||!object(input.project)||typeof input.project.id!=='string'||!/^music-[a-z0-9-]{1,80}$/.test(input.project.id))return fail(400,'invalid_music_project');
     const project=validate(input.project,input.project.id,identity.email);
+    if(assetRefs(project).size)return fail(422,'music_asset_not_found');
     const count=await db.prepare('SELECT COUNT(*) AS count FROM net_music_workspaces WHERE owner_profile_id=?').bind(identity.profile_id).first<{count:number}>();
     if((count?.count||0)>=100)return fail(409,'music_workspace_limit');
     const doc=encode(project,owner.display_name);
@@ -98,6 +140,36 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
   if(collection)return fail(405,'method_not_allowed');
   const row=await db.prepare(accessSql+' AND w.id=?').bind(viewer,viewer,viewer,id).first<Row>();
   if(!row)return fail(404,'music_workspace_not_found');
+  if(segments[4]==='assets'){
+    if(!bucket)return fail(503,'music_storage_unavailable');
+    if(method==='GET'&&segments.length===6){
+      const asset=await db.prepare("SELECT id,uploader_id,byte_size,mime_type,state FROM net_music_assets WHERE id=? AND workspace_id=? AND state='ready'").bind(segments[5],id).first<Asset>();
+      if(!asset)return fail(404,'music_asset_not_found');
+      const reference='r2:'+id+':'+asset.id;
+      // Unattached uploads remain visible only to their uploader.
+      if(asset.uploader_id!==viewer&&!assetRefs(JSON.parse(row.document)).has(reference))return fail(404,'music_asset_not_found');
+      const stored=await bucket.get(assetKey(id,asset.id));
+      if(!stored)return fail(404,'music_asset_not_found');
+      return new Response(stored.body,{headers:{'Content-Type':asset.mime_type,'Content-Length':String(stored.size),'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'attachment'}});
+    }
+    if(method!=='POST'||segments.length!==5)return fail(405,'method_not_allowed');
+    if(!canEdit(row.role))return fail(403,'music_edit_forbidden');
+    const mime=(request.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+    if(!mediaTypes.has(mime))return fail(415,'music_media_type_unsupported');
+    const bytes=await readMedia(request),assetId=crypto.randomUUID();
+    const reservation=await db.prepare("INSERT INTO net_music_assets(id,workspace_id,uploader_id,byte_size,mime_type) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM net_music_workspaces WHERE id=? AND "+editCondition+") AND (SELECT COALESCE(SUM(byte_size),0) FROM net_music_assets WHERE workspace_id=?)+?<=? AND (SELECT COUNT(*) FROM net_music_assets WHERE workspace_id=?)<500").bind(assetId,id,viewer,bytes.byteLength,mime,id,viewer,viewer,id,bytes.byteLength,workspaceQuota,id).run();
+    if(!reservation.success||reservation.meta?.changes!==1)return fail(409,'music_asset_quota_or_permission');
+    try{
+      await bucket.put(assetKey(id,assetId),bytes,{httpMetadata:{contentType:mime}});
+      const saved=await db.prepare("UPDATE net_music_assets SET state='ready' WHERE id=? AND workspace_id=? AND EXISTS (SELECT 1 FROM net_music_workspaces WHERE id=? AND "+editCondition+")").bind(assetId,id,id,viewer,viewer).run();
+      if(!saved.success||saved.meta?.changes!==1)throw Error('asset permission changed');
+    }catch{
+      // Retain the quota reservation if object cleanup itself fails.
+      try{await bucket.delete(assetKey(id,assetId));await db.prepare("DELETE FROM net_music_assets WHERE id=? AND workspace_id=?").bind(assetId,id).run();}catch{}
+      return fail(503,'music_asset_save_failed');
+    }
+    return Response.json({id:'r2:'+id+':'+assetId},{status:201});
+  }
   if(segments[4]==='members'){
     if(method==='GET'&&segments.length===5){
       const members=await db.prepare("SELECT n.id AS profileId,n.display_name AS displayName,n.handle,'owner' AS role,'accepted' AS status,'' AS id FROM net_music_workspaces w JOIN net_identity_profiles n ON n.id=w.owner_profile_id WHERE w.id=? UNION ALL SELECT n.id AS profileId,n.display_name AS displayName,n.handle,m.role,m.status,m.id FROM net_music_memberships m JOIN net_identity_profiles n ON n.id=m.profile_id WHERE m.workspace_id=? AND (m.status='accepted' OR (?=1 AND m.status='pending')) ORDER BY role").bind(id,id,canManage(row.role)?1:0).all<Obj>();
@@ -140,6 +212,7 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
   const original=JSON.parse(row.document);
   if(!object(input.project))return fail(400,'invalid_music_project');
   const project=validate({...input.project,ownerEmail:original.ownerEmail},id,original.ownerEmail);
+  await validateAssetRefs(db,project,id);
   // Client-supplied authorship is never trusted; unchanged files keep their last verified editor.
   const comparable=(f:Obj)=>{const {editedBy,editedByHandle,editedByAvatarUrl,editedByDemo,editedAt,...rest}=f;return JSON.stringify(rest);};
   const oldFiles=(original.files||[]) as Obj[];

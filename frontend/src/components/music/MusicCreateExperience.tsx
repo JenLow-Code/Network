@@ -168,7 +168,7 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
     setConverting(isMidiSource(file)&&!file.musicEvents?.length?file.id:'');
     setError('');
     try{
-      const audible=file.musicEvents?.length?file:isMidiSource(file)?await renderMidiSource(file):file;
+      const audible=file.musicEvents?.length?file:isMidiSource(file)?await renderMidiSource(file,project.id):file;
       const files=audible===file?project.files:[...project.files,audible];
       if(!existing){
         const created=makeWorkingVersion(audible,versions.length+1);
@@ -631,8 +631,8 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
         </View>
       </View>
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:9}}>
-        {button(recording?'Fermer l’enregistreur':'Enregistrement audio indisponible',()=>{
-          if(!recording){setError('Le stockage des prises audio n’est pas encore connecté.');return;}
+        {button(recording?'Fermer l’enregistreur':'Enregistrer une prise',()=>{
+          if(!recording&&Platform.OS!=='web'){setError('L’enregistrement est disponible depuis le navigateur web.');return;}
           if(recording&&unsavedRecording){setConfirmClose(true);return;}
           if(!recording){setRecordOrigin(timelineCursor);setPauseRequest(n=>n+1);
             metronome.stop();}
@@ -660,7 +660,7 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
         <Text style={{fontSize:12,lineHeight:19,color:theme.muted}}>
           La prise sera ajoutée automatiquement à cette version. Utilise un casque pour écouter les autres pistes.
         </Text>
-        <MusicAudioCapture timelineStartSeconds={recordOrigin}
+        <MusicAudioCapture projectId={project.id} timelineStartSeconds={recordOrigin}
           onDraftChange={setUnsavedRecording}
           backingPositionSeconds={timelineCursor}
           onStarted={at=>{

@@ -67,7 +67,7 @@ export function MusicWorkspaceScreen({project,update,tab,intent,error,showEditor
       })){
         navigate('create');return;
       }
-      const audible=file.musicEvents?.length?file:isMidiSource(file)?await renderMidiSource(file):file;
+      const audible=file.musicEvents?.length?file:isMidiSource(file)?await renderMidiSource(file,project.id):file;
       const files=audible===file?project.files:[...project.files,audible];
       const next=!existing?(()=>{
         const created=makeWorkingVersion(audible,music.versions.length+1);
@@ -122,7 +122,7 @@ export function MusicWorkspaceScreen({project,update,tab,intent,error,showEditor
             </Text>
           </View>
         </View>:null}
-      {!shared?<Text style={{fontSize:12,lineHeight:18,color:theme.muted}}>Les partitions et les textes sont conservés sur le serveur. L’import audio et le microphone restent indisponibles.</Text>:null}
+      {!shared?<Text style={{fontSize:12,lineHeight:18,color:theme.muted}}>Les partitions, textes et fichiers audio sont conservés dans ton espace privé. L’enregistrement et l’import sont disponibles sur le web.</Text>:null}
       {error ? <Text style={{color:'#B94D63',fontSize:12}}>{error}</Text> : null}
       {convertingMidi?<Text style={{fontSize:12,color:PINK}}>
         Conversion MIDI en prise WAV… L’original reste dans Capturer.

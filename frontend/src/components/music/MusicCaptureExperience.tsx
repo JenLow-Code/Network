@@ -323,7 +323,7 @@ export function MusicCaptureExperience({project,patch,onStartVersion,onUseFile,
       setBusy(true);setError('');
       void (async()=>{
         const added:MusicProjectFile[]=[];
-        for(const file of incoming)added.push(await importSongFile(file,project.originalLanguage));
+        for(const file of incoming)added.push(await importSongFile(file,project.originalLanguage,project.id));
         patch({files:[...files,...added]});
         setSelected(added[0].id);
       })().catch(e=>setError(e instanceof Error?e.message:'Import impossible.'))
@@ -434,11 +434,11 @@ export function MusicCaptureExperience({project,patch,onStartVersion,onUseFile,
         ]).map(item=><Pressable key={item.label}
           onPress={()=>{setActionsOpen(false);item.run();}}
           accessibilityRole="button" accessibilityLabel={item.label}
-          disabled={!['Écrire','Composer'].includes(item.label)||busy}
+          disabled={busy||Platform.OS!=='web'&&!['Écrire','Composer'].includes(item.label)}
           style={{flexGrow:1,flexBasis:compact?'29%':'18%',minWidth:96,
             minHeight:69,borderRadius:13,borderWidth:1,
             borderColor:theme.border,backgroundColor:theme.surface,
-            alignItems:'center',justifyContent:'center',gap:7,opacity:['Écrire','Composer'].includes(item.label)?1:.45}}>
+            alignItems:'center',justifyContent:'center',gap:7,opacity:busy||Platform.OS!=='web'&&!['Écrire','Composer'].includes(item.label)?.45:1}}>
           <Ionicons name={item.icon} size={21} color={PINK}/>
           <Text numberOfLines={1} style={{fontSize:10.5,fontWeight:'600',
             color:theme.foreground}}>{item.label}</Text>
@@ -468,7 +468,7 @@ export function MusicCaptureExperience({project,patch,onStartVersion,onUseFile,
           })}
         </View>
       </View>:null}
-      <MusicAudioCapture onSaved={addRecorded}
+      <MusicAudioCapture projectId={project.id} onSaved={addRecorded}
         onPaused={finishRecordingNavigation}
         onDraftChange={setUnsavedRecording}
         suggestedTitle={'Prise '+(files.filter(isAudio).length+1)}/>
