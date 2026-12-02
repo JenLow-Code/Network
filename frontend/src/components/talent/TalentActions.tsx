@@ -1,7 +1,7 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useRef,useState} from 'react';
 import {ActivityIndicator,Modal,Pressable,ScrollView,Text,TextInput,View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
-import {router} from 'expo-router';
+import {router,useFocusEffect} from 'expo-router';
 import {useApp} from '@/context/AppContext';
 import {useAppTheme} from '@/theme/AppTheme';
 import type {PersonPublication} from '@/domain/publication';
@@ -15,15 +15,16 @@ export function TalentActions({item}:{item:PersonPublication}){
  const [mode,setMode]=useState<'collaboration'|'recommend'|null>(null);
  const [note,setNote]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [request,setRequest]=useState<RequestState|null>(null),[loaded,setLoaded]=useState(false);
+ const [statusError,setStatusError]=useState(false),[retry,setRetry]=useState(0);
  const lock=useRef(false);
  const valid=item.source==='api'&&/^talent-[a-f0-9-]{36}$/i.test(item.id)&&!item.isOwner;
  const path='/api/publications/'+encodeURIComponent(item.id)+'/collaboration';
- useEffect(()=>{
-  let active=true;setLoaded(false);setRequest(null);setMode(null);setError('');setNote('');
+ useFocusEffect(React.useCallback(()=>{
+  let active=true;setLoaded(false);setStatusError(false);
   if(!valid)return;
-  void api<{request:RequestState|null}>(path,{auth:'required'}).then(r=>{if(active){setRequest(r.request);setLoaded(true);}}).catch(()=>{if(active)setLoaded(true);});
+  void api<{request:RequestState|null}>(path,{auth:'required'}).then(r=>{if(active){setRequest(r.request);setLoaded(true);}}).catch(()=>{if(active){setStatusError(true);setLoaded(true);}});
   return()=>{active=false;};
- },[path,valid]);
+ },[path,valid,retry]));
  if(!valid)return null;
  const contacts=contactInbox.items.filter(x=>x.status==='accepted'&&x.member.handle!==item.authorHandle);
  const open=(next:'collaboration'|'recommend')=>{setError('');setNote('');setMode(next);if(next==='recommend')void contactInbox.refresh();};
@@ -47,12 +48,12 @@ export function TalentActions({item}:{item:PersonPublication}){
   }catch{setError('Conversation indisponible. Vérifie que cette personne est toujours dans tes contacts.');}
   finally{lock.current=false;setBusy(false);}
  };
- const button=(label:string,action:()=>void,secondary=false,disabled=false)=><Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={action} style={{minHeight:52,borderRadius:9,paddingHorizontal:14,paddingVertical:12,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:8,backgroundColor:secondary?'#FFFFFF':magenta,borderWidth:1,borderColor:magenta,opacity:disabled?.65:1}}>
+ const button=(label:string,action:()=>void,secondary=false,disabled=false)=><Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={action} style={{minHeight:52,borderRadius:9,paddingHorizontal:14,paddingVertical:12,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:8,backgroundColor:secondary?'#FFFFFF':magenta,borderWidth:1,borderColor:magenta,opacity:disabled ? .65 : 1}}>
   {secondary?<Ionicons name="paper-plane-outline" size={16} color={magenta}/>:null}
   <Text style={{fontWeight:'700',fontSize:14,color:secondary?magenta:'#FFFFFF',flexShrink:1,textAlign:'center'}}>{label}</Text>
  </Pressable>;
  return <View style={{paddingTop:7,gap:8}}>
-  {button(!loaded?'Chargement…':request?.status==='pending'?'Demande envoyée':request?.status==='accepted'?'Collaboration acceptée':request?.status==='declined'?'Demande refusée':'Proposer une collaboration',()=>open('collaboration'),false,!loaded||!!request)}
+  {statusError?button('Réessayer le chargement',()=>setRetry(n=>n+1)):button(!loaded?'Chargement…':request?.status==='pending'?'Demande envoyée':request?.status==='accepted'?'Collaboration acceptée':request?.status==='declined'?'Demande refusée':'Proposer une collaboration',()=>open('collaboration'),false,!loaded||!!request)}
   {button('Recommander ce talent',()=>open('recommend'),true)}
   <Modal visible={!!mode} transparent animationType="fade" onRequestClose={close}>
    <View style={{flex:1,justifyContent:'center',padding:22,backgroundColor:'rgba(0,0,0,.55)'}}>
