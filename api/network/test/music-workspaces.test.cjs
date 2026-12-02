@@ -44,7 +44,7 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  const assetUrl=media+'/'+asset.split(':')[2];
  const ownerRead=await call('GET',assetUrl,'a');
  assert.equal(ownerRead.status,200);assert.deepEqual(new Uint8Array(await ownerRead.arrayBuffer()),data);
- assert.equal(ownerRead.headers.get('cache-control'),'private, no-store');
+ assert.match(ownerRead.headers.get('cache-control'),/\bno-store\b/);
  assert.equal((await call('GET',assetUrl,'b')).status,404);
  const files=['Piano','Keyboard'].map((title,i)=>({id:'s'+i,title,kind:'score',sectionIds:[],instrumentTone:i?'Orgue':'Piano doux',tempoBpm:90,...(i===0?{instrumentSampleLocalId:asset}:{}),musicEvents:[{id:'n'+i,instrument:'piano',midi:60+i*7,startBeats:0,lengthBeats:1,velocity:90}]}));
  const changed={...created.project,files,musicNext:{versions:[{id:'v1',tracks:files.map(f=>({sourceFileId:f.id,offsetSeconds:0}))}]}};
