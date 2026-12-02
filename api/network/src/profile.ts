@@ -280,7 +280,7 @@ export async function handleMemberProfile(request:Request,db:ProfileDatabase,sec
   if(!match)throw error(404,'profile_not_found');
   let handle:string;try{handle=decodeURIComponent(match[1]);}catch{throw error(404,'profile_not_found');}
   if(!handle||handle.length>160)throw error(404,'profile_not_found');
-  const row=await db.prepare("SELECT "+peerColumns+",n.bio,n.church_name,n.show_church FROM net_identity_profiles n "+peerJoin+" WHERE n.handle=? COLLATE NOCASE AND "+activeNetwork).bind(handle).first<ContactPeer&{bio:string;church_name:string|null;show_church:number}>();
+  const row=await db.prepare("SELECT "+peerColumns+",n.bio,n.church_name,n.show_church,n.discoverable FROM net_identity_profiles n "+peerJoin+" WHERE n.handle=? COLLATE NOCASE AND "+activeNetwork).bind(handle).first<ContactPeer&{bio:string;church_name:string|null;show_church:number;discoverable:number}>();
   if(!row)throw error(404,'profile_not_found');
   const self=row.id===identity.profile_id;
   const contact=self?null:await relation(db,identity.profile_id,row.id);
@@ -288,7 +288,7 @@ export async function handleMemberProfile(request:Request,db:ProfileDatabase,sec
   if(!self&&row.profile_visibility==='private'&&contact?.status!=='accepted'&&contact?.status!=='pending')throw error(404,'profile_not_found');
   const visible=row.profile_visibility!=='private';
   const talents=visible?(await db.prepare("SELECT id,name,level,description,can_teach,wants_to_learn,wants_tandem,source_language,target_language FROM net_profile_talents WHERE profile_id=? AND visibility IN ('public','members') ORDER BY created_at,id LIMIT 100").bind(row.id).all<TalentRow>()).results:[];
-  return Response.json({profile:{id:row.id,handle:row.handle,displayName:row.display_name,avatarUrl:visible?row.image:null,bio:visible?row.bio:'',church:visible&&row.show_church?row.church_name:null,city:null,isSelf:self,isDemo:false,featured:null,visibility:row.profile_visibility,contactStatus:contact?.status||'none',talents:talents.map(t=>({talentId:t.id,showcaseId:null,name:t.name,level:t.level,levelLabel:levelLabels[t.level]||null,illustration:talentIllustration(t.name),sourceLanguage:t.source_language,targetLanguage:t.target_language,description:t.description,experience:null,seeking:[t.can_teach?'Enseigner':null,t.wants_to_learn?'Apprendre':null,t.wants_tandem?'Tandem':null].filter(Boolean)}))}});
+  return Response.json({profile:{id:row.id,handle:row.handle,displayName:row.display_name,avatarUrl:visible?row.image:null,bio:visible?row.bio:'',church:visible&&row.show_church?row.church_name:null,city:null,isSelf:self,isDemo:false,featured:null,visibility:row.profile_visibility,discoverable:visible&&!!row.discoverable,contactStatus:contact?.status||'none',talents:talents.map(t=>({talentId:t.id,showcaseId:null,name:t.name,level:t.level,levelLabel:levelLabels[t.level]||null,illustration:talentIllustration(t.name),sourceLanguage:t.source_language,targetLanguage:t.target_language,description:t.description,experience:null,seeking:[t.can_teach?'Enseigner':null,t.wants_to_learn?'Apprendre':null,t.wants_tandem?'Tandem':null].filter(Boolean)}))}});
  }catch(e){const failure=e instanceof InputError?e:error(503,'profile_service_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
 }
 
