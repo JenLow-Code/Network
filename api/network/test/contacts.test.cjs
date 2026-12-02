@@ -18,6 +18,7 @@ test('contact codes and consent: real SQLite, two accounts, privacy and cross-pr
  raw.exec(readFileSync(process.env.NETWORK_CONTACT_SQL,'utf8'));
  raw.exec(readFileSync(process.env.NETWORK_PREFERENCES_SQL,'utf8'));
  raw.exec(readFileSync(process.env.NETWORK_CONVERSATIONS_SQL,'utf8'));
+ raw.exec(readFileSync(process.env.NETWORK_TALENT_COLLABORATION_SQL,'utf8'));
  raw.exec("INSERT INTO net_profile_talents(id,profile_id,name,name_key,level,visibility) VALUES('tal1','nb','Piano','piano',3,'members'),('tal2','nb','Chant','chant',4,'private')");
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
