@@ -118,6 +118,7 @@ export function MusicWorkspaceScreen({project,update,tab,intent,error,showEditor
             </Text>
           </View>
         </View>:null}
+      {!shared?<Text style={{fontSize:12,lineHeight:18,color:theme.muted}}>Les partitions et les textes sont conservés sur le serveur. L’import audio, le microphone et les invitations privées restent indisponibles.</Text>:null}
       {error ? <Text style={{color:'#B94D63',fontSize:12}}>{error}</Text> : null}
       {convertingMidi?<Text style={{fontSize:12,color:PINK}}>
         Conversion MIDI en prise WAV… L’original reste dans Capturer.
@@ -130,8 +131,7 @@ export function MusicWorkspaceScreen({project,update,tab,intent,error,showEditor
         showEditor={showEditor||!!shared} readOnly={!!shared}
         roleLabel={roleLabel}
         newVersionMode={!shared&&intent==='new-version'}
-        quickAction={!shared&&(intent==='write'||intent==='upload'||intent==='play'||
-          intent==='record')?intent:undefined}/> : null}
+        quickAction={!shared&&(intent==='write'||intent==='play')?intent:undefined}/> : null}
       {space==='create' ? <MusicCreateExperience project={project} patch={update}
         onCapture={()=>navigate('capture')}/> : null}
       {space==='collaborate' ?

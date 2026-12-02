@@ -631,7 +631,8 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
         </View>
       </View>
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:9}}>
-        {button(recording?'Fermer l’enregistreur':'Enregistrer une prise',()=>{
+        {button(recording?'Fermer l’enregistreur':'Enregistrement audio indisponible',()=>{
+          if(!recording){setError('Le stockage des prises audio n’est pas encore connecté.');return;}
           if(recording&&unsavedRecording){setConfirmClose(true);return;}
           if(!recording){setRecordOrigin(timelineCursor);setPauseRequest(n=>n+1);
             metronome.stop();}
@@ -703,8 +704,8 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
                 <Text style={{fontSize:14,fontWeight:'600',color:theme.foreground}}
                   numberOfLines={1}>{track.title}</Text>
                 <Text style={{fontSize:11,color:theme.muted}}>
-                  {track.instrument||'Piste'}{source?.durationSeconds?
-                    ' · '+formatMusicDuration(source.durationSeconds):''}
+                  {track.instrument||'Piste'}{musicSourceDuration(source)?
+                    ' · '+formatMusicDuration(musicSourceDuration(source)):''}
                 </Text>
               </Pressable>
               {tiny(track.muted?'volume-mute-outline':'volume-high-outline',
@@ -715,7 +716,7 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
             </View>
             <Text style={{fontSize:11,color:theme.muted}}>
               Position {musicStamp(track.offsetSeconds)} · Coupe
-              {musicStamp(track.trimStartSeconds||0)} – {musicStamp(track.trimEndSeconds??source?.durationSeconds??0)}
+              {musicStamp(track.trimStartSeconds||0)} – {musicStamp(track.trimEndSeconds??musicSourceDuration(source))}
             </Text>
             {source&&!source.mimeType?.startsWith('audio/')&&/\.midi?$/i.test(source.originalFilename||'')?
               <Text style={{fontSize:11,color:theme.muted}}>

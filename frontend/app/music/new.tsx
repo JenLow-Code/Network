@@ -91,7 +91,7 @@ export default function NewMusic(){
   };
   const modes:{id:StartMode;icon:keyof typeof Ionicons.glyphMap;label:string;detail:string}[]=[
     {id:'blank',icon:'create-outline',label:"Partir d'une idée",
-      detail:'Paroles et structure, à ton rythme.'},
+      detail:'Partitions, paroles et structure, à ton rythme.'},
     {id:'upload',icon:'cloud-upload-outline',label:'Importer un morceau',
       detail:'Ajoute une démo ou un mix déjà enregistré.'},
     {id:'record',icon:'mic-outline',label:'Enregistrer maintenant',
@@ -107,7 +107,7 @@ export default function NewMusic(){
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{
       ...workspaceCanvas(width),paddingTop:12,paddingBottom:95,gap:17}}>
       <PageHeader onBack={()=>router.replace('/music-hub')} title="Un nouveau morceau"/>
-      <Pressable onPress={selectCover} disabled={coverBusy} accessibilityRole="button"
+      <Pressable onPress={selectCover} disabled accessibilityRole="button" accessibilityState={{disabled:true}}
         accessibilityLabel={coverLocalId?'Changer la pochette':'Ajouter une pochette'}
         style={{flexDirection:'row',gap:13,alignItems:'center',paddingVertical:4}}>
         <View style={{width:92,height:92,borderRadius:16,overflow:'hidden',
@@ -120,7 +120,7 @@ export default function NewMusic(){
             {coverLocalId?'Changer la pochette':'Ajouter une pochette'}
           </Text>
           <Text style={{color:theme.muted,fontSize:11,lineHeight:18}}>
-            {coverBusy?'Enregistrement de l’image…':'Facultatif · JPG, PNG ou WebP'}
+            {coverBusy?'Enregistrement de l’image…':'Import de pochette indisponible pour le moment'}
           </Text>
         </View>
         <Ionicons name="add-circle-outline" color={pink} size={22}/>
@@ -163,8 +163,8 @@ export default function NewMusic(){
       <View style={{gap:8}}>
         <Text style={{color:theme.foreground,fontSize:12,fontWeight:'700'}}>Commencer avec</Text>
         <View style={{gap:9}}>
-          {modes.map(item=><Pressable key={item.id} onPress={()=>{setMode(item.id);setError('');}}
-            accessibilityRole="radio" accessibilityState={{checked:mode===item.id}}
+          {modes.map(item=><Pressable key={item.id} onPress={()=>{setMode(item.id);setError('');}} disabled={item.id!=='blank'}
+            accessibilityRole="radio" accessibilityState={{checked:mode===item.id,disabled:item.id!=='blank'}}
             style={{borderWidth:1,borderColor:mode===item.id?pink:theme.border,
               borderRadius:16,minHeight:105,paddingVertical:14,paddingHorizontal:15,
               backgroundColor:mode===item.id?theme.surface:theme.surface,gap:8}}>
@@ -174,7 +174,7 @@ export default function NewMusic(){
                 color={mode===item.id?pink:theme.muted}/>
             </View>
             <Text style={{color:theme.foreground,fontSize:14,fontWeight:'700'}}>{item.label}</Text>
-            <Text style={{color:theme.muted,fontSize:11,lineHeight:17}}>{item.detail}</Text>
+            <Text style={{color:theme.muted,fontSize:11,lineHeight:17}}>{item.id==='blank'?item.detail:'Indisponible · stockage audio non connecté.'}</Text>
           </Pressable>)}
         </View>
         {mode==='upload'?<View style={{gap:9}}>

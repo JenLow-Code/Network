@@ -262,17 +262,19 @@ function AccountMusicWorkspace({children,email,name}:{children:React.ReactNode;e
  const revisions=useRef(new Map<string,number>());
  const dirty=useRef(new Set<string>());
  const queue=useRef<Promise<void>>(Promise.resolve());
+ const loadingGeneration=useRef(0);
  const sync=(next:MusicProject[])=>{current.current=next;if(live.current)setItems(next);};
  useEffect(()=>{
    live.current=true;
+   const generation=++loadingGeneration.current;
    if(!email){setReady(true);return()=>{live.current=false;};}
    void api<{items:SavedProject[]}>(endpoint,{auth:'required'}).then(result=>{
-     if(!live.current)return;
+     if(!live.current||generation!==loadingGeneration.current)return;
      const own=result.items.filter(x=>x.project.ownerEmail.toLowerCase()===email.toLowerCase());
      revisions.current=new Map(own.map(x=>[x.project.id,x.revision]));
      sync(own.map(x=>x.project));setError(null);
-   }).catch(()=>{if(live.current)setError('Le serveur musical est indisponible.');})
-     .finally(()=>{if(live.current)setReady(true);});
+   }).catch(()=>{if(live.current&&generation===loadingGeneration.current)setError('Le serveur musical est indisponible.');})
+     .finally(()=>{if(live.current&&generation===loadingGeneration.current)setReady(true);});
    return()=>{live.current=false;};
  },[email]);
  const write=()=>{
