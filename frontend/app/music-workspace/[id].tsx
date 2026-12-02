@@ -14,7 +14,7 @@ const PINK='#CB245C';
 
 export default function MusicWorkspace() {
   const {id,tab,intent}=useLocalSearchParams<{id:string;tab?:Space;intent?:string}>();
-  const {items,patch,ready,error}=useMusicWorkspaces();
+  const {items,patch,ready,error,roles}=useMusicWorkspaces();
   const theme=useAppTheme();
   const project=items.find(item=>item.id===id);
   const [hasCollaborators,setHasCollaborators]=useState(false);
@@ -43,5 +43,5 @@ export default function MusicWorkspace() {
     <Nav/>
   </SafeAreaView>;
   return <MusicWorkspaceScreen key={project.id} project={project} update={value=>patch(project.id,value)}
-    tab={tab} intent={intent} error={error} showEditor={hasCollaborators}/>;
+    tab={tab} intent={intent} error={error} showEditor={hasCollaborators||roles[project.id]!=='owner'} privateRole={roles[project.id]}/>;
 }

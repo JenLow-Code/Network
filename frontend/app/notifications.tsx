@@ -36,6 +36,7 @@ export default function Notifications(){
        if(n.category==='contacts'&&n.actionable)router.push({pathname:'/space',params:{contacts:'1'}});
        else if(n.category==='contacts'&&n.actor?.handle&&n.relationStatus==='accepted')router.push({pathname:'/member/[name]',params:{name:n.actor.handle}});
        else if(n.type==='talent_collaboration_accepted'&&n.talentPublicationId)router.push({pathname:'/person/[name]',params:{name:n.talentPublicationId}});
+       else if(n.type==='music_invited')router.push('/music-hub');
      }
    }catch{setError('Action non confirmée. Réessaie.');void refreshFeed();}
    finally{lock.current=false;setBusy(null);}

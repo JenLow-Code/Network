@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { Nav } from '@/components/navigation/Nav';
 import { PageHeader } from '@/components/navigation/PageHeader';
+import {MusicPrivateInvitations} from '@/components/music/MusicPrivateCollaboration';
 import { MusicSongCard } from '@/components/music/MusicSongCard';
 import { MusicTile } from '@/components/music/MusicTile';
 import type { MusicCollaborator } from '@/components/music/MusicCollaboratorAvatars';
@@ -238,6 +239,7 @@ export default function MusicHub() {
       gap:narrow?30:37,
     }}>
       <PageHeader title="Musique"/>
+      <MusicPrivateInvitations/>
 
       <View style={{gap:17}}>
         <View style={{flexDirection:'row',justifyContent:'space-between',

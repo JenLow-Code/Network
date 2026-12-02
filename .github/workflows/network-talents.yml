@@ -16,14 +16,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: JenLow-Code/core
-          ref: 1e3346527b4eee20d255146da73c701a938067cd
+          ref: 8749c6c6596475f3bf0db07275f5c3745021e0e6
           path: .core
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npx --yes --package typescript@5.8.3 tsc --strict --target ES2022 --module commonjs --lib ES2022,DOM --outDir /tmp/network-talent-check api/network/src/index.ts api/network/src/profile.ts
-      - run: node --test api/network/test/talents.test.cjs api/network/test/contacts.test.cjs api/network/test/communication.test.cjs
+      - run: node --test api/network/test/talents.test.cjs api/network/test/contacts.test.cjs api/network/test/communication.test.cjs api/network/test/music-workspaces.test.cjs
         env:
           NETWORK_GATEWAY_JS: /tmp/network-talent-check/index.js
           NETWORK_TALENT_SQL: ${{ github.workspace }}/.core/database/network/0001_profile_talents.sql

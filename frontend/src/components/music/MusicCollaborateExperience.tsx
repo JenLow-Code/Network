@@ -8,10 +8,12 @@ import {MusicMissingTalentAction} from './MusicMissingTalentAction';
 import {api} from '@/lib/api/client';
 import type {MusicProject} from '@/domain/musicWorkspace';
 import {MusicMemberLink} from './MusicMemberLink';
+import {MusicPrivateMembers} from './MusicPrivateCollaboration';
+import type {PrivateMusicRole} from '@/domain/musicWorkspace';
 
 const PINK='#CB245C';
 type Props={project:MusicProject;patch:(changes:Partial<MusicProject>)=>void;
-  shared?:SharedWorkspaceAccess};
+  shared?:SharedWorkspaceAccess;privateRole?:PrivateMusicRole};
 export type MusicWorkspaceRole='owner'|'co-owner'|'active'|'passive'|'collaborator';
 export const musicWorkspaceRoleLabel=(role:MusicWorkspaceRole):string=>({
   owner:'Propriétaire',
@@ -27,7 +29,7 @@ type Proposal=CollaborationRequest&{trackPublicationId:string};
 export type WorkspaceCollaborator={id:string;role:MusicWorkspaceRole;
   displayName:string;handle?:string|null;avatarUrl?:string|null};
 
-export function MusicCollaborateExperience({project,patch,shared}:Props){
+export function MusicCollaborateExperience({project,patch,shared,privateRole}:Props){
   const theme=useAppTheme();
   const [proposals,setProposals]=useState<Proposal[]>([]);
   const [fetchedCollaborators,setCollaborators]=useState<WorkspaceCollaborator[]>([]);
@@ -106,8 +108,9 @@ export function MusicCollaborateExperience({project,patch,shared}:Props){
       Number(a.status==='submitted'&&a.reviewState!=='archived')||
     Number(a.reviewState==='archived')-Number(b.reviewState==='archived')||
     b.createdAt.localeCompare(a.createdAt));
+  if(!shared&&privateRole==='passive')return <MusicPrivateMembers projectId={project.id} role={privateRole}/>;
   return <View style={{gap:18}}>
-    <View style={{gap:11}}>
+    {!shared&&privateRole?<MusicPrivateMembers projectId={project.id} role={privateRole}/>:<View style={{gap:11}}>
       <View style={{flexDirection:'row',alignItems:'baseline',gap:9}}>
         <Text style={{fontSize:17,fontWeight:'700',color:theme.foreground}}>
           Collaborateurs
@@ -122,7 +125,7 @@ export function MusicCollaborateExperience({project,patch,shared}:Props){
       {(shared?.rosterUnavailable||rosterUnavailable)?<Text style={{fontSize:11,color:theme.muted}}>
         Liste complète indisponible jusqu’à la mise à jour de l’API.
       </Text>:null}
-    </View>
+    </View>}
     {shared? <>{shared.proposals?.length?<View style={{gap:10}}>
       <Text style={{fontSize:17,fontWeight:'700',color:theme.foreground}}>Contributions acceptées</Text>
       {shared.proposals.map(proposal=><View key={proposal.id} style={{gap:5,paddingVertical:9,borderBottomWidth:1,borderColor:theme.border}}>
@@ -223,7 +226,7 @@ export function MusicCollaborateExperience({project,patch,shared}:Props){
       </View>)}
 
     </View>:null}
-    <View style={{gap:8,paddingTop:5}}><Text style={{fontSize:12,color:theme.muted}}>Les invitations à ce projet seront disponibles lorsque le service serveur sera connecté.</Text></View>
+    {!privateRole?<View style={{gap:8,paddingTop:5}}><Text style={{fontSize:12,color:theme.muted}}>Les invitations à ce projet seront disponibles lorsque le service serveur sera connecté.</Text></View>:null}
     {error?<Text style={{fontSize:12,lineHeight:18,color:'#B64B61'}}>{error}</Text>:null}
     </>}
   </View>;

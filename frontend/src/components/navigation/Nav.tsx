@@ -39,7 +39,7 @@ export function Nav({ placement = 'page' }: { placement?: 'page' | 'desktop' | '
   const [dreamTreeOpen,setDreamTreeOpen]=useState(true);
   const params=useGlobalSearchParams<{view?:string;section?:string;focus?:string;tab?:string;intent?:string}>();
   const {items:dreams}=useDreams();
-  const {items:musicProjects,patch:patchMusic}=useMusicWorkspaces();
+  const {items:musicProjects,patch:patchMusic,roles:musicRoles}=useMusicWorkspaces();
   const {project:sharedProject}=useSharedMusicNavigation();
   const [songTreeOpen,setSongTreeOpen]=useState(true);
   const [captureTreeOpen,setCaptureTreeOpen]=useState(false);
@@ -62,6 +62,7 @@ export function Nav({ placement = 'page' }: { placement?: 'page' | 'desktop' | '
   const currentSong=isSharedSong?(sharedProject?.id===decodeURIComponent(segments[1]||'')?sharedProject:undefined):
     songId?musicProjects.find(song=>song.id===decodeURIComponent(songId)):undefined;
   const songState=currentSong?musicNextState(currentSong):null;
+  const passiveSong=!!currentSong&&musicRoles[currentSong.id]==='passive';
   useEffect(()=>setCaptureTreeOpen(false),[currentSong?.id]);
   const activeVersion=songState?.versions.find(v=>v.id===songState.activeVersionId)
     ||songState?.versions[0];
@@ -88,7 +89,7 @@ export function Nav({ placement = 'page' }: { placement?: 'page' | 'desktop' | '
   },[placement,desktop,isSharedSong,currentSong?.id,publishedKey,path,params.tab]);
   const openMusicArea=(tab:'capture'|'create'|'collaborate',
     intent?:'new-version'|'write'|'upload'|'play'|'record')=>{
-    if(!currentSong)return;
+    if(!currentSong||passiveSong&&intent)return;
     if(isSharedSong){if(!intent)router.replace({pathname:'/music-collaboration/[id]',params:{id:currentSong.id,tab}});return;}
     router.replace({pathname:'/music-workspace/[id]',
       params:{id:currentSong.id,tab,...(intent?{intent}:{})}});
@@ -115,7 +116,7 @@ export function Nav({ placement = 'page' }: { placement?: 'page' | 'desktop' | '
     }
   };
   const openMusicVersion=(versionId:string)=>{
-    if(isSharedSong||!currentSong||!songState)return;
+    if(isSharedSong||passiveSong||!currentSong||!songState)return;
     patchMusic(currentSong.id,{musicNext:{...songState,activeVersionId:versionId}});
     openMusicArea('create');
   };
@@ -331,11 +332,11 @@ export function Nav({ placement = 'page' }: { placement?: 'page' | 'desktop' | '
                     <Ionicons name="mic-outline" size={16} color={theme.foreground}/>
                     <Text style={{fontSize:11,fontWeight:'700',color:theme.foreground}}>Capturer</Text>
                   </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel={captureTreeOpen?'Replier les actions de Capturer':'Afficher les actions de Capturer'} accessibilityState={{expanded:captureTreeOpen}} onPress={()=>setCaptureTreeOpen(open=>!open)} style={{width:36,minHeight:36,alignItems:'center',justifyContent:'center'}}>
+                  {!passiveSong?<Pressable accessibilityRole="button" accessibilityLabel={captureTreeOpen?'Replier les actions de Capturer':'Afficher les actions de Capturer'} accessibilityState={{expanded:captureTreeOpen}} onPress={()=>setCaptureTreeOpen(open=>!open)} style={{width:36,minHeight:36,alignItems:'center',justifyContent:'center'}}>
                     <Ionicons name={isSharedSong?(captureTreeOpen?'chevron-up':'chevron-down'):(captureTreeOpen?'remove':'add')} size={isSharedSong?15:19} color={theme.muted}/>
-                  </Pressable>
+                  </Pressable>:null}
                   </View>
-                  {captureTreeOpen?([
+                  {captureTreeOpen&&!passiveSong?([
                     {key:'thought',title:'Pensées',icon:'chatbubble-ellipses-outline' as const},
                     {key:'record',title:'Son',icon:'mic-outline' as const},
                     {key:'doc',title:'Document',icon:'document-text-outline' as const},
@@ -384,7 +385,7 @@ export function Nav({ placement = 'page' }: { placement?: 'page' | 'desktop' | '
                         {songState?.versions.length||0}
                       </Text>
                     </Pressable>
-                    {!isSharedSong?<Pressable accessibilityRole="button"
+                    {!isSharedSong&&!passiveSong?<Pressable accessibilityRole="button"
                       accessibilityLabel="Nouvelle version"
                       onPress={()=>openMusicArea('capture','new-version')}
                       style={{minHeight:34,minWidth:24,alignItems:'center',
