@@ -66,7 +66,7 @@ export function PublicMemberProfileScreen({handle}:{handle:string}){
           {!!profile.bio&&<Text style={{fontSize:14,lineHeight:21,color:theme.muted,textAlign:'center',maxWidth:430}}>{profile.bio}</Text>}
           {!!profile.church&&<Text style={{fontSize:12,color:theme.muted,textAlign:'center'}}>{profile.church}</Text>}
         </View>
-        <CompactTalentRow talents={skills.map(skill=>({id:skill.id,name:skill.skill,level:skill.level,art:skill.instrument}))} onSelect={index=>setSelectedTalent(skills[index])}/>
+        <CompactTalentRow talents={skills.map(skill=>({id:skill.id,name:skill.skill,level:skill.level,art:skill.instrument}))} onSelect={index=>{const skill=skills[index];if(!skill)return;if(!self&&profile.discoverable&&/^talent-[a-f0-9-]{36}$/i.test(skill.id))router.push({pathname:'/person/[name]',params:{name:skill.id}});else setSelectedTalent(skill);}}/>
         <View style={{flexDirection:'row',justifyContent:'center',alignItems:'center',gap:8,flexWrap:'wrap'}}>
           {personalConnection?<View accessibilityLabel="Dans mon cercle" style={{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:9,minHeight:42}}>
             <Ionicons name="checkmark-circle-outline" size={17} color={theme.muted}/><Text style={{fontSize:12,color:theme.muted}}>Dans mon cercle</Text>
