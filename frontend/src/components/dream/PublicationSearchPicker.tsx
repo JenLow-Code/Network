@@ -33,7 +33,7 @@ export default function PublicationSearchPicker({selectedId,onSelect,onManual,on
    </Text>
    <View style={{flexDirection:'row',flexWrap:'wrap',
      justifyContent:'space-between',alignItems:'flex-start',gap:8}}>
-     {(discovery.state==='ready'?discovery.items:[]).slice(0,40).map((item,index)=>
+     {(discovery.state==='ready'?discovery.items:[]).map((item,index)=>
        <Pressable key={item.id} onPress={()=>onSelect(item)}
          accessibilityRole="button" accessibilityLabel={'Sélectionner '+item.title}
          style={{width:'48.5%',borderRadius:11,overflow:'hidden',

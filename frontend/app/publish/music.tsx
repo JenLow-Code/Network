@@ -17,7 +17,7 @@ export default function MusicSubmission() {
   const workspaces=useMusicWorkspaces();
   const project=workspaces.items.find(x=>x.id===workspaceId&&workspaces.roles[x.id]==='owner');
   const [asset,setAsset]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
-  const files=(project?.files||[]).filter(f=>(f.kind==='audio'||f.kind==='track')&&/^r2:music-[a-z0-9-]+:[a-f0-9-]{36}$/.test(f.localFileId||'')&&/^audio\/(wav|mpeg|mp4|ogg|webm|aac)$/.test(f.mimeType||''));
+  const files=(project?.files||[]).filter(f=>(f.kind==='audio'||f.kind==='track')&&/^r2:music-[a-z0-9-]+:[a-f0-9-]{36}$/.test(f.localFileId||'')&&(!f.mimeType||/^audio\/(wav|mpeg|mp4|ogg|webm|aac)$/.test(f.mimeType)));
   const [title, setTitle] = useState(project?.title||''),
     [creator, setCreator] = useState(project?.ownerName||''),
     [source, setSource] = useState(''),
