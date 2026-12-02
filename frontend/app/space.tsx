@@ -15,6 +15,7 @@ import { FireHeader } from '@/components/fire/FireHeader';
 import { useLocale } from '@/i18n/locale';
 import {workspaceCanvas,WORKSPACE_TITLE_GAP} from '@/theme/workspaceLayout';
 import { useAppTheme } from '@/theme/AppTheme';
+import {parseTalentRecommendation} from '@/domain/talentRecommendation';
 
 type Kind = 'All'|'Chats'|'Collabs'|'Lessons';
 export default function Space() {
@@ -41,11 +42,11 @@ export default function Space() {
           {state==='loading'?<Text style={{color:theme.muted}}>Chargement…</Text>:state==='error'?<Text style={{color:theme.muted}}>Conversations indisponibles actuellement.</Text>:!visible.length?<Text style={{color:theme.muted}}>Aucune conversation dans cette catégorie.</Text>:null}
           {visible.map(item=><Pressable key={item.id}
             onPress={()=>router.push({pathname:'/chat/[id]',params:{id:item.id}})}
-            style={{paddingHorizontal:14,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:10,minHeight:65}}>
+            style={{paddingHorizontal:14,paddingVertical:12,flexDirection:'row',alignItems:'center',gap:10,minHeight:65,borderWidth:1,borderColor:theme.border,borderRadius:10,backgroundColor:theme.surface,marginBottom:8}}>
             {item.members?.[0]?.avatarUrl?<Image source={{uri:item.members[0].avatarUrl}} style={{width:39,height:39,borderRadius:20}}/>:<Avatar size={39}/>}
             <View style={{flex:1}}>
               <Text style={{color:theme.foreground,fontWeight:'700',fontSize:12}}>{item.title||'Conversation'}</Text>
-              {!!item.lastMessage?.preview&&<Text style={{fontSize:11,color:theme.muted,marginTop:4}}>{item.lastMessage.preview}</Text>}
+              {!!item.lastMessage?.preview&&<Text numberOfLines={2} style={{fontSize:11,color:theme.muted,marginTop:4}}>{parseTalentRecommendation(item.lastMessage.preview)||item.lastMessage.preview.includes('https://network.jenlow.net/person/talent-')?'Talent recommandé':item.lastMessage.preview}</Text>}
             </View>
             {!!item.unread&&<Text style={{fontSize:11,color:theme.muted}}>{item.unread}</Text>}
             <Ionicons name="chevron-forward" size={18} color={theme.muted}/>

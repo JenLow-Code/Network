@@ -49,6 +49,7 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
   const [contextTitle,setContextTitle] = useState(direct?'':sectionTitle||'');
   const [title,setTitle] = useState('Conversation');
   const [items,setItems] = useState<MusicChatMessage[]>([]);
+  const confirmedMessages=useRef(new Map<string,MusicChatMessage>());
   const initialDraft=direct&&typeof draft==='string'?draft.slice(0,4000):'';
   const initialRecommendation=parseTalentRecommendation(initialDraft);
   const [recommendationId,setRecommendationId]=useState(initialRecommendation?.id||'');
@@ -64,7 +65,8 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
     const result=await api<{items:MusicChatMessage[]}>('/api/conversations/'+encodeURIComponent(conversationId)+'/messages?limit=100',{auth:'required'});
     if(!alive.current||revision!==loadRevision.current)return;
     const rows=result.items||[];
-    setItems(rows.slice().reverse());
+    for(const row of rows)confirmedMessages.current.delete(row.id);
+    setItems([...rows.slice().reverse(),...confirmedMessages.current.values()]);
     setError('');
     const newest=rows[0]?.seq;
     if(focused.current&&typeof newest==='number'&&AppState.currentState!=='background'&&AppState.currentState!=='inactive'&&(Platform.OS!=='web'||typeof document==='undefined'||!document.hidden)){
@@ -87,7 +89,7 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
     const clientMessageId=retryMessage.current?.body===body?retryMessage.current.id:'msg-'+Date.now()+'-'+Math.random().toString(36).slice(2,10);
     retryMessage.current={body,id:clientMessageId};
     try {
-      await api('/api/conversations/' + encodeURIComponent(conversationId) + '/messages',{
+      const sent=await api<{message?:{id?:string}} >('/api/conversations/' + encodeURIComponent(conversationId) + '/messages',{
         method:'POST',auth:'required',body:{
           type:'text',body,clientMessageId,
           ...(!direct&&contextId&&contextTitle?{musicSectionId:contextId,musicSectionTitle:contextTitle}:{}),
@@ -95,6 +97,13 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
       });
       retryMessage.current=null;
       if(!alive.current)return;
+      // Keep the sent attachment visible immediately after a confirmed write.
+      if(direct&&sent?.message?.id){
+        const saved={id:sent.message.id,body,sentAt:new Date().toISOString(),mine:true};
+        confirmedMessages.current.set(saved.id,saved);
+        setItems(prev=>prev.some(item=>item.id===saved.id)?prev:[...prev,saved]);
+        loadRevision.current++;
+      }
       setInput('');setRecommendationId('');
       setContextId('');setContextTitle('');
       void refreshMessages();

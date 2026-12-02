@@ -64,7 +64,7 @@ export function TalentActions({item}:{item:PersonPublication}){
    {recommendExpanded?<View style={{paddingHorizontal:14,paddingBottom:8}}>
     {contactInbox.refreshing&&!contacts.length?<ActivityIndicator color={magenta} style={{padding:14}}/>:null}
     <ScrollView nestedScrollEnabled style={{maxHeight:280}} keyboardShouldPersistTaps="handled">
-     {contacts.map(x=><Pressable key={x.id} onPress={()=>void recommend(x.member.handle)} disabled={!!openingContact} accessibilityRole="button" style={({pressed})=>({minHeight:53,paddingVertical:8,paddingHorizontal:3,borderTopWidth:1,borderColor:theme.border,flexDirection:'row',alignItems:'center',gap:11,opacity:openingContact&&openingContact!==x.member.handle ? .5 : pressed ? .72 : 1})}>
+     {contacts.map((x,index)=><Pressable key={x.id} onPress={()=>void recommend(x.member.handle)} disabled={!!openingContact} accessibilityRole="button" style={({pressed})=>({minHeight:53,paddingVertical:8,paddingHorizontal:3,borderTopWidth:index===0?0:1,borderColor:theme.border,flexDirection:'row',alignItems:'center',gap:11,opacity:openingContact&&openingContact!==x.member.handle ? .5 : pressed ? .72 : 1})}>
       {x.member.avatarUrl?<Image source={{uri:x.member.avatarUrl}} style={{width:34,height:34,borderRadius:17}}/>:<View style={{width:34,height:34,borderRadius:17,backgroundColor:theme.background,alignItems:'center',justifyContent:'center'}}><Ionicons name="person-outline" size={17} color={theme.muted}/></View>}
       <Text style={{flex:1,color:theme.foreground,fontSize:14,fontWeight:'500'}}>{x.member.displayName}</Text>
       {openingContact===x.member.handle?<ActivityIndicator size="small" color={theme.accent}/>:<Ionicons name="chevron-forward" size={16} color={theme.muted}/>}
