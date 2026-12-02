@@ -66,6 +66,9 @@ export type MusicPublication = PublicationBase & {
   /** Streaming URL from the API; when absent the bundled demo clip `audioIndex` plays. */
   audioUrl?: string;
   songAuthor: string;
+  sourceUrl?:string;
+  rights?:string;
+  credits?:string;
   lyrics?: { time: number; text: string }[];
   description: string;
   /** Explicit musical collaborators being sought; absent means no verified request. */

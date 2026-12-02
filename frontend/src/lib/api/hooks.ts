@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {useFocusEffect} from 'expo-router';
 import type { Publication } from '@/domain/publication';
 import { api, ApiRequestError } from './client';
 import {isRetiredFixture} from './realRecords';
@@ -10,7 +11,7 @@ export const cachedPublication = (id: string) => cache.get(id);
 export type LoadState = 'loading' | 'ready' | 'error';
 
 /** Discovery only displays records returned by the authenticated application API. */
-export function useDiscovery(params: { type?: string; q?: string } = {}) {
+export function useDiscovery(params: { type?: string; q?: string; includeMine?:boolean } = {}) {
   const [items, setItems] = useState<Publication[]>([]);
   const [state, setState] = useState<LoadState>('loading');
   const [error, setError] = useState<string | null>(null);
@@ -20,6 +21,7 @@ export function useDiscovery(params: { type?: string; q?: string } = {}) {
   const query = new URLSearchParams();
   if (params.type) query.set('type', params.type);
   if (params.q) query.set('q', params.q);
+  if(params.includeMine)query.set('includeMine','1');
   const key = query.toString();
 
   const load = useCallback(async () => {
@@ -61,10 +63,7 @@ export function useDiscovery(params: { type?: string; q?: string } = {}) {
     }
   }, [cursor, key]);
 
-  useEffect(() => {
-    void load();
-    return () => { requestId.current++; };
-  }, [load]);
+  useFocusEffect(useCallback(()=>{void load();return()=>{requestId.current++;};},[load]));
 
   return { items, state, error, retry: load, loadMore, hasMore: !!cursor };
 }
@@ -124,10 +123,11 @@ export function useMemberProfile(handle: string | undefined) {
       // private workspace or let an unavailable publication service hide a profile.
       if(projected.visibility==='private'){setPublicationsState('ready');return;}
       try{
-        const feed=await api<{items:ApiFeedItem[]}>(`/api/users/${encodeURIComponent(handle)}/publications?limit=50`,{auth:'required'});
+        const feed=await api<{items:ApiFeedItem[];featuredId?:string|null}>(`/api/users/${encodeURIComponent(handle)}/publications?limit=50`,{auth:'required'});
         if(id!==requestId.current)return;
         const mapped=toPublications(feed.items.filter(item=>!item.locked&&item.visibility!=='private'&&(!projected.isSelf||item.visibility==='public')));
         mapped.forEach(x=>cache.set(x.id,x));
+        setProfile({...projected,featured:feed.items.find(item=>item.id===feed.featuredId&&!item.locked&&item.visibility!=='private')||null});
         setPosts(mapped);setPublicationsState('ready');
       }catch{if(id===requestId.current)setPublicationsState('error');}
     }catch(e){

@@ -1,4 +1,5 @@
 import React from 'react';
+import {Linking,Pressable,Text} from 'react-native';
 import { DetailInfoSection } from '@/components/detail/DetailMoreDrawer';
 import { FullMusicLyrics } from '@/components/music/MusicLyrics';
 import type { MusicPublication } from '@/domain/publication';
@@ -11,6 +12,9 @@ import type { MusicPublication } from '@/domain/publication';
 export function MusicMoreDetails({item}:{item:MusicPublication}){
   return <>
     <DetailInfoSection title="À propos du morceau" text={item.description}/>
+    {item.sourceUrl?<Pressable accessibilityRole="link" onPress={()=>void Linking.openURL(item.sourceUrl!)}><Text style={{color:'#CB245C',paddingVertical:12}}>Écouter sur la source officielle ↗</Text></Pressable>:null}
+    {item.rights?<DetailInfoSection title="Autorisation de partage" text={item.rights}/>:null}
+    {item.credits?<DetailInfoSection title="Crédits" text={item.credits}/>:null}
     {!!item.requestedTalents?.length&&
       <DetailInfoSection title="Talents recherchés"
         text={item.requestedTalents.join(' · ')}/>}

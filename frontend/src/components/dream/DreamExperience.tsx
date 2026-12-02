@@ -356,7 +356,7 @@ export default function DreamExperience({
     {editingBlock?<Action secondary label="Supprimer ce bloc" onPress={()=>{patch(dream.id,{blocks:blocks.filter(b=>b.id!==editingBlock)});setPicker(false);setEditingBlock(null);}}/>:null}
    </View>:null}
    {editing && !historical && !picker ? <Action label="+ Ajouter un bloc" onPress={()=>{setBlockKind('text');setEditingBlock(null);setPicker(true);}}/>:null}
-   {!historical ? <Action label="Faire germer cette aspiration" onPress={()=>confirm('Faire germer','Ton aspiration deviendra publique. Tu pourras toujours retrouver tes inspirations dans son histoire.',()=>{patch(dream.id,{visibility:'public'});advance(dream.id);})}/> : null}
+   {!historical ? <Action label="Faire germer cette aspiration" onPress={()=>confirm('Faire germer','Ton aspiration deviendra publique. Tu pourras toujours retrouver tes inspirations dans son histoire.',()=>{void advance(dream.id).catch(()=>{});})}/> : null}
   </> : null}
   {phase==='Initiation' ? <>
    <View style={{alignItems:'flex-end',marginTop:-10,marginBottom:4}}>
@@ -513,7 +513,7 @@ export default function DreamExperience({
        destructiveLabel="Arracher"
        onDestructive={()=>confirm('Arracher cette plante ?',
          'Cette action supprimera définitivement cette aspiration et ses données sur cet appareil.',
-         ()=>{remove(dream.id);router.replace('/my-space');})}
+         ()=>{void remove(dream.id).then(()=>router.replace('/my-space')).catch(()=>{});})}
      />
    ):null}
   </> : null}
@@ -715,7 +715,7 @@ export default function DreamExperience({
         destructiveLabel="Arracher cette plante"
         onDestructive={()=>confirm('Arracher cette plante ?',
           'Cette action supprimera définitivement cette aspiration et ses données sur cet appareil.',
-          ()=>{remove(dream.id);router.replace('/my-space');})}
+          ()=>{void remove(dream.id).then(()=>router.replace('/my-space')).catch(()=>{});})}
       />
     </View>:null}
   </>:null}
@@ -1156,7 +1156,7 @@ export default function DreamExperience({
  />:null}
  <DreamGoalDatePicker visible={goalDateDialog} initialDate={dream.goalDate}
    onCancel={()=>setGoalDateDialog(false)}
-   onConfirm={date=>{setGoalDateDialog(false);setGoalAndGrow(dream.id,date);}}/>
+   onConfirm={date=>{void setGoalAndGrow(dream.id,date).then(()=>setGoalDateDialog(false)).catch(()=>{});}}/>
  <Modal visible={resourceDialog} transparent animationType="fade" onRequestClose={()=>setResourceDialog(false)}>
    <View style={{flex:1,justifyContent:'center',padding:18,backgroundColor:'rgba(0,0,0,0.5)'}}>
      <Pressable style={{position:'absolute',top:0,bottom:0,left:0,right:0}} onPress={()=>setResourceDialog(false)}/>

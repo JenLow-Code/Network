@@ -18,7 +18,7 @@ export default function SemenceStudio({dream,onBack,onNavigate}:{
 }){
  const theme=useAppTheme();
  const {width}=useWindowDimensions();
- const {patch,advance,remove}=useDreams();
+ const {advance,remove}=useDreams();
  const [confirm,setConfirm]=useState(false);
  const [shareIds,setShareIds]=useState<string[]|null>(null);
  const [shareOpen,setShareOpen]=useState(false);
@@ -26,7 +26,7 @@ export default function SemenceStudio({dream,onBack,onNavigate}:{
  const ws=workspaceLayout(width);
  const accent='#B88962';
  const uproot=()=>{
-   const run=()=>{remove(dream.id);router.replace('/my-space');};
+   const run=()=>{void remove(dream.id).then(()=>router.replace('/my-space')).catch(()=>{});};
    const title='Arracher cette semence ?';
    const description='Cette action supprimera définitivement cette semence et son contenu sur cet appareil.';
    if(Platform.OS==='web'&&typeof window!=='undefined'){
@@ -50,8 +50,7 @@ export default function SemenceStudio({dream,onBack,onNavigate}:{
          En Germination, ton aspiration devient publique. Tes carnets personnels restent privés.
        </Text>
        <Pressable accessibilityRole="button"
-         onPress={()=>{patch(dream.id,{visibility:'public'});
-           advance(dream.id);setConfirm(false);onBack();}}
+         onPress={()=>{void advance(dream.id).then(()=>{setConfirm(false);onBack();}).catch(()=>{});}}
          style={{minHeight:48,marginTop:12,paddingHorizontal:17,paddingVertical:12,
            borderRadius:12,alignItems:'center',justifyContent:'center',
            backgroundColor:'#A1BA44'}}>

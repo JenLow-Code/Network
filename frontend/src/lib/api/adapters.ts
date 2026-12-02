@@ -50,6 +50,10 @@ export type ApiFeedItem = {
   // music
   description?: string | null;
   songAuthor?: string | null;
+  sourceUrl?:string|null;
+  rights?:string|null;
+  credits?:string|null;
+  requestedTalents?:string[];
   playback?: { url: string | null; appAsset: string | null };
   lyrics?: { time: number; text: string }[];
   // talent
@@ -148,6 +152,7 @@ export function toPublication(item: ApiFeedItem): Publication | null {
         audioUrl: item.playback?.url ?? undefined,
         songAuthor: item.songAuthor || 'Auteur non renseigné',
         lyrics: item.lyrics,
+        sourceUrl:item.sourceUrl??undefined,rights:item.rights??undefined,credits:item.credits??undefined,requestedTalents:item.requestedTalents,
         description: item.description ?? '',
         image: url(item.cover),
         imageAlt: item.title ?? '',

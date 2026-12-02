@@ -7,6 +7,7 @@ import { publishSemenceSnapshot, explainSemencePublishError,
   type PublishedSemence, type Visibility } from './SemencePublishActions';
 import PublishedSemenceCard from './PublishedSemenceCard';
 import { router } from 'expo-router';
+import {useDreams} from '@/domain/dreamRepository';
 
 const BROWN='#A5713D';
 const escapeHtml=(s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;')
@@ -73,6 +74,7 @@ export default function SemenceShare({dream,initialIds,onClose}:{
  const [notice,setNotice]=useState('');
  const [stage,setStage]=useState<'select'|'preview'|'success'>('select');
  const [visibility,setVisibility]=useState<Visibility>('public');
+ const {flush}=useDreams();
  const [publishing,setPublishing]=useState(false);
  const [publishError,setPublishError]=useState('');
  const [published,setPublished]=useState<PublishedSemence|null>(null);
@@ -86,6 +88,7 @@ export default function SemenceShare({dream,initialIds,onClose}:{
    if(publishing||!picked.length)return;
    setPublishing(true);setPublishError('');
    try{
+     if(!await flush())throw new Error('Enregistre tes modifications avant de publier.');
      const created=await publishSemenceSnapshot(dream,picked,visibility);
      setPublished(created);setStage('success');
    }catch(e){setPublishError(explainSemencePublishError(e));}

@@ -24,10 +24,11 @@ export default function Bible() {
   const { verse, id } = useLocalSearchParams<{ reference: string; verse?: string; id?: string }>();
   const remote = usePublication(id);
   const discovery = useDiscovery();
-  const chapterTexts: string[] = remote.detail?.chapter?.verses?.map((v: { text: string }) => v.text) ?? [];
+  const chapterTexts: string[] = [];
+  for(const v of remote.detail?.chapter?.verses??[])if(Number.isInteger(v.number)&&v.number>0&&v.number<=200)chapterTexts[v.number-1]=v.text;
   const selected = Math.max(1, Math.min(chapterTexts.length || 1, Number(verse || 6) || 6));
   const post = remote.item?.type === 'bible' ? (remote.item as BiblePublication) : undefined;
-  const shared = Math.max(1, Math.min(chapterTexts.length || 1, post?.highlightedVerse || selected));
+  const shared = post?.highlightedVerse || selected;
   const theme = useAppTheme();
   const { width: viewportWidth } = useWindowDimensions();
   const ws=workspaceLayout(viewportWidth);

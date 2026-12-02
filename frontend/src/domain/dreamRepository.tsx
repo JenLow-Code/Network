@@ -1,4 +1,10 @@
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import {Alert,Platform} from 'react-native';
+import {useAuth} from '@/context/AuthProvider';
+import {api} from '@/lib/api/client';
+import {growthResourceEvents} from './growthTimeline';
+import {habitDayKey} from './habitProgress';
+import {flowerPersonalMoments,flowerSourceMoments} from './flowerMoments';
 import type { DreamEntry, DreamBlock, DreamResource, DreamHabit, DreamMilestone, FlowerDraft } from './dreamWorkspace';
 
 type Repo = {
@@ -10,6 +16,7 @@ type Repo = {
   createPersisted: (data: { title: string; summary: string; image: string; needs: string[] }) => Promise<string>;
   /** Saves a new cover only if the account workspace confirms the write. */
   setCoverImage: (dreamId: string, image: string) => Promise<void>;
+  flush: () => Promise<boolean>;
   personalHabits: DreamHabit[];
   setPersonalHabits: (habits: DreamHabit[]) => void;
   detachHabit: (dreamId: string, habitId: string) => void;
@@ -24,14 +31,14 @@ type Repo = {
   /** Add only server-verified accepted names to the current unpublished draft. */
   setFlowerVerifiedTalentNames: (id: string, names: Record<string, string>) => void;
   /** Irreversible transition; achievement can precede the public testimony. */
-  confirmFlower: (id: string, achievedOn: string) => void;
-  advance: (id: string) => void;
+  confirmFlower: (id: string, achievedOn: string) => Promise<void>;
+  advance: (id: string) => Promise<void>;
   complete: (
     id: string,
     comment: string,
     mediaType: 'audio' | 'photo' | 'video' | 'text',
     mediaUrl?: string,
-  ) => void;
+  ) => Promise<void>;
   patch: (id: string, changes: Partial<DreamEntry>) => void;
   appendBlock: (id: string, block: DreamBlock) => void;
   setResources: (id: string, resources: DreamResource[]) => void;
@@ -40,32 +47,75 @@ type Repo = {
   setGrowthLogPublication: (dreamId: string, logId: string, state: NonNullable<DreamMilestone['publicationState']>, serverEntryId?: string, shareRequestedOverride?: boolean) => void;
   transitionToGrowth: (id: string) => void;
   /** Explicit calendar confirmation records the date and starts Growth atomically. */
-  setGoalAndGrow: (id: string, date: string) => void;
-  remove: (id: string) => void;
+  setGoalAndGrow: (id: string, date: string) => Promise<void>;
+  remove: (id: string) => Promise<void>;
 };
 const Context = createContext<Repo | null>(null);
-// Existing browser data is preserved but never loaded into the production UI.
-const unavailable = 'Le serveur des aspirations n’est pas encore disponible.';
-const rejectMutation = (): never => { throw new Error(unavailable); };
-const rejectAsync = async (): Promise<never> => rejectMutation();
-const store: Repo = {
-  items: [], ready: true, storageError: unavailable, personalHabits: [],
-  createPersisted: rejectAsync, setCoverImage: rejectAsync,
-  setPersonalHabits: rejectMutation, detachHabit: rejectMutation,
-  create: rejectMutation, update: rejectMutation, add: rejectMutation,
-  setFlowerDraft: rejectMutation, setFlowerVerifiedTalentNames: rejectMutation,
-  confirmFlower: rejectMutation, advance: rejectMutation, complete: rejectMutation,
-  patch: rejectMutation, appendBlock: rejectMutation, setResources: rejectMutation,
-  setHabits: rejectMutation, addGrowthLog: rejectMutation,
-  setGrowthLogPublication: rejectMutation, transitionToGrowth: rejectMutation,
-  setGoalAndGrow: rejectMutation, remove: rejectMutation,
-};
+// The server owns every aspiration; private documents never enter the publication feed.
+type Saved={dream:DreamEntry;revision:number};
+const endpoint='/api/aspirations';
+const message=(e:unknown)=>{const code=(e as {code?:string})?.code;return code==='revision_conflict'?'Cette aspiration a changé sur un autre appareil. Recharge avant de modifier.':code==='profile_private'?'Rends ton profil visible avant de publier.':code==='aspiration_too_large'?'Cette aspiration contient trop de données ou de médias.':code==='invalid_publication_link'||code==='invalid_publication'?'Le contenu ou le média ne peut pas être enregistré.':'Enregistrement non confirmé. Réessaie avant de quitter.';};
 export const dreamStorageKey = (email: string) => 'jenlow.network.demo.dream.workspace.v1.' + (email || 'guest').toLowerCase();
-export function DreamProvider({ children }: { children: React.ReactNode }) {
-  return <Context.Provider value={store}>{children}</Context.Provider>;
+export function DreamProvider({children}:{children:React.ReactNode}){
+ const {user}=useAuth();
+ return <AccountDreams key={user?.id||'signed-out'} enabled={!!user}>{children}</AccountDreams>;
 }
-export function useDreams() {
-  const ctx = useContext(Context);
-  if (!ctx) throw new Error('DreamProvider is required');
-  return ctx;
+function AccountDreams({children,enabled}:{children:React.ReactNode;enabled:boolean}){
+ const [items,setItems]=useState<DreamEntry[]>([]),[ready,setReady]=useState(false),[storageError,setError]=useState<string|null>(null);
+ const live=useRef(false),current=useRef<DreamEntry[]>([]),revisions=useRef(new Map<string,number>()),dirty=useRef(new Set<string>()),queue=useRef<Promise<void>>(Promise.resolve());
+ const sync=(next:DreamEntry[])=>{current.current=next;if(live.current)setItems(next);};
+ const notify=(e:unknown)=>{const m=message(e);if(live.current){setError(m);if(Platform.OS==='web'&&typeof window!=='undefined')window.alert(m);else Alert.alert('Aspiration',m);}return new Error(m);};
+ useEffect(()=>{live.current=true;let active=true;
+  if(!enabled){setReady(true);return()=>{active=false;live.current=false;};}
+  void api<{items:Saved[]}>(endpoint,{auth:'required'}).then(r=>{if(active){revisions.current=new Map(r.items.map(x=>[x.dream.id,x.revision]));sync(r.items.map(x=>x.dream));}}).catch(()=>{if(active)setError('Le serveur des aspirations est indisponible.');}).finally(()=>{if(active)setReady(true);});
+  return()=>{active=false;live.current=false;};
+ },[enabled]);
+ const get=(id:string)=>{const d=current.current.find(x=>x.id===id);if(!d||!live.current)throw Error('Aspiration indisponible.');return d;};
+ const write=()=>{queue.current=queue.current.catch(()=>{}).then(async()=>{
+  for(const id of Array.from(dirty.current)){
+   if(!live.current)return;
+   const d=current.current.find(x=>x.id===id),revision=revisions.current.get(id);if(!d||revision===undefined)continue;
+   try{const r=await api<Saved>(endpoint+'/'+encodeURIComponent(id),{method:'PATCH',auth:'required',body:{revision,dream:d}});if(!live.current)return;revisions.current.set(id,r.revision);
+    if(current.current.find(x=>x.id===id)===d){dirty.current.delete(id);sync(current.current.map(x=>x.id===id?r.dream:x));}
+   }catch(e){if(live.current)setError(message(e));return;}
+  }
+  if(live.current&&!dirty.current.size)setError(null);
+ });};
+ const flush=async()=>{if(dirty.current.size)write();await queue.current;return live.current&&!dirty.current.size;};
+ const patch:Repo['patch']=(id,changes)=>{const d=get(id);sync(current.current.map(x=>x.id===id?{...d,...changes,id:d.id}:x));dirty.current.add(id);write();};
+ // Phase changes and deletion only update the UI after the server confirms the transaction.
+ const critical=async(id:string,change:(d:DreamEntry)=>Partial<DreamEntry>)=>{
+  if(!await flush())throw notify(new Error('save_failed'));
+  const d=get(id),revision=revisions.current.get(id);if(revision===undefined)throw notify(new Error('save_failed'));
+  try{const r=await api<Saved>(endpoint+'/'+encodeURIComponent(id),{method:'PATCH',auth:'required',body:{revision,dream:{...d,...change(d)}}});if(!live.current)throw Error('Compte modifié.');revisions.current.set(id,r.revision);sync(current.current.map(x=>x.id===id?r.dream:x));setError(null);}
+  catch(e){throw notify(e);}
+ };
+ const createPersisted:Repo['createPersisted']=async data=>{try{const r=await api<Saved>(endpoint,{method:'POST',auth:'required',body:data});if(!live.current)throw Error('Compte modifié.');revisions.current.set(r.dream.id,r.revision);sync([r.dream,...current.current]);setError(null);return r.dream.id;}catch(e){throw notify(e);}};
+ const setResources:Repo['setResources']=(id,resources)=>{const d=get(id);const now=new Date().toISOString();const next=resources.map(r=>({...r,addedAt:r.addedAt||now,...(r.category==='person'?{confirmed:false,acceptedPersonName:undefined,personId:undefined}:{})}));const events=d.phase==='Croissance'?growthResourceEvents(d.resources||[],next).map((e,i)=>({...e,id:'event-'+now+'-'+i})):[];patch(id,{resources:next,needs:next.filter(r=>!r.confirmed).map(r=>r.title),growthEvents:[...(d.growthEvents||[]),...events]});};
+ const store:Repo={
+  items,ready,storageError,flush,personalHabits:[],
+  createPersisted,create:()=>{throw Error('Utilise createPersisted pour créer une aspiration.');},
+  setCoverImage:(id,image)=>critical(id,()=>({image})),
+  setPersonalHabits:()=>{throw Error('Les habitudes personnelles ne sont pas connectées.');},
+  detachHabit:(id,habitId)=>patch(id,{habits:(get(id).habits||[]).filter(h=>h.id!==habitId)}),
+  update:(id,field,value)=>patch(id,{[field]:value}),
+  add:(id,text,kind)=>patch(id,{[kind]:[...(get(id)[kind]||[]),text]}),
+  setFlowerDraft:(id,draft)=>patch(id,{flowerDraft:draft}),
+  setFlowerVerifiedTalentNames:()=>{/* participant identities require their dedicated verified membership service */},
+  confirmFlower:(id,achievedOn)=>critical(id,d=>{if(d.phase!=='Croissance')throw Error('Phase invalide');return {phase:'Témoignage',flowerStartedAt:new Date().toISOString(),flowerDraft:{...(d.flowerDraft||{story:'',attachments:[]}),achievedOn},visibility:'private'};}),
+  advance:(id)=>critical(id,d=>{if(d.phase!=='Rêve')throw Error('Phase invalide');return {phase:'Initiation',visibility:'public'};}),
+  complete:(id,comment,mediaType,mediaUrl)=>critical(id,d=>{
+   const f=d.flowerDraft,photo=f?.attachments.find(x=>x.kind==='photo');if(!f?.achievedOn||!photo||!comment.trim())throw Error('Date, photographie et histoire requises.');
+   const selected=new Set(f.highlightIds||[]);const highlights=[...flowerSourceMoments(d),...flowerPersonalMoments(f.personalMoments)].filter(x=>selected.has(x.id)&&!f.momentPresentation?.[x.id]?.hidden).map(x=>({...x,note:f.momentPresentation?.[x.id]?.note||x.note,emoji:f.momentPresentation?.[x.id]?.emoji||x.emoji}));
+   return {visibility:'public',fruitAt:new Date().toISOString(),resultImage:photo.uri,testimony:{comment,mediaType,mediaUrl,mediaItems:f.attachments,highlights,inspirationHighlights:(d.blocks||[]).filter(b=>f.inspirationIds?.includes(b.id)),date:f.achievedOn,publishedAt:new Date().toISOString()}};
+  }),
+  patch,appendBlock:(id,block)=>patch(id,{blocks:[...(get(id).blocks||[]),block]}),setResources,
+  setHabits:(id,habits)=>patch(id,{habits}),addGrowthLog:(id,log)=>patch(id,{milestones:[...(get(id).milestones||[]),log]}),
+  setGrowthLogPublication:(id,logId,state,serverEntryId,shareRequestedOverride)=>patch(id,{milestones:(get(id).milestones||[]).map(l=>l.id===logId?{...l,publicationState:state,serverEntryId:serverEntryId??l.serverEntryId,shareRequested:shareRequestedOverride??l.shareRequested}:l)}),
+  transitionToGrowth:(id)=>{const date=get(id).goalDate;if(date)void store.setGoalAndGrow(id,date).catch(()=>{});},
+  setGoalAndGrow:(id,date)=>critical(id,d=>{if(d.phase!=='Initiation')throw Error('Phase invalide');return {phase:'Croissance',goalDate:date,growthStartedAt:habitDayKey(new Date()),visibility:'public'};}),
+  remove:async id=>{if(!await flush())throw notify(new Error('save_failed'));try{const revision=revisions.current.get(id);await api(endpoint+'/'+encodeURIComponent(id),{method:'DELETE',auth:'required',body:{revision}});if(live.current){revisions.current.delete(id);sync(current.current.filter(d=>d.id!==id));setError(null);}}catch(e){throw notify(e);}}
+ };
+ return <Context.Provider value={store}>{children}</Context.Provider>;
 }
+export function useDreams(){const ctx=useContext(Context);if(!ctx)throw new Error('DreamProvider is required');return ctx;}

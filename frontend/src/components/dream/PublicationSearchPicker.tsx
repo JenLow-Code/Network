@@ -15,7 +15,7 @@ export default function PublicationSearchPicker({selectedId,onSelect,onManual,on
 }){
  const theme=useAppTheme();
  const [search,setSearch]=useState('');
- const discovery=useDiscovery({q:search.trim()});
+ const discovery=useDiscovery({q:search.trim(),includeMine:true});
  return <View style={{gap:11}}>
    <View style={{flexDirection:'row',alignItems:'center',gap:8,
      borderWidth:1,borderColor:theme.border,borderRadius:10,
@@ -33,7 +33,7 @@ export default function PublicationSearchPicker({selectedId,onSelect,onManual,on
    </Text>
    <View style={{flexDirection:'row',flexWrap:'wrap',
      justifyContent:'space-between',alignItems:'flex-start',gap:8}}>
-     {(discovery.state==='ready'?discovery.items:[]).filter(item=>item.type!=='talent').slice(0,18).map((item,index)=>
+     {(discovery.state==='ready'?discovery.items:[]).slice(0,40).map((item,index)=>
        <Pressable key={item.id} onPress={()=>onSelect(item)}
          accessibilityRole="button" accessibilityLabel={'Sélectionner '+item.title}
          style={{width:'48.5%',borderRadius:11,overflow:'hidden',
@@ -70,8 +70,9 @@ export default function PublicationSearchPicker({selectedId,onSelect,onManual,on
    {discovery.state==='error'?<Text style={{fontSize:12,color:theme.muted}}>
      Impossible de charger les publications. Réessaie lorsque le service sera disponible.
    </Text>:null}
-   {!discovery.items.some(item=>item.type!=='talent')&&discovery.state==='ready'?
+   {!discovery.items.length&&discovery.state==='ready'?
      <Text style={{fontSize:12,color:theme.muted}}>Aucune publication trouvée.</Text>:null}
+   {discovery.hasMore?<Pressable onPress={()=>void discovery.loadMore()}><Text style={{color:theme.foreground,padding:12}}>Voir plus de publications</Text></Pressable>:null}
    <TextInput value={selectedId} onChangeText={onManual}
      placeholder="Ou saisir l’ID exact de la publication"
      placeholderTextColor={theme.muted} accessibilityLabel="ID de publication"

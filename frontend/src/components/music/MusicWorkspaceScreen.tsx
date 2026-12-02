@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -138,6 +138,7 @@ export function MusicWorkspaceScreen({project,update,tab,intent,error,showEditor
         quickAction={!shared&&!passive&&(intent==='write'||intent==='play')?intent:undefined}/> : null}
       {space==='create' ? passive?<View style={{gap:14}}><Text style={{color:theme.muted}}>Lecture seule · participant passif</Text>{music.versions.map(v=><View key={v.id} style={{gap:8}}><Text style={{color:theme.foreground,fontWeight:'600'}}>{v.title}</Text><MusicStudioTransport version={v} files={project.files}/></View>)}</View>:<MusicCreateExperience project={project} patch={update}
         onCapture={()=>navigate('capture')}/> : null}
+      {!shared&&privateRole==='owner'&&space==='create'?<Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/publish/music',params:{workspaceId:project.id}})} style={{borderRadius:10,borderWidth:1,borderColor:PINK,padding:13,alignItems:'center'}}><Text style={{color:PINK,fontWeight:'600'}}>Publier un enregistrement</Text></Pressable>:null}
       {space==='collaborate' ?
         <MusicCollaborateExperience project={project} patch={update} shared={shared} privateRole={privateRole}/> : null}
     </ScrollView>

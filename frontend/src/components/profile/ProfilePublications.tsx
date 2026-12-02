@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
+import {useFocusEffect} from 'expo-router';
 import { Text, View } from 'react-native';
 import { useApp } from '@/context/AppContext';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -14,21 +15,13 @@ export function ProfilePublications({contentWidth}: {contentWidth:number}) {
   const [serverPublications, setServerPublications] = useState<Publication[]>([]);
   const [semenceCount,setSemenceCount]=useState(0);
   const [loadError,setLoadError]=useState(false);
-  useEffect(()=>{
-    let active=true;
-    setServerPublications([]);setLoadError(false);
-    void api<{items:ApiFeedItem[]}>('/api/me/publications?limit=100',{auth:'required'})
-      .then(result=>{if(active)setServerPublications(toPublications(
-         (result.items||[]).filter(item=>item.visibility==='public')));})
+  useFocusEffect(useCallback(()=>{
+    let active=true;setServerPublications([]);setFeaturedId(null);setLoadError(false);
+    void api<{items:ApiFeedItem[];featuredId?:string|null}>('/api/me/publications?limit=100',{auth:'required'})
+      .then(result=>{if(active){setServerPublications(toPublications((result.items||[]).filter(item=>item.visibility!=='private'&&!item.locked)));setFeaturedId(result.featuredId||null);}})
       .catch(()=>{if(active)setLoadError(true);});
-    return ()=>{active=false;};
-  },[app.email]);
-  useEffect(()=>{
-    let active=true;setFeaturedId(null);
-    void api<{item?:{id:string}|null}>('/api/me/featured-post',{auth:'required'})
-      .then(result=>{if(active)setFeaturedId(result.item?.id??null);}).catch(()=>{});
-    return ()=>{active=false;};
-  },[app.email]);
+    return()=>{active=false;};
+  },[app.email]));
   const feature=(id:string|null)=>{
     void (id?api('/api/me/featured-post',{method:'PUT',body:{publicationId:id},auth:'required'}):
       api('/api/me/featured-post',{method:'DELETE',auth:'required'}))

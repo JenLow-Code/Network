@@ -167,8 +167,7 @@ export default function FlowerPreparation() {
     if (!acknowledged) return;
     // This is the only entry point that locks Croissance. Opening the route
     // or drafting a story never counts as confirming the achievement.
-    confirmFlower(dream.id, achievementDate);
-    setDateError('');
+    void confirmFlower(dream.id, achievementDate).then(()=>setDateError('')).catch(()=>{});
   };
   const selectMedia = () => pickFlowerMedia(
     attachments => patch({ attachments: [...draft.attachments, ...attachments].slice(0, 8) }),
@@ -189,13 +188,12 @@ export default function FlowerPreparation() {
       return;
     }
     const first = draft.attachments[0];
-    complete(dream.id, draft.story.trim(), first?.kind === 'video' ? 'video' :
+    void complete(dream.id, draft.story.trim(), first?.kind === 'video' ? 'video' :
       first?.kind === 'audio' ? 'audio' : first?.kind === 'photo' ? 'photo' : 'text',
-      first?.uri);
-    router.replace({ pathname: '/my-dream/[id]', params: { id: dream.id } });
+      first?.uri).then(()=>router.replace({ pathname: '/my-dream/[id]', params: { id: dream.id } })).catch(()=>{});
   };
   const uproot = () => {
-    const go = () => { remove(dream.id); router.replace('/my-space'); };
+    const go = () => { void remove(dream.id).then(()=>router.replace('/my-space')).catch(()=>{}); };
     const message = 'Cette action supprimera définitivement cette aspiration, sa Floraison et les données associées.';
     if (Platform.OS === 'web') {
       if (typeof window !== 'undefined' && window.confirm('Arracher cette plante ?\n' + message)) go();
