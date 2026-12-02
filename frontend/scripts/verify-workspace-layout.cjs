@@ -605,3 +605,21 @@ shortcutAssert.equal(languageLabel('Portugais'),'PT');
 shortcutAssert.equal(languageLabel('Klingon'),'Klingon');
 shortcutAssert.ok(read('src/components/talent/TranslationPair.tsx').includes("bidirectional?'swap-horizontal':'arrow-forward'"));
 for(const path of ['src/components/publication/PublicationGallery.tsx','src/components/detail/DetailHero.tsx','src/components/profile/PublicMemberProfileScreen.tsx'])shortcutAssert.ok(read(path).includes('<TranslationPair'));
+
+// Recommendation is an inline selector and an attachment, not a second message service.
+const recommendationSource=read('src/domain/talentRecommendation.ts');
+const recommendationModule={exports:{}};
+new Function('module','exports',shortcutTS.transpileModule(recommendationSource,{compilerOptions:{module:shortcutTS.ModuleKind.CommonJS,target:shortcutTS.ScriptTarget.ES2022}}).outputText)(recommendationModule,recommendationModule.exports);
+const {parseTalentRecommendation,composeTalentRecommendation,talentRecommendationNoteLimit}=recommendationModule.exports;
+const recommendationId='talent-11111111-1111-4111-8111-111111111111';
+const recommendationBody=composeTalentRecommendation('Une suggestion',recommendationId);
+shortcutAssert.deepEqual(parseTalentRecommendation(recommendationBody),{id:recommendationId,note:'Une suggestion'});
+shortcutAssert.deepEqual(parseTalentRecommendation(composeTalentRecommendation('',recommendationId)),{id:recommendationId,note:''});
+shortcutAssert.equal(parseTalentRecommendation('Bonjour'),null);
+shortcutAssert.equal(parseTalentRecommendation(recommendationBody+' autre texte'),null);
+shortcutAssert.equal(parseTalentRecommendation(recommendationBody.replace('network.jenlow.net','other.test')),null);
+shortcutAssert.equal(composeTalentRecommendation('x'.repeat(talentRecommendationNoteLimit(recommendationId)),recommendationId).length,4000);
+const recommendationPicker=read('src/components/talent/TalentActions.tsx');
+shortcutAssert.ok(recommendationPicker.includes('recommendExpanded')&&recommendationPicker.includes("visible={mode==='collaboration'}")&&!recommendationPicker.includes("setMode('recommend')"));
+const recommendationChat=read('app/chat/[id].tsx');
+shortcutAssert.ok(recommendationChat.includes('<TalentRecommendationCard id={shared.id}')&&recommendationChat.includes('<TalentRecommendationCard id={recommendationId}')&&recommendationChat.includes('composeTalentRecommendation(input,recommendationId)'));

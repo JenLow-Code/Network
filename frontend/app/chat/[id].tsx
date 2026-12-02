@@ -22,6 +22,8 @@ import { api,ApiRequestError } from '@/lib/api/client';
 import { useAppTheme } from '@/theme/AppTheme';
 import {workspaceCanvas,workspaceLayout,PAGE_TITLE_FONT_SIZE,PAGE_TITLE_LINE_HEIGHT} from '@/theme/workspaceLayout';
 import { useMusicWorkspaces } from '@/domain/musicWorkspace';
+import {parseTalentRecommendation,composeTalentRecommendation,talentRecommendationNoteLimit} from '@/domain/talentRecommendation';
+import {TalentRecommendationCard} from '@/components/talent/TalentRecommendationCard';
 
 type MusicChatMessage = {
   id: string; seq?:number; body: string | null; sentAt: string; mine: boolean;
@@ -47,7 +49,11 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
   const [contextTitle,setContextTitle] = useState(direct?'':sectionTitle||'');
   const [title,setTitle] = useState('Conversation');
   const [items,setItems] = useState<MusicChatMessage[]>([]);
-  const [input,setInput] = useState(direct&&typeof draft==='string'?draft.slice(0,4000):'');
+  const initialDraft=direct&&typeof draft==='string'?draft.slice(0,4000):'';
+  const initialRecommendation=parseTalentRecommendation(initialDraft);
+  const [recommendationId,setRecommendationId]=useState(initialRecommendation?.id||'');
+  const [input,setInput] = useState(initialRecommendation?.note??initialDraft);
+  const messageBody=recommendationId?composeTalentRecommendation(input,recommendationId):input.trim();
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const [loading,setLoading] = useState(true);
@@ -74,10 +80,10 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
     return()=>{active=false;focused.current=false;loadRevision.current++;clearInterval(timer);};
   },[conversationId,reload]));
   const sendMessage = async () => {
-    if (!input.trim() || sendLock.current || loading || !available) return;
+    if (!messageBody || messageBody.length>4000 || sendLock.current || loading || !available) return;
     sendLock.current=true;
     setBusy(true);setError('');
-    const body = input.trim();
+    const body = messageBody;
     const clientMessageId=retryMessage.current?.body===body?retryMessage.current.id:'msg-'+Date.now()+'-'+Math.random().toString(36).slice(2,10);
     retryMessage.current={body,id:clientMessageId};
     try {
@@ -89,7 +95,7 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
       });
       retryMessage.current=null;
       if(!alive.current)return;
-      setInput('');
+      setInput('');setRecommendationId('');
       setContextId('');setContextTitle('');
       void refreshMessages();
       try{await reload();}catch{if(alive.current)setError('Message envoyé. Actualise pour afficher la discussion.');}
@@ -119,9 +125,11 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
       {!loading && !error && !items.length?<Text style={{fontSize:12,color:theme.muted,textAlign:'center'}}>
         Aucun message. La discussion commence ici.
       </Text>:null}
-      {items.map(item=><View key={item.id} style={{alignSelf:item.mine?'flex-end':'flex-start',
-        backgroundColor:item.mine?'#CB245C':theme.surface,borderWidth:item.mine?0:1,
-        borderColor:theme.border,borderRadius:14,padding:12,maxWidth:'85%',gap:4}}>
+      {items.map(item=>{
+        const shared=direct?parseTalentRecommendation(item.body):null;
+        return <View key={item.id} style={{alignSelf:item.mine?'flex-end':'flex-start',
+        backgroundColor:shared?(theme.dark?'#30232C':'#F7EDF1'):item.mine?'#CB245C':theme.surface,borderWidth:shared||!item.mine?1:0,
+        borderColor:theme.border,borderRadius:14,padding:12,maxWidth:'85%',gap:8}}>
         {!item.mine?<Text style={{color:theme.muted,fontSize:11,fontWeight:'700'}}>
           {item.sender?.displayName||'Membre'}
         </Text>:null}
@@ -142,14 +150,8 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
             {item.musicSection.title}
           </Text>
         </Pressable>:null}
-        <Text style={{color:item.mine?'#fff':theme.foreground,fontSize:13,lineHeight:19}}>
-          {item.body||'Message indisponible'}
-        </Text>
-        {direct&&item.body?.match(/https:\/\/network\.jenlow\.net\/person\/(talent-[a-f0-9-]{36})(?:\s|$)/i)?.[1]?<Pressable accessibilityRole="button" onPress={()=>{
-          const id=item.body?.match(/https:\/\/network\.jenlow\.net\/person\/(talent-[a-f0-9-]{36})(?:\s|$)/i)?.[1];
-          if(id)router.push({pathname:'/person/[name]',params:{name:id}});
-        }} style={{paddingVertical:7}}><Text style={{color:item.mine?'#fff':'#CB245C',fontWeight:'700',fontSize:13}}>Voir le talent recommandé →</Text></Pressable>:null}
-      </View>)}
+        {shared?<>{!!shared.note?<Text style={{color:theme.foreground,fontSize:13,lineHeight:19}}>{shared.note}</Text>:null}<TalentRecommendationCard id={shared.id}/></>:<Text style={{color:item.mine?'#fff':theme.foreground,fontSize:13,lineHeight:19}}>{item.body||'Message indisponible'}</Text>}
+      </View>;})}
       {error?<Text style={{color:theme.accent,fontSize:12}}>{error}</Text>:null}
     </ScrollView>
     {contextId&&contextTitle?<View style={{...workspaceCanvas(width),flexDirection:'row',alignItems:'center',gap:9,
@@ -163,12 +165,13 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
         <Ionicons name="close" color={theme.muted} size={19}/>
       </Pressable>
     </View>:null}
+    {recommendationId?<View style={{...workspaceCanvas(width),paddingTop:10,paddingBottom:4}}><TalentRecommendationCard id={recommendationId} onRemove={busy?undefined:()=>setRecommendationId('')}/></View>:null}
     <View style={{...workspaceCanvas(width),paddingVertical:12,gap:8,flexDirection:'row',alignItems:'center',
       borderTopWidth:1,borderColor:theme.border}}>
       <TextInput value={input} onChangeText={setInput} editable={available&&!busy}
-        maxLength={4000} placeholder="Écrire un message…" style={{flex:1,borderRadius:10,
+        maxLength={recommendationId?talentRecommendationNoteLimit(recommendationId):4000} placeholder={recommendationId?'Ajouter un message…':'Écrire un message…'} style={{flex:1,borderRadius:10,
           padding:12,backgroundColor:theme.surface,color:theme.foreground}}/>
-      <Pressable disabled={busy||loading||!available||!input.trim()} onPress={()=>{void sendMessage();}}
+      <Pressable disabled={busy||loading||!available||!messageBody||messageBody.length>4000} onPress={()=>{void sendMessage();}}
         accessibilityLabel="Envoyer"><Ionicons name="send" size={23}
         color={busy?'#888':'#CB245C'}/></Pressable>
     </View>
