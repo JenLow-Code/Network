@@ -52,7 +52,12 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  assert.equal((await call('PATCH',item,'b',{revision:1,project:changed})).status,404);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[0],localFileId:'fake'}]}})).status,422);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[0],localFileId:'r2:music-other:'+asset.split(':')[2]}]}})).status,422);
- const saved=await ok('PATCH',item,'a',{revision:1,project:changed});
+ assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,coverLocalId:asset}})).status,422);
+ const coverUpload=await upload('a','image/png',new Uint8Array([137,80,78,71,13,10,26,10]));
+ assert.equal(coverUpload.status,201);
+ const coverAsset=(await coverUpload.json()).id;
+ const saved=await ok('PATCH',item,'a',{revision:1,project:{...changed,coverLocalId:coverAsset}});
+ assert.equal(saved.project.coverLocalId,coverAsset);
  assert.equal(saved.revision,2);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:changed})).status,409);
  assert.deepEqual((await ok('GET',base,'a')).items[0].project.files.map(({editedBy,editedByHandle,editedAt,...f})=>f),files);
@@ -100,7 +105,7 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  const withoutSample={...ownerNow.project,files:ownerNow.project.files.map(({instrumentSampleLocalId,...f})=>f)};
  await ok('PATCH',item,'a',{revision:3,project:withoutSample});
  assert.equal((await call('GET',assetUrl,'a')).status,404);
- assert.equal(objects.size,0);
+ assert.equal(objects.size,1);
  assert.equal((await call('PATCH',item,'a',{revision:4,project:ownerNow.project})).status,422);
  await ok('DELETE',item,'a',{revision:4});
  assert.equal(objects.size,0);

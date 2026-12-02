@@ -793,7 +793,7 @@ export function MusicCaptureExperience({project,patch,onStartVersion,onUseFile,
         </View>
       </View>
     </Modal>
-    <MusicDocumentScanner visible={scanOpen} initialFile={scanExistingFile}
+    <MusicDocumentScanner visible={scanOpen} projectId={project.id} language={project.originalLanguage} initialFile={scanExistingFile}
       sourceFile={scanIncoming}
       onClose={()=>{setScanOpen(false);setScanExisting('');setScanIncoming(null);}}
       onSaved={onScanned}/>

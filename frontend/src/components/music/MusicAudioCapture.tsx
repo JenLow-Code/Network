@@ -11,7 +11,9 @@ import type {MusicAudioMarker} from '@/domain/musicWorkspace';
 
 type Props={
   projectId?:string;
-  onSaved:(localAudioId:string,filename:string,durationSeconds?:number,
+  /** Before a project exists, pass the finished take in memory to its creation form. */
+  onPrepared?:(file:File,duration:number,markers:MusicAudioMarker[],title:string)=>void;
+  onSaved?:(localAudioId:string,filename:string,durationSeconds?:number,
     startOffsetSeconds?:number,markers?:MusicAudioMarker[],title?:string)=>void;
   /** Called when microphone recording actually begins/pauses, for optional backing playback. */
   onStarted?:(takePositionSeconds:number)=>void;
@@ -31,7 +33,7 @@ type Status='idle'|'recording'|'paused';
 
 /** Real microphone recording with pause and local non-destructive punch-in.
  * Web-only until a native capture engine is implemented and verified. */
-export function MusicAudioCapture({projectId,onSaved,onStarted,onPaused,timelineStartSeconds=0,
+export function MusicAudioCapture({projectId,onSaved,onPrepared,onStarted,onPaused,timelineStartSeconds=0,
   backingPositionSeconds,onDraftChange,initialTake,suggestedTitle='Prise 1',
   initialCursorSeconds=0}:Props){
   const theme=useAppTheme();
@@ -227,6 +229,8 @@ export function MusicAudioCapture({projectId,onSaved,onStarted,onPaused,timeline
     if(!title.trim()){setError('Donne un nom à cette prise.');return;}
     setSaving(true);setError('');
     try{
+      if(onPrepared){onPrepared(file,duration,markerRef.current,title.trim());return;}
+      if(!onSaved)throw Error('Destination de la prise indisponible.');
       const id=await saveDraftAudio(file,projectId);
       onSaved(id,file.name,duration,timelineStart.current,markerRef.current,title.trim());
     }catch(e){setError(e instanceof Error?e.message:'Sauvegarde audio impossible.');}

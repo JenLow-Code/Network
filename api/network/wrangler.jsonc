@@ -21,5 +21,11 @@
       "binding": "SECURITY",
       "service": "jenlow-security"
     }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MUSIC_MEDIA",
+      "bucket_name": "jenlow-network-music"
+    }
   ]
 }

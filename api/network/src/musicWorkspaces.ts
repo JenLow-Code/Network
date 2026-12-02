@@ -29,6 +29,10 @@ async function validateAssetRefs(db:ProfileDatabase,project:Obj,id:string){
  const rows=await db.prepare("SELECT id FROM net_music_assets WHERE workspace_id=? AND state='ready'").bind(id).all<{id:string}>();
  const allowed=new Set(rows.results.map(r=>'r2:'+id+':'+r.id));
  if([...refs].some(key=>!allowed.has(key)))return fail(422,'music_asset_not_found');
+ if(typeof project.coverLocalId==='string'&&project.coverLocalId){
+  const cover=await db.prepare("SELECT mime_type FROM net_music_assets WHERE id=? AND workspace_id=? AND state='ready'").bind(project.coverLocalId.split(':')[2],id).first<{mime_type:string}>();
+  if(!cover||!['image/png','image/jpeg','image/webp'].includes(cover.mime_type))return fail(422,'invalid_music_cover');
+ }
 }
 async function drainAssetCleanup(db:ProfileDatabase,bucket:MusicBucket){
  // Only tombstones from deleted asset rows; no active workspace can reference these keys.
@@ -68,7 +72,7 @@ function validate(value:unknown,id:string,email:string):Obj{
    typeof value.createdAt!=='string'||!Number.isFinite(Date.parse(value.createdAt)))return fail(400,'invalid_music_project');
  if(arrayFields.some(key=>!Array.isArray(value[key])))return fail(400,'invalid_music_project');
  // This release supports real written resources, not fake binary uploads or shared invitations.
- if(value.publishedId||value.masterMediaId||value.masterUrl||value.coverMediaId||value.coverLocalId||
+ if(value.publishedId||value.masterMediaId||value.masterUrl||value.coverMediaId||value.coverUrl||
     (Array.isArray(value.shareInvitations)&&value.shareInvitations.length))return fail(422,'music_media_or_sharing_unavailable');
  const projectFiles=value.files as unknown[];
  if(projectFiles.length>300)return fail(413,'music_too_many_files');
