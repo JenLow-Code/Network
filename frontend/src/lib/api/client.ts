@@ -167,3 +167,17 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   }
   return data as T;
 }
+
+
+/** Same authenticated identity bridge for private binary media. No bearer in URLs. */
+export async function apiBinary(path:string,options:{method?:'GET'|'POST';body?:Blob;contentType?:string}={}):Promise<Response>{
+ if(!/^\/api\/music-workspaces\/music-[a-z0-9-]{1,80}\/assets(?:\/[a-f0-9-]{36})?$/.test(path))throw new ApiRequestError(400,'invalid_music_asset_path');
+ let token=currentAccessToken()??await refreshAccessToken();
+ if(!token)throw new ApiRequestError(401,'not_authenticated');
+ const send=(bearer:string)=>fetch(API_BASE+path,{method:options.method||'GET',headers:{Authorization:'Bearer '+bearer,...(options.body?{'Content-Type':options.contentType||'application/octet-stream'}:{})},body:options.body});
+ let response=await send(token);
+ if(response.status===401){token=await refreshAccessToken();if(token)response=await send(token);}
+ if(response.status===401){setAccessToken(null);listeners.forEach(fn=>fn(false));}
+ if(!response.ok){const data=await response.json().catch(()=>null);throw new ApiRequestError(response.status,data?.error?.code||'music_asset_unavailable');}
+ return response;
+}

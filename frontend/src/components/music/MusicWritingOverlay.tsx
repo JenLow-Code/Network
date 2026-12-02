@@ -248,7 +248,7 @@ export function MusicWritingOverlay({project,mode,startTab,onModeChange,source,i
               onTranslate={savedId=>{if(savedId)setSourceId(savedId);changeTab('translation');}} immersive/>
           </View>
           <View style={{display:tab==='score'?'flex':'none'}}>
-            <MusicSketchStudio initialFile={initialFile?.musicEvents?initialFile:null}
+            <MusicSketchStudio projectId={project.id} initialFile={initialFile?.musicEvents?initialFile:null}
               active={tab==='score'}
               onSave={onSaveScore} onAutoSave={onAutoSaveScore} onDirtyChange={setScoreDirty}/>
           </View>

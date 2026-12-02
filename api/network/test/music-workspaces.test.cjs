@@ -10,6 +10,8 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  raw.exec("PRAGMA foreign_keys=ON; CREATE TABLE users(id TEXT PRIMARY KEY,account_status TEXT); CREATE TABLE product_profiles(id TEXT PRIMARY KEY,user_id TEXT,product TEXT,status TEXT); CREATE TABLE net_identity_profiles(id TEXT PRIMARY KEY,user_id TEXT,display_name TEXT,handle TEXT); INSERT INTO users VALUES('a','active'),('b','active'),('c','active'),('d','active'),('e','active'); INSERT INTO product_profiles VALUES('na','a','network','active'),('nb','b','network','active'),('nc','c','network','active'),('nd','d','network','active'),('ne','e','network','active'); INSERT INTO net_identity_profiles VALUES('na','a','Alice','alice'),('nb','b','Bob','bob'),('nc','c','Carol','carol'),('nd','d','David','david'),('ne','e','Eve','eve'); CREATE TABLE net_contacts(id TEXT PRIMARY KEY,profile_a TEXT,profile_b TEXT,status TEXT); INSERT INTO net_contacts VALUES('ab','na','nb','accepted'),('ac','na','nc','accepted'),('ad','na','nd','accepted'),('bd','nb','nd','accepted'); CREATE TABLE net_notifications(id TEXT PRIMARY KEY,recipient_id TEXT,actor_id TEXT,category TEXT,event_type TEXT,source_id TEXT,read_at TEXT);");
  raw.exec(readFileSync(join(__dirname,'../migrations/0005_music_workspaces.sql'),'utf8'));
  raw.exec(readFileSync(join(__dirname,'../migrations/0006_music_memberships.sql'),'utf8'));
+ raw.exec(readFileSync(join(__dirname,'../migrations/0007_music_assets.sql'),'utf8'));
+ raw.exec(readFileSync(join(__dirname,'../migrations/0008_music_asset_references.sql'),'utf8'));
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
   const token=r.headers.get('authorization');
@@ -17,7 +19,9 @@ test('private scores: authenticated creation, real persistence, ownership, revis
   const u=token==='Bearer tools'?'a':token.slice(7);
   return Response.json({user:{id:u,profile_id:'n'+u,product:token==='Bearer tools'?'tools':'network',account_status:'active',email:u+'@example.test'}});
  }};
- const env={PROFILE_DB:db,SECURITY:security,ALLOWED_ORIGIN:'https://network.jenlow.net'};
+ const objects=new Map();
+ const bucket={put:async(k,b)=>objects.set(k,b),get:async k=>objects.has(k)?{body:new Blob([objects.get(k)]).stream(),size:objects.get(k).byteLength}:null,delete:async k=>{objects.delete(k);}};
+ const env={PROFILE_DB:db,SECURITY:security,ALLOWED_ORIGIN:'https://network.jenlow.net',MUSIC_MEDIA:bucket};
  const base='/api/music-workspaces',id='music-test-1',item=base+'/'+id;
  const call=(method,path,token,body)=>handle(new Request('https://api-network.jenlow.net'+path,{method,headers:{...(token?{authorization:'Bearer '+token}:{}),origin:'https://network.jenlow.net',...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})}),env);
  const ok=async(method,path,token,body,status=200)=>{const r=await call(method,path,token,body);assert.equal(r.status,status,await r.clone().text());return r.json();};
@@ -28,10 +32,26 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  const created=await ok('POST',base,'a',{project},201);
  assert.equal(created.revision,1);assert.equal(created.project.ownerName,'Alice');
  assert.deepEqual((await ok('GET',base,'b')).items,[]);
- const files=['Piano','Keyboard'].map((title,i)=>({id:'s'+i,title,kind:'score',sectionIds:[],instrumentTone:i?'Orgue':'Piano doux',tempoBpm:90,musicEvents:[{id:'n'+i,instrument:'piano',midi:60+i*7,startBeats:0,lengthBeats:1,velocity:90}]}));
+ const media=item+'/assets',data=new Uint8Array([82,73,70,70,0,0,0,0,87,65,86,69]);
+ const upload=(token,contentType='audio/wav',body=data)=>handle(new Request('https://api-network.jenlow.net'+media,{method:'POST',headers:{...(token?{authorization:'Bearer '+token}:{}),'content-type':contentType},body}),env);
+ assert.equal((await upload(null)).status,401);
+ assert.equal((await upload('b')).status,404);
+ assert.equal((await upload('a','text/html')).status,415);
+ assert.equal((await upload('a','audio/wav',new Uint8Array())).status,400);
+ assert.equal((await upload('a','audio/wav',new Uint8Array(16777217))).status,413);
+ const stored=await upload('a');
+ assert.equal(stored.status,201,await stored.clone().text());
+ const asset=(await stored.json()).id;
+ const assetUrl=media+'/'+asset.split(':')[2];
+ const ownerRead=await call('GET',assetUrl,'a');
+ assert.equal(ownerRead.status,200);assert.deepEqual(new Uint8Array(await ownerRead.arrayBuffer()),data);
+ assert.match(ownerRead.headers.get('cache-control'),/\bno-store\b/);
+ assert.equal((await call('GET',assetUrl,'b')).status,404);
+ const files=['Piano','Keyboard'].map((title,i)=>({id:'s'+i,title,kind:'score',sectionIds:[],instrumentTone:i?'Orgue':'Piano doux',tempoBpm:90,...(i===0?{instrumentSampleLocalId:asset}:{}),musicEvents:[{id:'n'+i,instrument:'piano',midi:60+i*7,startBeats:0,lengthBeats:1,velocity:90}]}));
  const changed={...created.project,files,musicNext:{versions:[{id:'v1',tracks:files.map(f=>({sourceFileId:f.id,offsetSeconds:0}))}]}};
  assert.equal((await call('PATCH',item,'b',{revision:1,project:changed})).status,404);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[0],localFileId:'fake'}]}})).status,422);
+ assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[0],localFileId:'r2:music-other:'+asset.split(':')[2]}]}})).status,422);
  const saved=await ok('PATCH',item,'a',{revision:1,project:changed});
  assert.equal(saved.revision,2);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:changed})).status,409);
@@ -43,6 +63,7 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  const invite=await ok('POST',members,'a',{profileId:'nb',role:'co-owner'},201);
  assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM net_notifications WHERE recipient_id='nb' AND event_type='music_invited'").get().count,1);
  assert.deepEqual((await ok('GET',base,'b')).items,[]);
+ assert.equal((await call('GET',assetUrl,'b')).status,404);
  assert.equal((await call('PATCH',invitations+'/'+invite.id,'c',{decision:'accept'})).status,404);
  assert.equal((await ok('GET',invitations,'b')).items[0].title,'Christmas');
  await ok('PATCH',invitations+'/'+invite.id,'b',{decision:'accept'});
@@ -57,6 +78,9 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  await ok('PATCH',invitations+'/'+passive.id,'c',{decision:'accept'});
  const carol=(await ok('GET',base,'c')).items[0];
  assert.equal(carol.role,'passive');
+ assert.equal((await call('GET',assetUrl,'c')).status,200);
+ assert.equal((await upload('c')).status,403);
+ assert.equal((await call('GET',assetUrl,'e')).status,404);
  assert.equal((await call('PATCH',item,'c',{revision:2,project:carol.project})).status,403);
  assert.equal((await call('POST',members,'c',{profileId:'ne',role:'active'})).status,403);
  assert.equal((await call('GET',members,'e')).status,404);
@@ -69,9 +93,19 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  await ok('PATCH',members+'/'+active.id,'b',{revoke:true});
  assert.deepEqual((await ok('GET',base,'d')).items,[]);
  assert.equal((await call('PATCH',item,'d',{revision:3,project:edited.project})).status,404);
+ assert.equal((await call('GET',assetUrl,'d')).status,404);
  await ok('PATCH',members+'/'+invite.id,'a',{role:'passive'});
  assert.equal((await call('PATCH',item,'b',{revision:3,project:bob.project})).status,403);
- await ok('DELETE',item,'a',{revision:3});
+ const ownerNow=(await ok('GET',base,'a')).items[0];
+ const withoutSample={...ownerNow.project,files:ownerNow.project.files.map(({instrumentSampleLocalId,...f})=>f)};
+ await ok('PATCH',item,'a',{revision:3,project:withoutSample});
+ assert.equal((await call('GET',assetUrl,'a')).status,404);
+ assert.equal(objects.size,0);
+ assert.equal((await call('PATCH',item,'a',{revision:4,project:ownerNow.project})).status,422);
+ await ok('DELETE',item,'a',{revision:4});
+ assert.equal(objects.size,0);
+ assert.equal(raw.prepare('SELECT COUNT(*) AS count FROM net_music_asset_cleanup').get().count,0);
+ assert.equal((await call('GET',assetUrl,'a')).status,404);
  assert.deepEqual((await ok('GET',base,'a')).items,[]);
  assert.deepEqual(raw.prepare('PRAGMA foreign_key_check').all(),[]);
  }finally{raw.close();}

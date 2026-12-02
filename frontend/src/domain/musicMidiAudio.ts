@@ -226,9 +226,9 @@ export async function renderMidiPreviewWav(source:MusicProjectFile):Promise<File
     source.instrumentSampleEndMode||'fade');
 }
 
-export async function renderMidiSource(source:MusicProjectFile):Promise<MusicProjectFile>{
+export async function renderMidiSource(source:MusicProjectFile,projectId?:string):Promise<MusicProjectFile>{
   const wav=await renderMidiPreviewWav(source);
-  const localFileId=await saveDraftAudio(wav);
+  const localFileId=await saveDraftAudio(wav,projectId);
   return {
     id:newMusicId(),kind:'audio',title:source.title,sectionIds:source.sectionIds||[],
     originalFilename:source.title.replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,50)+'.wav',

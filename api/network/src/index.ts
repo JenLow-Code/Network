@@ -5,9 +5,9 @@
  * and its resource authorization contract is verified.
  */
 import {handleOwnAvatar,handleOwnProfile,handleOwnTalents,handleContacts,handleMemberProfile,handleCommunication,handleConversations,handleTalentDiscovery,handleTalentCollaboration,type ProfileDatabase} from './profile';
-import {handleMusicWorkspaces} from './musicWorkspaces';
+import {handleMusicWorkspaces,type MusicBucket} from './musicWorkspaces';
 type Fetcher={fetch(request:Request):Promise<Response>};
-type Env={SECURITY?:Fetcher;ALLOWED_ORIGIN?:string;PROFILE_DB?:ProfileDatabase};
+type Env={SECURITY?:Fetcher;ALLOWED_ORIGIN?:string;PROFILE_DB?:ProfileDatabase;MUSIC_MEDIA?:MusicBucket};
 const routes=new Map<string,{method:string;path:string}>([
   ['/core/identity',{method:'GET',path:'/v1/auth/me'}],
   ['/core/auth/supabase/exchange',{method:'POST',path:'/v1/auth/supabase/exchange'}],
@@ -51,7 +51,7 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   const conversationMethods=url.pathname==='/api/conversations'?['GET','POST']:/^\/api\/conversations\/[0-9a-f-]{36}\/messages$/.test(url.pathname)?['GET','POST']:/^\/api\/conversations\/[0-9a-f-]{36}\/read$/.test(url.pathname)?['POST']:/^\/api\/conversations\/[0-9a-f-]{36}$/.test(url.pathname)?['GET']:null;
   const collaborationMethods=/^\/api\/publications\/talent-[a-f0-9-]{36}\/collaboration$/i.test(url.pathname)?['GET','POST']:/^\/api\/talent-collaborations\/[a-f0-9-]{36}$/i.test(url.pathname)?['PATCH']:null;
   const discoveryRoute=!!env.PROFILE_DB&&(url.pathname==='/api/discovery'||/^\/api\/publications\/talent-[a-f0-9-]{36}$/i.test(url.pathname));
-  const workspaceRoute=/^\/api\/music-workspaces(?:\/music-[a-z0-9-]{1,80}(?:\/members(?:\/[a-f0-9-]{36})?)?|\/invitations(?:\/[a-f0-9-]{36})?)?$/.test(url.pathname);
+  const workspaceRoute=/^\/api\/music-workspaces(?:\/music-[a-z0-9-]{1,80}(?:\/(?:members|assets)(?:\/[a-f0-9-]{36})?)?|\/invitations(?:\/[a-f0-9-]{36})?)?$/.test(url.pathname);
   const route=routes.get(url.pathname);
   if(request.method==='OPTIONS'){
     if(!route&&!profileRoute&&!avatarRoute&&!talentRoute&&!contactMethod&&!memberRoute&&!communicationMethods&&!conversationMethods&&!discoveryRoute&&!workspaceRoute&&!collaborationMethods)return error('route_not_found',404);
@@ -60,7 +60,7 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   if(url.pathname==='/health'&&request.method==='GET')return json({status:'ok',product:'network',security:env.SECURITY?'bound':'not_configured',functionalBackend:'not_connected'});
   if(workspaceRoute){
     if(!env.SECURITY||!env.PROFILE_DB)return error('music_workspace_unavailable',503);
-    return finish(await handleMusicWorkspaces(request,env.PROFILE_DB,env.SECURITY,requestId));
+    return finish(await handleMusicWorkspaces(request,env.PROFILE_DB,env.SECURITY,requestId,env.MUSIC_MEDIA));
   }
   if(collaborationMethods){
     if(!collaborationMethods.includes(request.method))return error('method_not_allowed',405);

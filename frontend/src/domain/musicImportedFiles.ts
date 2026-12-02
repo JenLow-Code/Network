@@ -14,7 +14,7 @@ export function lyricStanzas(text:string):MusicLyricSegment[] {
 export function isWordDocument(file:File):boolean {
   return /\.docx$/i.test(file.name);
 }
-export async function importSongFile(file:File, originalLanguage:string):Promise<MusicProjectFile> {
+export async function importSongFile(file:File, originalLanguage:string,projectId?:string):Promise<MusicProjectFile> {
   const lower=file.name.toLowerCase();
   const audio=/\.(mp3|m4a|wav|webm|ogg|aac)$/i.test(lower);
   const midi=/\.(mid|midi)$/i.test(lower);
@@ -41,7 +41,7 @@ export async function importSongFile(file:File, originalLanguage:string):Promise
   }else if(/\.doc$/i.test(lower)){
     conversionWarning='Ancien format Word (.doc) conservé sans extraction. Convertis-le en .docx pour récupérer les paroles dans JenLow.';
   }
-  const localFileId=await saveMusicWorkspaceFile(file);
+  const localFileId=await saveMusicWorkspaceFile(file,projectId);
   return {
     id:newMusicId(),title:file.name.replace(/\.[^.]+$/,''),
     kind:audio?'audio':midi?'track':musicXml?'score':'document',

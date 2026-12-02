@@ -10,3 +10,7 @@ ALLOWED_ORIGIN = "http://localhost:8081"
 [[services]]
 binding = "SECURITY"
 service = "jenlow-network-security-staging"
+
+[[r2_buckets]]
+binding = "MUSIC_MEDIA"
+bucket_name = "jenlow-network-music-staging"
