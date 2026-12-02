@@ -13,6 +13,8 @@ import { musicNextState, makeWorkingVersion, makeWorkingTrack, changeWorkingVers
 import {isMidiSource,renderMidiSource} from '@/domain/musicMidiAudio';
 import { useAppTheme } from '@/theme/AppTheme';
 import { workspaceLayout } from '@/theme/workspaceLayout';
+import {MusicStudioTransport} from './MusicStudioTransportNext';
+import type {PrivateMusicRole} from '@/domain/musicWorkspace';
 import type { MusicProject, MusicProjectFile } from '@/domain/musicWorkspace';
 import { musicWorkspaceRoleLabel, type SharedWorkspaceAccess } from './MusicCollaborateExperience';
 
@@ -21,10 +23,10 @@ const PINK='#CB245C';
 
 type SharedAccess=SharedWorkspaceAccess;
 type Props={project:MusicProject;update:(changes:Partial<MusicProject>)=>void;tab?:Space;intent?:string;
-  error?:string|null;showEditor?:boolean;shared?:SharedAccess};
+  error?:string|null;showEditor?:boolean;shared?:SharedAccess;privateRole?:PrivateMusicRole};
 
 /** The only music editor screen. Route adapters supply the data and authorization. */
-export function MusicWorkspaceScreen({project,update,tab,intent,error,showEditor=false,shared}:Props) {
+export function MusicWorkspaceScreen({project,update,tab,intent,error,showEditor=false,shared,privateRole}:Props) {
   const theme=useAppTheme();
   const {width}=useWindowDimensions();
   const compact=width<600;
@@ -46,13 +48,15 @@ export function MusicWorkspaceScreen({project,update,tab,intent,error,showEditor
   // A verified roster may identify owner/co-owner/participant roles. The
   // current shared editor is read-only for everyone; never infer active
   // editing rights from the backend's generic 'collaborator' designation.
-  const roleLabel=!shared?'Propriétaire':shared.viewerRole
+  const passive=privateRole==='passive';
+  const roleLabel=!shared?musicWorkspaceRoleLabel(privateRole||'owner'):shared.viewerRole
     ? musicWorkspaceRoleLabel(shared.viewerRole)
     : 'Rôle non vérifié';
   const music=musicNextState(project);
   const version=music.versions.find(v=>v.id===music.activeVersionId)||music.versions[0];
   const addFromCapture=async(file:MusicProjectFile,forceNew=false)=>{
     if(shared||addingRef.current)return;
+    if(passive)return;
     addingRef.current=true;setMidiConversionError('');
     setConvertingMidi(isMidiSource(file)&&!file.musicEvents?.length);
     try{
@@ -103,7 +107,7 @@ export function MusicWorkspaceScreen({project,update,tab,intent,error,showEditor
       {shared?<Text style={{color:theme.muted,fontSize:11,lineHeight:17}}>
         Lecture seule · les fichiers et versions de travail partagés ne sont pas encore synchronisés.
       </Text>:null}
-      {!shared&&space==='capture'&&intent==='new-version'?
+      {!shared&&!passive&&space==='capture'&&intent==='new-version'?
         <View style={{flexDirection:'row',alignItems:'flex-start',gap:11,
           paddingHorizontal:14,paddingVertical:13,borderRadius:12,
           backgroundColor:theme.dark?'#372B31':'#F9EDF2'}}>
@@ -118,7 +122,7 @@ export function MusicWorkspaceScreen({project,update,tab,intent,error,showEditor
             </Text>
           </View>
         </View>:null}
-      {!shared?<Text style={{fontSize:12,lineHeight:18,color:theme.muted}}>Les partitions et les textes sont conservés sur le serveur. L’import audio, le microphone et les invitations privées restent indisponibles.</Text>:null}
+      {!shared?<Text style={{fontSize:12,lineHeight:18,color:theme.muted}}>Les partitions et les textes sont conservés sur le serveur. L’import audio et le microphone restent indisponibles.</Text>:null}
       {error ? <Text style={{color:'#B94D63',fontSize:12}}>{error}</Text> : null}
       {convertingMidi?<Text style={{fontSize:12,color:PINK}}>
         Conversion MIDI en prise WAV… L’original reste dans Capturer.
@@ -128,14 +132,14 @@ export function MusicWorkspaceScreen({project,update,tab,intent,error,showEditor
       </Text>:null}
       {space==='capture' ? <MusicCaptureExperience project={project} patch={update}
         onStartVersion={start} onUseFile={useFile} hasVersion={!!version}
-        showEditor={showEditor||!!shared} readOnly={!!shared}
+        showEditor={showEditor||!!shared} readOnly={!!shared||passive}
         roleLabel={roleLabel}
-        newVersionMode={!shared&&intent==='new-version'}
-        quickAction={!shared&&(intent==='write'||intent==='play')?intent:undefined}/> : null}
-      {space==='create' ? <MusicCreateExperience project={project} patch={update}
+        newVersionMode={!shared&&!passive&&intent==='new-version'}
+        quickAction={!shared&&!passive&&(intent==='write'||intent==='play')?intent:undefined}/> : null}
+      {space==='create' ? passive?<View style={{gap:14}}><Text style={{color:theme.muted}}>Lecture seule · participant passif</Text>{music.versions.map(v=><View key={v.id} style={{gap:8}}><Text style={{color:theme.foreground,fontWeight:'600'}}>{v.title}</Text><MusicStudioTransport version={v} files={project.files}/></View>)}</View>:<MusicCreateExperience project={project} patch={update}
         onCapture={()=>navigate('capture')}/> : null}
       {space==='collaborate' ?
-        <MusicCollaborateExperience project={project} patch={update} shared={shared}/> : null}
+        <MusicCollaborateExperience project={project} patch={update} shared={shared} privateRole={privateRole}/> : null}
     </ScrollView>
     <Nav/>
   </SafeAreaView>;

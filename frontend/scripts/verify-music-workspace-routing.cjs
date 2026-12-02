@@ -77,7 +77,7 @@ const checks=[
     !shared.includes('<MusicWorkspaceTabs')&&!shared.includes('captureRows.map')&&
     workspace.includes('<MusicCaptureExperience')&&workspace.includes('<MusicCreateExperience')&&workspace.includes('<MusicCollaborateExperience')],
   ['Shared read-only adapter cannot mutate owner files or navigate to local editors',
-    workspace.includes('if(shared||addingRef.current)return;')&&workspace.includes('readOnly={!!shared}')&&
+    workspace.includes('if(shared||addingRef.current)return;')&&workspace.includes('readOnly={!!shared||passive}')&&
     capture.includes('if(readOnly||!deleteCandidate')&&
     capture.includes('{!readOnly?<Pressable onPress={()=>setActionsOpen')&&
     shared.includes('No private')&&shared.includes('update={()=>{}}')],
@@ -86,7 +86,7 @@ const checks=[
     shared.includes('externalUrl:p.audioUrl')&&capture.includes('audioUrl:file.externalUrl')&&
     !shared.includes("kind:'note' as const,title:p.trackTitle")],
   ['Capture sidebar actions start folded and have a separate plus toggle',
-    nav.includes('useState(false)')&&nav.includes('captureTreeOpen?([')&&nav.includes('setCaptureTreeOpen(open=>!open)')&&!nav.includes('<MusicFolderCover')],
+    nav.includes('useState(false)')&&nav.includes('captureTreeOpen&&!passiveSong?([')&&nav.includes('setCaptureTreeOpen(open=>!open)')&&!nav.includes('<MusicFolderCover')],
   ['Capture sidebar uses contextual icons, without shared add affordances',
     nav.includes("icon:'chatbubble-ellipses-outline'")&&
     nav.includes("icon:'mic-outline'")&&
@@ -94,7 +94,7 @@ const checks=[
     nav.includes("icon:'bulb-outline'")&&
     nav.includes("name={action.icon}")&&
     nav.includes("isSharedSong?(captureTreeOpen?'chevron-up':'chevron-down')")&&
-    nav.includes("{!isSharedSong?<Pressable accessibilityRole=\"button\"")],
+    nav.includes("{!isSharedSong&&!passiveSong?<Pressable accessibilityRole=\"button\"")],
   ['The music workspace displays only a known role or its read-only limitation',
     workspace.includes('roleLabel={roleLabel}')&&
     workspace.includes("'Rôle non vérifié'")&&
@@ -190,3 +190,6 @@ if(failures)process.exitCode=1;
 for(const [file,source] of [['music-hub',require('node:fs').readFileSync(require('node:path').resolve(__dirname,'../app/music-hub.tsx'),'utf8')],['profile music',require('node:fs').readFileSync(require('node:path').resolve(__dirname,'../src/components/profile/ProfileMusic.tsx'),'utf8')]]){
   if(!source.includes('disabled={!canCreate}')||!source.includes('accessibilityState={{disabled:!canCreate}}'))throw Error(file+': create action must be disabled while workspaces are unavailable');
 }
+
+// New private passive roles have no capture or arrangement mutation affordances.
+if(!workspace.includes('if(passive)return;')||!nav.includes('!passiveSong?<Pressable')||!read('src/components/music/MusicEditorPage.tsx').includes("roles[project.id]==='passive'"))throw Error('Passive workspace role must remain read-only');

@@ -364,7 +364,8 @@ export async function handleCommunication(request:Request,db:ProfileDatabase,sec
     const requested=e.event_type==='contact_requested';
     const accepted=e.event_type==='contact_accepted';
     const declined=e.event_type==='contact_declined';
-    return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:requested?'Demande de contact':accepted?'Demande acceptée':declined?'Demande refusée':'Notification',body:requested?actor+' souhaite t’ajouter à ses contacts.':accepted?actor+' a accepté ta demande.':declined?actor+' a refusé ta demande.':'Un événement concerne ton espace.',actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:requested&&e.relation_status==='pending',relationStatus:e.relation_status};
+    const musicInvite=e.event_type==='music_invited';
+    return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:musicInvite?'Invitation musicale':requested?'Demande de contact':accepted?'Demande acceptée':declined?'Demande refusée':'Notification',body:musicInvite?actor+' t’invite à collaborer sur un morceau.':requested?actor+' souhaite t’ajouter à ses contacts.':accepted?actor+' a accepté ta demande.':declined?actor+' a refusé ta demande.':'Un événement concerne ton espace.',actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:requested&&e.relation_status==='pending',relationStatus:e.relation_status};
    });
    return Response.json({items,unread:unread?.count||0});
   }
