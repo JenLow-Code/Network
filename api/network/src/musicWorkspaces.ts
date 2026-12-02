@@ -8,7 +8,7 @@ export type MusicBucket={
 const assetLimit=16*1024*1024,workspaceQuota=128*1024*1024;
 const assetPattern=/^r2:(music-[a-z0-9-]{1,80}):([a-f0-9-]{36})$/;
 const mediaTypes=new Set(['audio/wav','audio/mpeg','audio/mp4','audio/ogg','audio/webm','audio/aac','audio/midi','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/msword','text/plain','application/xml','image/png','image/jpeg','image/webp']);
-type Asset={id:string;uploader_id:string;byte_size:number;mime_type:string;state:string};
+type Asset={id:string;uploader_id:string|null;byte_size:number;mime_type:string;state:string};
 const assetKey=(workspace:string,id:string)=>workspace+'/'+id;
 function assetRefs(value:unknown,ids=new Set<string>()):Set<string>{
  if(Array.isArray(value)){for(const v of value)assetRefs(v,ids);}
@@ -29,6 +29,14 @@ async function validateAssetRefs(db:ProfileDatabase,project:Obj,id:string){
  const rows=await db.prepare("SELECT id FROM net_music_assets WHERE workspace_id=? AND state='ready'").bind(id).all<{id:string}>();
  const allowed=new Set(rows.results.map(r=>'r2:'+id+':'+r.id));
  if([...refs].some(key=>!allowed.has(key)))return fail(422,'music_asset_not_found');
+}
+async function drainAssetCleanup(db:ProfileDatabase,bucket:MusicBucket){
+ // Only tombstones from deleted asset rows; no active workspace can reference these keys.
+ const rows=await db.prepare("SELECT object_key FROM net_music_asset_cleanup ORDER BY created_at LIMIT 20").bind().all<{object_key:string}>();
+ for(const row of rows.results){
+  try{await bucket.delete(row.object_key);await db.prepare("DELETE FROM net_music_asset_cleanup WHERE object_key=?").bind(row.object_key).run();}
+  catch{/* Keep tombstone for a later retry; never report physical deletion as confirmed. */}
+ }
 }
 async function readMedia(request:Request){
  const declared=Number(request.headers.get('content-length')||0);
@@ -142,6 +150,7 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
   if(!row)return fail(404,'music_workspace_not_found');
   if(segments[4]==='assets'){
     if(!bucket)return fail(503,'music_storage_unavailable');
+    if(method==='POST')await drainAssetCleanup(db,bucket);
     if(method==='GET'&&segments.length===6){
       const asset=await db.prepare("SELECT id,uploader_id,byte_size,mime_type,state FROM net_music_assets WHERE id=? AND workspace_id=? AND state='ready'").bind(segments[5],id).first<Asset>();
       if(!asset)return fail(404,'music_asset_not_found');
@@ -165,7 +174,7 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
       if(!saved.success||saved.meta?.changes!==1)throw Error('asset permission changed');
     }catch{
       // Retain the quota reservation if object cleanup itself fails.
-      try{await bucket.delete(assetKey(id,assetId));await db.prepare("DELETE FROM net_music_assets WHERE id=? AND workspace_id=?").bind(assetId,id).run();}catch{}
+      try{await db.prepare("DELETE FROM net_music_assets WHERE id=? AND workspace_id=?").bind(assetId,id).run();await bucket.delete(assetKey(id,assetId));await db.prepare("DELETE FROM net_music_asset_cleanup WHERE object_key=?").bind(assetKey(id,assetId)).run();}catch{}
       return fail(503,'music_asset_save_failed');
     }
     return Response.json({id:'r2:'+id+':'+assetId},{status:201});
@@ -207,6 +216,7 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
   if(method==='DELETE'){
     const result=await db.prepare('DELETE FROM net_music_workspaces WHERE id=? AND owner_profile_id=? AND revision=?').bind(id,identity.profile_id,row.revision).run();
     if(!result.success||result.meta?.changes!==1)return fail(409,'music_revision_conflict');
+    if(bucket)await drainAssetCleanup(db,bucket).catch(()=>{});
     return Response.json({ok:true});
   }
   const original=JSON.parse(row.document);

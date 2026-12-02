@@ -188,7 +188,7 @@ export function MusicCaptureExperience({project,patch,onStartVersion,onUseFile,
         if(!survivingIds.has(localId))await deleteLocalMusicFile(localId);
       }
     }catch{
-      setError('Élément retiré de la liste ; certains fichiers locaux n’ont pas pu être effacés.');
+      setError('Élément retiré de la liste ; la suppression du fichier n’a pas été confirmée.');
     }finally{setDeleteBusy(false);}
   };
   const translationSource=files.find(f=>f.id===translationSourceId)||null;
@@ -438,7 +438,7 @@ export function MusicCaptureExperience({project,patch,onStartVersion,onUseFile,
           style={{flexGrow:1,flexBasis:compact?'29%':'18%',minWidth:96,
             minHeight:69,borderRadius:13,borderWidth:1,
             borderColor:theme.border,backgroundColor:theme.surface,
-            alignItems:'center',justifyContent:'center',gap:7,opacity:busy||Platform.OS!=='web'&&!['Écrire','Composer'].includes(item.label)?.45:1}}>
+            alignItems:'center',justifyContent:'center',gap:7,opacity:(busy||Platform.OS!=='web'&&!['Écrire','Composer'].includes(item.label))?.45:1}}>
           <Ionicons name={item.icon} size={21} color={PINK}/>
           <Text numberOfLines={1} style={{fontSize:10.5,fontWeight:'600',
             color:theme.foreground}}>{item.label}</Text>
