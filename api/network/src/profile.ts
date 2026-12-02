@@ -304,24 +304,330 @@ export async function handleTalentDiscovery(request:Request,db:ProfileDatabase,s
   const own=await load(db,identity);if(!own)throw error(403,'network_identity_required');
   const url=new URL(request.url);
   if(url.pathname!=='/api/discovery'){
-   const match=/^\/api\/publications\/talent-([a-f0-9-]{36})$/i.exec(url.pathname);
+   const match=/^\/api\/publications\/(talent-[a-f0-9-]{36})$/i.exec(url.pathname);
    if(!match)throw error(404,'publication_not_found');
-   const row=await db.prepare(discoveryTalentSelect+discoveryTalentFrom+" AND t.id=?").bind(match[1]).first<DiscoverTalent>();
-   if(!row)throw error(404,'publication_not_found');
-   return Response.json({item:discoveryTalent(row,own.id)});
+   const item=await findTalentPublication(db,own.id,match[1]);if(!item)throw error(404,'publication_not_found');
+   return Response.json({item});
   }
   const type=url.searchParams.get('type');
-  if(type&&type!=='talent')return Response.json({items:[],nextCursor:null});
-  const q=(url.searchParams.get('q')||'').trim();
-  if(q.length>140)throw error(400,'invalid_query');
-  const cursor=url.searchParams.get('cursor')||'';
-  if(cursor&&!/^[a-f0-9-]{36}$/i.test(cursor))throw error(400,'invalid_cursor');
+  if(type&&!['talent','bible','music','dream'].includes(type))return Response.json({items:[],nextCursor:null});
+  const q=(url.searchParams.get('q')||'').trim();if(q.length>140)throw error(400,'invalid_query');
+  let cursor=url.searchParams.get('cursor')||'';
+  if(/^[a-f0-9-]{36}$/i.test(cursor))cursor='talent-'+cursor;
+  if(cursor&&!publicationIdPattern.test(cursor))throw error(400,'invalid_cursor');
   const raw=Number(url.searchParams.get('limit')||40);
   const limit=Number.isInteger(raw)?Math.max(1,Math.min(40,raw)):40;
-  const rows=await db.prepare(discoveryTalentSelect+discoveryTalentFrom+" AND n.id<>? AND t.id>? AND (?='' OR instr(lower(t.name),lower(?))>0 OR instr(lower(n.display_name),lower(?))>0 OR instr(lower(t.description),lower(?))>0 OR instr(lower(COALESCE(t.source_language,'')),lower(?))>0 OR instr(lower(COALESCE(t.target_language,'')),lower(?))>0) ORDER BY t.id LIMIT ?").bind(own.id,cursor,q,q,q,q,q,q,limit+1).all<DiscoverTalent>();
-  const page=rows.results.slice(0,limit);
-  return Response.json({items:page.map(t=>discoveryTalent(t,own.id)),nextCursor:rows.results.length>limit?page[page.length-1].id:null});
+  const includeMine=url.searchParams.get('includeMine')==='1';
+  const items:Array<{id:string;[key:string]:unknown}>=[];
+  if(!type||type==='talent'){
+   const rows=await db.prepare(discoveryTalentSelect+discoveryTalentFrom+" AND (?=1 OR n.id<>?) AND ('talent-'||t.id)>? AND (?='' OR instr(lower(t.name),lower(?))>0 OR instr(lower(n.display_name),lower(?))>0 OR instr(lower(t.description),lower(?))>0 OR instr(lower(COALESCE(t.source_language,'')),lower(?))>0 OR instr(lower(COALESCE(t.target_language,'')),lower(?))>0) ORDER BY t.id LIMIT ?").bind(includeMine?1:0,own.id,cursor,q,q,q,q,q,q,limit+1).all<DiscoverTalent>();
+   items.push(...rows.results.map(t=>discoveryTalent(t,own.id)));
+  }
+  if(type!=='talent'){
+   const rows=await db.prepare(pubSelect+pubJoin+pubAccess+" AND s.kind IN ('bible','music','dream') AND n.discoverable=1 AND s.visibility IN ('public','members') AND (?=1 OR n.id<>?) AND (?='' OR s.kind=?) AND s.id>? AND (?='' OR instr(lower(s.title),lower(?))>0 OR instr(lower(s.search_text),lower(?))>0 OR instr(lower(n.display_name),lower(?))>0) ORDER BY s.id LIMIT ?").bind(own.id,own.id,own.id,includeMine?1:0,own.id,type||'',type||'',cursor,q,q,q,q,limit+1).all<PubRecord>();
+   items.push(...rows.results.map(r=>projectPublication(r,own.id)));
+  }
+  items.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);const page=items.slice(0,limit);
+  return Response.json({items:page,nextCursor:items.length>limit?page[page.length-1].id:null});
  }catch(e){const failure=e instanceof InputError?e:error(503,'discovery_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
+}
+
+
+type PubKind='bible'|'music'|'dream'|'semence';
+type PubRecord={id:string;owner_profile_id:string;kind:PubKind;visibility:string;title:string;payload:string;created_at:string;handle:string;display_name:string;image:string|null;church_name:string|null;show_church:number;profile_visibility:string;audio_object_key:string|null;audio_mime:string|null};
+type JsonObject=Record<string,unknown>;
+type PublicationBucket={get(key:string):Promise<{body:ReadableStream<Uint8Array>;size:number}|null>;put(key:string,body:ArrayBuffer,options?:{httpMetadata:{contentType:string}}):Promise<unknown>;delete(key:string):Promise<void>};
+const pubJoin=" FROM net_publications s JOIN net_identity_profiles n ON n.id=s.owner_profile_id "+peerJoin+" WHERE "+activeNetwork;
+const pubSelect="SELECT s.id,s.owner_profile_id,s.kind,s.visibility,s.title,s.payload,s.created_at,s.audio_object_key,s.audio_mime,n.handle,n.display_name,a.image,n.church_name,n.show_church,n.profile_visibility";
+const acceptedCircle="EXISTS(SELECT 1 FROM net_contacts c WHERE c.status='accepted' AND ((c.profile_a=n.id AND c.profile_b=?) OR (c.profile_b=n.id AND c.profile_a=?)))";
+const pubAccess=" AND (s.owner_profile_id=? OR (n.profile_visibility IN ('public','members') AND (s.visibility IN ('public','members') OR (s.visibility='friends' AND "+acceptedCircle+"))))";
+const uuid="[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
+const publicationIdPattern=new RegExp("^(bible|music|dream|semence|talent)-"+uuid+"$");
+const aspirationIdPattern=new RegExp("^aspiration-"+uuid+"$");
+const obj=(x:unknown):JsonObject=>{if(!x||typeof x!=='object'||Array.isArray(x))throw error(400,'invalid_publication');return x as JsonObject;};
+const str=(x:unknown,max:number,min=0)=>{if(typeof x!=='string'||x.includes('\u0000')||x.trim().length<min||x.trim().length>max)throw error(400,'invalid_publication');return x.trim();};
+const keys=(b:JsonObject,allowed:string[])=>{if(Object.keys(b).some(k=>!allowed.includes(k)))throw error(400,'invalid_publication_field');};
+const safeLink=(x:unknown)=>{const s=str(x,2048,1);let u:URL;try{u=new URL(s);}catch{throw error(400,'invalid_publication_link');}if(u.protocol!=='https:'||u.username||u.password||!u.hostname.includes('.')||/^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(u.hostname)||/^\d+\.\d+\.\d+\.\d+$/.test(u.hostname))throw error(400,'invalid_publication_link');return u.href;};
+const safeImage=(x:unknown)=>{if(x===undefined||x===null||x==='')return '';const s=str(x,140000);if(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(s))return s;return safeLink(s);};
+const publicAuthor=(r:PubRecord)=>({id:r.owner_profile_id,handle:r.handle,displayName:r.display_name,avatarUrl:r.profile_visibility==='private'?null:r.image,church:r.profile_visibility!=='private'&&r.show_church?r.church_name:null,isDemo:false});
+const pubPayload=(r:PubRecord)=>JSON.parse(r.payload) as JsonObject;
+function projectPublication(r:PubRecord,viewer:string){
+ const b=pubPayload(r);
+ const common={id:r.id,type:r.kind,author:publicAuthor(r),title:r.title,createdAt:r.created_at.replace(' ','T')+'Z',visibility:r.visibility,locked:false,viewer:{actions:[],fire:false,prayer:false,isOwner:r.owner_profile_id===viewer}};
+ if(r.kind==='bible')return {...common,reference:b.reference,excerpt:b.excerpt,caption:b.caption??null,image:null};
+ if(r.kind==='music')return {...common,description:b.description,songAuthor:b.songAuthor,sourceUrl:b.sourceUrl,rights:b.rights,credits:b.credits,requestedTalents:b.requestedTalents??[],cover:null,playback:{url:r.audio_object_key?'https://api-network.jenlow.net/api/publications/'+r.id+'/audio':null,appAsset:null}};
+ return {...common,dreamId:b.dreamId,phase:b.phase,summary:b.summary,cover:b.cover,needs:b.needs??[],motivation:b.motivation,goalDate:b.goalDate,startedAt:b.startedAt,growingAt:b.growingAt,completedAt:b.completedAt,result:b.result,journalPreview:b.journalPreview};
+}
+function projectSemence(r:PubRecord,full:boolean){
+ const b=pubPayload(r);
+ return {id:r.id,title:r.title,summary:b.summary,visibility:r.visibility,coverUrl:b.coverUrl||null,createdAt:r.created_at.replace(' ','T')+'Z',author:publicAuthor(r),previewImages:b.previewImages??[],...(full?{blocks:b.blocks}: {})};
+}
+const findPublication=(db:ProfileDatabase,viewer:string,id:string)=>db.prepare(pubSelect+pubJoin+pubAccess+" AND s.id=?").bind(viewer,viewer,viewer,id).first<PubRecord>();
+const ownerTalentFrom=" FROM net_profile_talents t JOIN net_identity_profiles n ON n.id=t.profile_id "+peerJoin+" WHERE "+activeNetwork+" AND t.visibility IN ('public','members')";
+async function findTalentPublication(db:ProfileDatabase,viewer:string,id:string,ownerOnly=false){
+ if(!id.startsWith('talent-'))return null;
+ const row=await db.prepare(discoveryTalentSelect+ownerTalentFrom+" AND t.id=? AND "+(ownerOnly?"n.id=?":"(n.id=? OR (n.discoverable=1 AND n.profile_visibility IN ('public','members')))")).bind(id.slice(7),viewer).first<DiscoverTalent>();
+ return row?discoveryTalent(row,viewer):null;
+}
+async function resolveFeatured(db:ProfileDatabase,viewer:string,owner:string){
+ const f=await db.prepare("SELECT publication_id FROM net_featured_publications WHERE profile_id=?").bind(owner).first<{publication_id:string}>();
+ if(!f)return null;
+ if(f.publication_id.startsWith('talent-')){
+  const talent=await findTalentPublication(db,viewer,f.publication_id);
+  return talent?.author.id===owner?talent:null;
+ }
+ const r=await findPublication(db,viewer,f.publication_id);
+ return r&&r.owner_profile_id===owner&&r.kind!=='semence'&&r.visibility!=='private'?projectPublication(r,viewer):null;
+}
+async function writePublication(db:ProfileDatabase,owner:string,kind:PubKind,visibility:string,title:string,payload:JsonObject,sourceKey:string|null,searchText:string,audio?:{key:string;mime:string},fixedId?:string){
+ const id=fixedId||kind+'-'+crypto.randomUUID();
+ const data=JSON.stringify(payload);if(new TextEncoder().encode(data).length>850000)throw error(413,'snapshot_too_large');
+ const result=await db.prepare("INSERT INTO net_publications(id,owner_profile_id,kind,visibility,title,payload,source_key,search_text,audio_object_key,audio_mime) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner_profile_id,kind,source_key) DO NOTHING").bind(id,owner,kind,visibility,title,data,sourceKey,searchText,audio?.key??null,audio?.mime??null).run();
+ if(!result.success)throw error(503,'publication_unavailable');
+ const r=sourceKey?await db.prepare(pubSelect+pubJoin+" AND s.owner_profile_id=? AND s.kind=? AND s.source_key=?").bind(owner,kind,sourceKey).first<PubRecord>():await findPublication(db,owner,id);
+ if(!r)throw error(503,'publication_unavailable');
+ return {row:r,created:result.meta?.changes===1};
+}
+const BIBLE_BOOKS_SERVER=[{"code":"Gen","name":"Genèse"},{"code":"Exod","name":"Exode"},{"code":"Lev","name":"Lévitique"},{"code":"Num","name":"Nombres"},{"code":"Deut","name":"Deutéronome"},{"code":"Josh","name":"Josué"},{"code":"Judg","name":"Juges"},{"code":"Ruth","name":"Ruth"},{"code":"1Sam","name":"1 Samuel"},{"code":"2Sam","name":"2 Samuel"},{"code":"1Kgs","name":"1 Rois"},{"code":"2Kgs","name":"2 Rois"},{"code":"1Chr","name":"1 Chroniques"},{"code":"2Chr","name":"2 Chroniques"},{"code":"Ezra","name":"Esdras"},{"code":"Neh","name":"Néhémie"},{"code":"Esth","name":"Esther"},{"code":"Job","name":"Job"},{"code":"Ps","name":"Psaumes"},{"code":"Prov","name":"Proverbes"},{"code":"Eccl","name":"Ecclésiaste"},{"code":"Song","name":"Cantique des cantiques"},{"code":"Isa","name":"Ésaïe"},{"code":"Jer","name":"Jérémie"},{"code":"Lam","name":"Lamentations"},{"code":"Ezek","name":"Ézéchiel"},{"code":"Dan","name":"Daniel"},{"code":"Hos","name":"Osée"},{"code":"Joel","name":"Joël"},{"code":"Amos","name":"Amos"},{"code":"Obad","name":"Abdias"},{"code":"Jonah","name":"Jonas"},{"code":"Mic","name":"Michée"},{"code":"Nah","name":"Nahum"},{"code":"Hab","name":"Habacuc"},{"code":"Zeph","name":"Sophonie"},{"code":"Hag","name":"Aggée"},{"code":"Zech","name":"Zacharie"},{"code":"Mal","name":"Malachie"},{"code":"Matt","name":"Matthieu"},{"code":"Mark","name":"Marc"},{"code":"Luke","name":"Luc"},{"code":"John","name":"Jean"},{"code":"Acts","name":"Actes"},{"code":"Rom","name":"Romains"},{"code":"1Cor","name":"1 Corinthiens"},{"code":"2Cor","name":"2 Corinthiens"},{"code":"Gal","name":"Galates"},{"code":"Eph","name":"Éphésiens"},{"code":"Phil","name":"Philippiens"},{"code":"Col","name":"Colossiens"},{"code":"1Thess","name":"1 Thessaloniciens"},{"code":"2Thess","name":"2 Thessaloniciens"},{"code":"1Tim","name":"1 Timothée"},{"code":"2Tim","name":"2 Timothée"},{"code":"Titus","name":"Tite"},{"code":"Phlm","name":"Philémon"},{"code":"Heb","name":"Hébreux"},{"code":"Jas","name":"Jacques"},{"code":"1Pet","name":"1 Pierre"},{"code":"2Pet","name":"2 Pierre"},{"code":"1John","name":"1 Jean"},{"code":"2John","name":"2 Jean"},{"code":"3John","name":"3 Jean"},{"code":"Jude","name":"Jude"},{"code":"Rev","name":"Apocalypse"}];
+async function canonicalChapter(book:string,chapter:number){
+ // The same public-domain Louis Segond 1910 source used by the existing offline reader.
+ const entry=BIBLE_BOOKS_SERVER.find(x=>x.code===book);
+ if(!entry||!Number.isInteger(chapter)||chapter<1||chapter>150)throw error(400,'invalid_bible_reference');
+ const response=await fetch('https://raw.githubusercontent.com/midvash/bible-data/main/versions/fr/lsg/books/'+entry.code+'.json',{signal:AbortSignal.timeout(12000)});
+ if(!response.ok)throw error(503,'bible_source_unavailable');
+ const data=await response.json() as {book:string;chapters:{chapter:number;verses:{number:number;text:string}[]}[]};
+ if(data.book!==entry.code||!Array.isArray(data.chapters))throw error(503,'bible_source_unavailable');
+ const selected=data.chapters.find(c=>c.chapter===chapter);
+ if(!selected||!Array.isArray(selected.verses))throw error(404,'chapter_not_available');
+ const verses=selected.verses.filter(v=>Number.isInteger(v.number)&&v.number>0&&v.number<=200&&typeof v.text==='string').map(v=>({number:v.number,text:v.text.replace(/''/g,"'").trim()}));
+ if(!verses.length)throw error(404,'chapter_not_available');
+ return {entry,verses};
+}
+const blockKinds=new Set(['text','heading1','heading2','heading3','quote','callout','bullet','numbered','toggle','accordion','divider','spacer','image','gallery','audio','music','video','document','pdf','bookmark','link','embed','code','equation','table','toc','date','columns','collection','bible-verse','publication-ref','profile-ref','poem','note']);
+function sharedBlock(input:unknown):JsonObject{
+ const b=obj(input);const id=str(b.id,120,1),kind=str(b.kind,40,1);
+ if(!blockKinds.has(kind))throw error(400,'invalid_inspiration');
+ const out:JsonObject={id,kind,size:['small','wide','featured'].includes(String(b.size))?b.size:'small',tone:['neutral','pink','sage','sand','lavender','blue','peach','charcoal','clear'].includes(String(b.tone))?b.tone:'clear'};
+ const content=str(b.content??'',kind==='image'||kind==='gallery'?140000:16000);
+ if(kind==='image'||kind==='gallery'){out.content=safeImage(content);out.media=[out.content].filter(Boolean);}
+ else if(['audio','music','video','document','pdf','bookmark','link','embed'].includes(kind)){out.content=content?safeLink(content):'';out.media=[];}
+ else {out.content=content;out.media=[];}
+ for(const field of ['title','caption','icon','font','align','frame','ink','tileSize','masonryLane'])if(typeof b[field]==='string')out[field]=str(b[field],field==='caption'?2000:160);
+ if(typeof b.height==='number'&&Number.isFinite(b.height)&&b.height>=40&&b.height<=1000)out.height=b.height;
+ if(b.span===1||b.span===2)out.span=b.span;
+ if(kind==='note'&&Array.isArray(b.noteBlocks)){
+  out.noteBlocks=b.noteBlocks.slice(0,100).map(input=>{const n=obj(input);const type=str(n.type,20,1);if(!['text','heading','bullet','numbered','checklist','toggle','quote'].includes(type))throw error(400,'invalid_inspiration');return {id:str(n.id,120,1),type,text:str(n.text??'',8000),...(typeof n.title==='string'?{title:str(n.title,400)}:{}),bold:n.bold===true,italic:n.italic===true,checked:n.checked===true,collapsed:n.collapsed===true,color:['default','pink','blue','green','sand'].includes(String(n.color))?n.color:'default'};});
+ }
+ return out;
+}
+type AspirationRecord={id:string;owner_profile_id:string;document:string;revision:number;created_at:string;updated_at:string};
+const aspirationSelect="SELECT id,owner_profile_id,document,revision,created_at,updated_at FROM net_aspiration_workspaces WHERE owner_profile_id=?";
+const aspirationRow=(db:ProfileDatabase,viewer:string,id:string)=>db.prepare(aspirationSelect+" AND id=?").bind(viewer,id).first<AspirationRecord>();
+const aspirationProjection=(r:AspirationRecord)=>({dream:JSON.parse(r.document),revision:r.revision});
+const phases=['Rêve','Initiation','Croissance','Témoignage'];
+const validDay=(v:unknown)=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
+async function syncAspirationPublication(db:ProfileDatabase,r:AspirationRecord){
+ const d=obj(JSON.parse(r.document));
+ const phase=String(d.phase);
+ if(phase==='Rêve')return;
+ const id='dream-'+r.id.slice('aspiration-'.length);
+ const testimony=d.testimony&&typeof d.testimony==='object'?obj(d.testimony):null;
+ if(phase==='Témoignage'&&!testimony){
+   // An achieved aspiration is not yet a published Floraison.
+   await db.prepare("UPDATE net_publications SET visibility='private' WHERE id=? AND owner_profile_id=?").bind(id,r.owner_profile_id).run();return;
+ }
+ const needs=Array.isArray(d.resources)?d.resources.slice(0,100).map(input=>{const x=obj(input);return {label:str(x.title??'',200),category:['person','practical','financial'].includes(String(x.category))?x.category:'practical',confirmed:x.category==='person'?false:x.confirmed===true,requiredLevelLabel:typeof x.requiredLevel==='string'?str(x.requiredLevel,60):null,illustration:typeof x.illustration==='string'?str(x.illustration,60):null,description:typeof x.description==='string'?str(x.description,1000):null,isRequired:true};}):[];
+ const history=await db.prepare("SELECT phase,entered_at FROM net_aspiration_phase_history WHERE aspiration_id=?").bind(r.id).all<{phase:string;entered_at:string}>();
+ const date=(phase:string)=>history.results.find(x=>x.phase===phase)?.entered_at.replace(' ','T')+'Z';
+ const summary=str(d.summary??'',4000);
+ const cover=safeImage(d.image);
+ const payload={dreamId:r.id,phase:['semence','germination','croissance','floraison'][phases.indexOf(phase)],summary,cover:cover?{url:cover}:null,needs,motivation:typeof d.motivation==='string'?str(d.motivation,4000):null,goalDate:validDay(d.goalDate)?d.goalDate:null,startedAt:date('Initiation'),growingAt:date('Croissance'),completedAt:phase==='Témoignage'&&testimony?testimony.date:null,...(testimony?{result:{text:str(testimony.comment??'',12000),media:{url:safeImage(d.resultImage)}}}: {})};
+ const visibility=d.visibility==='public'?'public':'private';
+ const result=await db.prepare("INSERT INTO net_publications(id,owner_profile_id,kind,visibility,source_key,title,search_text,payload) VALUES(?,?,'dream',?,?,?,?,?) ON CONFLICT(owner_profile_id,kind,source_key) DO UPDATE SET visibility=excluded.visibility,title=excluded.title,search_text=excluded.search_text,payload=excluded.payload").bind(id,r.owner_profile_id,visibility,r.id,str(d.title,200,1),summary,JSON.stringify(payload)).run();
+ if(!result.success)throw error(503,'publication_unavailable');
+}
+export async function handlePublications(request:Request,db:ProfileDatabase,security:Security,requestId:string,bucket?:PublicationBucket):Promise<Response>{
+ try{
+  const url=new URL(request.url),path=url.pathname,method=request.method;
+  if(path==='/api/bible/books'&&method==='GET')return Response.json({items:BIBLE_BOOKS_SERVER});
+  const identity=await authenticate(request,security);
+  const own=await load(db,identity);if(!own)throw error(403,'network_identity_required');
+  const viewer=own.id;
+  const requireVisibleProfile=()=>{if(own.profile_visibility==='private')throw error(409,'profile_private');};
+  if(path==='/api/me/publications'||/^\/api\/users\/[^/]+\/publications$/.test(path)){
+   if(method!=='GET')throw error(405,'method_not_allowed');
+   const mine=path==='/api/me/publications';
+   const handle=mine?own.handle:decodeURIComponent(path.split('/')[3]);
+   const owner=mine?own:await db.prepare("SELECT n.id,n.handle,n.profile_visibility,n.discoverable FROM net_identity_profiles n "+activeJoin+" WHERE "+activeNetwork+" AND n.handle=? COLLATE NOCASE").bind(handle).first<{id:string;profile_visibility:string;discoverable:number}>();
+   if(!owner)throw error(404,'profile_not_found');
+   const limit=Math.max(1,Math.min(100,Number(url.searchParams.get('limit'))||50));
+   const rows=await db.prepare(pubSelect+pubJoin+pubAccess+" AND s.owner_profile_id=? AND s.kind<>'semence' AND s.visibility IN ('public','members','friends') ORDER BY s.created_at DESC,s.id LIMIT ?").bind(viewer,viewer,viewer,owner.id,limit).all<PubRecord>();
+   const items:unknown[]=rows.results.map(r=>projectPublication(r,viewer));
+   const featured=await resolveFeatured(db,viewer,owner.id);
+   if(mine){
+    const talent=await db.prepare(discoveryTalentSelect+ownerTalentFrom+" AND n.id=? ORDER BY t.created_at DESC LIMIT ?").bind(viewer,limit).all<DiscoverTalent>();
+    items.push(...talent.results.map(t=>discoveryTalent(t,viewer)));
+   }else if(featured?.type==='talent')items.unshift(featured);
+   return Response.json({items,featuredId:featured?.id??null,nextCursor:null});
+  }
+  if(path==='/api/me/featured-post'){
+   if(method==='GET')return Response.json({item:await resolveFeatured(db,viewer,viewer)});
+   if(method==='DELETE'){await db.prepare("DELETE FROM net_featured_publications WHERE profile_id=?").bind(viewer).run();return Response.json({item:null});}
+   if(method!=='PUT')throw error(405,'method_not_allowed');
+   const b=obj(await readJson(request,512));keys(b,['publicationId']);const id=str(b.publicationId,100,1);
+   if(!publicationIdPattern.test(id))throw error(400,'invalid_publication');
+   const talent=id.startsWith('talent-')?await findTalentPublication(db,viewer,id,true):null;
+   const r=talent?null:await findPublication(db,viewer,id);
+   if(!talent&&(!r||r.owner_profile_id!==viewer||r.kind==='semence'||r.visibility==='private'))throw error(404,'publication_not_found');
+   const result=await db.prepare("INSERT INTO net_featured_publications(profile_id,publication_id) VALUES(?,?) ON CONFLICT(profile_id) DO UPDATE SET publication_id=excluded.publication_id").bind(viewer,id).run();
+   if(!result.success)throw error(503,'publication_unavailable');
+   return Response.json({item:await resolveFeatured(db,viewer,viewer)});
+  }
+  if(path==='/api/bible/posts'){
+   if(method!=='POST')throw error(405,'method_not_allowed');requireVisibleProfile();
+   const b=obj(await readJson(request,4096));keys(b,['editionCode','bookCode','chapter','startVerse','endVerse','visibility']);
+   if(b.editionCode!=='LSG1910'||b.visibility!=='public'||typeof b.chapter!=='number'||typeof b.startVerse!=='number'||b.endVerse!==b.startVerse||!Number.isInteger(b.startVerse)||b.startVerse<1)throw error(400,'invalid_bible_reference');
+   const code=str(b.bookCode,20,1);const sourceKey='LSG1910:'+code+':'+b.chapter+':'+b.startVerse;
+   const old=await db.prepare(pubSelect+pubJoin+" AND s.owner_profile_id=? AND s.kind='bible' AND s.source_key=?").bind(viewer,sourceKey).first<PubRecord>();
+   if(old)return Response.json({item:projectPublication(old,viewer)});
+   const {entry,verses}=await canonicalChapter(code,b.chapter);
+   const v=verses.find(v=>v.number===b.startVerse);if(!v)throw error(404,'verses_not_available');
+   const label=entry.name+' '+b.chapter+':'+b.startVerse;
+   const result=await writePublication(db,viewer,'bible','public',label,{reference:{label,book:entry,chapter:b.chapter,startVerse:b.startVerse,endVerse:b.endVerse},excerpt:v.text,chapter:{verses}},sourceKey,v.text);
+   return Response.json({item:projectPublication(result.row,viewer)},{status:result.created?201:200});
+  }
+  if(path==='/api/music/posts'){
+   if(method!=='POST')throw error(405,'method_not_allowed');requireVisibleProfile();
+   const b=obj(await readJson(request,24000));keys(b,['title','creator','source','rights','credits','workspaceId','assetId']);
+   const title=str(b.title,200,1),creator=str(b.creator,200,1),rights=str(b.rights,2000,3),credits=str(b.credits??'',2000);
+   let sourceUrl:string|null=null,sourceKey:string|null=null,audio:{key:string;mime:string}|undefined,requestedTalents:string[]=[],description='';
+   if(b.workspaceId||b.assetId){
+    if(!bucket)throw error(503,'music_media_unavailable');
+    const workspace=str(b.workspaceId,100,1),asset=str(b.assetId,100,1);
+    if(!/^music-[a-z0-9-]{1,80}$/.test(workspace)||!new RegExp('^'+uuid+'$').test(asset))throw error(400,'invalid_music_asset');
+    const w=await db.prepare("SELECT document FROM net_music_workspaces WHERE id=? AND owner_profile_id=?").bind(workspace,viewer).first<{document:string}>();
+    if(!w)throw error(404,'music_workspace_not_found');
+    const document=obj(JSON.parse(w.document));const reference='r2:'+workspace+':'+asset;
+    const file=Array.isArray(document.files)?document.files.map(obj).find(f=>f.localFileId===reference&&['audio','track'].includes(String(f.kind))):null;
+    if(!file)throw error(404,'music_asset_not_found');
+    const a=await db.prepare("SELECT mime_type,byte_size FROM net_music_assets WHERE id=? AND workspace_id=? AND state='ready' AND attached=1").bind(asset,workspace).first<{mime_type:string;byte_size:number}>();
+    if(!a||!['audio/wav','audio/mpeg','audio/mp4','audio/ogg','audio/webm','audio/aac'].includes(a.mime_type)||a.byte_size>16777216)throw error(422,'music_asset_not_playable');
+    sourceKey=workspace+':'+asset;
+    const old=await db.prepare(pubSelect+pubJoin+" AND s.owner_profile_id=? AND s.kind='music' AND s.source_key=?").bind(viewer,sourceKey).first<PubRecord>();
+    if(old)return Response.json({item:projectPublication(old,viewer)});
+    const stored=await bucket.get(workspace+'/'+asset);if(!stored||stored.size!==a.byte_size)throw error(404,'music_asset_not_found');
+    const key='publication-audio/'+crypto.randomUUID();
+    await bucket.put(key,await new Response(stored.body).arrayBuffer(),{httpMetadata:{contentType:a.mime_type}});audio={key,mime:a.mime_type};
+    description=typeof document.description==='string'?str(document.description,4000):'';
+    if(Array.isArray(document.needs))requestedTalents=document.needs.slice(0,30).map(obj).map(n=>typeof n.instrument==='string'?str(n.instrument,100):typeof n.title==='string'?str(n.title,100):'').filter(Boolean);
+   }else{sourceUrl=safeLink(b.source);sourceKey='external:'+sourceUrl;}
+   try{
+    const result=await writePublication(db,viewer,'music','public',title,{songAuthor:creator,sourceUrl,rights,credits,description,requestedTalents},sourceKey,title+' '+creator+' '+description+' '+requestedTalents.join(' '),audio);
+    if(audio&&!result.created)await bucket?.delete(audio.key).catch(()=>{});
+    return Response.json({item:projectPublication(result.row,viewer)},{status:result.created?201:200});
+   }catch(e){if(audio)await bucket?.delete(audio.key).catch(()=>{});throw e;}
+  }
+  if(path==='/api/semence-shares'&&method==='POST'){
+   const b=obj(await readJson(request,900000));keys(b,['title','summary','sourceLocalId','coverUrl','visibility','blocks']);
+   const source=str(b.sourceLocalId,100,1);
+   const original=await aspirationRow(db,viewer,source);if(!original)throw error(404,'aspiration_not_found');
+   const dream=obj(JSON.parse(original.document));if(dream.phase!=='Rêve')throw error(409,'invalid_aspiration_phase');
+   if(b.visibility!=='public'&&b.visibility!=='friends')throw error(400,'invalid_visibility');requireVisibleProfile();
+   if(!Array.isArray(b.blocks)||!b.blocks.length||b.blocks.length>50)throw error(400,'invalid_inspiration');
+   const blocks=b.blocks.map(sharedBlock);
+   const ids=new Set(Array.isArray(dream.blocks)?dream.blocks.map(obj).map(x=>x.id):[]);
+   if(blocks.some(x=>!ids.has(x.id)))throw error(400,'invalid_inspiration');
+   const title=str(dream.title,200,1),summary=str(dream.summary??'',4000),coverUrl=safeImage(b.coverUrl);
+   const result=await writePublication(db,viewer,'semence',b.visibility,title,{summary,coverUrl,blocks,previewImages:blocks.filter(x=>['image','gallery'].includes(String(x.kind))).map(x=>x.content).filter(Boolean).slice(0,3)},null,summary);
+   return Response.json({item:projectSemence(result.row,true)},{status:201});
+  }
+  if(path==='/api/me/semence-shares'||/^\/api\/users\/[^/]+\/semence-shares$/.test(path)){
+   if(method!=='GET')throw error(405,'method_not_allowed');
+   const mine=path==='/api/me/semence-shares';
+   const handle=mine?own.handle:decodeURIComponent(path.split('/')[3]);
+   const rows=await db.prepare(pubSelect+pubJoin+pubAccess+" AND s.kind='semence' AND s.visibility<>'private' AND n.handle=? COLLATE NOCASE ORDER BY s.created_at DESC LIMIT 50").bind(viewer,viewer,viewer,handle).all<PubRecord>();
+   return Response.json({items:rows.results.map(r=>projectSemence(r,false))});
+  }
+  const semence=/^\/api\/semence-shares\/([^/]+)$/.exec(path);
+  if(semence){
+   if(method!=='GET')throw error(405,'method_not_allowed');
+   const r=await findPublication(db,viewer,semence[1]);if(!r||r.kind!=='semence')throw error(404,'publication_not_found');
+   return Response.json({item:projectSemence(r,true)});
+  }
+  if(path==='/api/aspirations'){
+   if(method==='GET'){const rows=await db.prepare(aspirationSelect+" ORDER BY updated_at DESC LIMIT 100").bind(viewer).all<AspirationRecord>();return Response.json({items:rows.results.map(aspirationProjection)});}
+   if(method!=='POST')throw error(405,'method_not_allowed');
+   const b=obj(await readJson(request,850000));keys(b,['title','summary','image','needs']);
+   const id='aspiration-'+crypto.randomUUID(),title=str(b.title,200,3),summary=str(b.summary??'',4000),image=safeImage(b.image);
+   const now=new Date().toISOString();
+   const dream={id,serverDreamId:id,viewerRole:'creator',title,summary,image,phase:'Rêve',visibility:'private',needs:[],notes:[],additions:[],blocks:[],createdAt:now,ownerIds:[viewer]};
+   const result=await db.prepare("INSERT INTO net_aspiration_workspaces(id,owner_profile_id,document) SELECT ?,?,? WHERE (SELECT COUNT(*) FROM net_aspiration_workspaces WHERE owner_profile_id=?)<100").bind(id,viewer,JSON.stringify(dream),viewer).run();
+   if(!result.success||result.meta?.changes!==1)throw error(409,'aspiration_limit');
+   return Response.json({dream,revision:1},{status:201});
+  }
+  const aspiration=/^\/api\/aspirations\/([^/]+)$/.exec(path);
+  if(aspiration){
+   const id=aspiration[1];if(!aspirationIdPattern.test(id))throw error(404,'aspiration_not_found');
+   const r=await aspirationRow(db,viewer,id);if(!r)throw error(404,'aspiration_not_found');
+   if(method==='GET')return Response.json(aspirationProjection(r));
+   if(method==='DELETE'){
+    const b=obj(await readJson(request,512));keys(b,['revision']);if(b.revision!==r.revision)throw error(409,'revision_conflict');
+    await db.prepare("UPDATE net_publications SET visibility='private' WHERE owner_profile_id=? AND kind='dream' AND source_key=?").bind(viewer,id).run();
+    const result=await db.prepare("DELETE FROM net_aspiration_workspaces WHERE id=? AND owner_profile_id=? AND revision=?").bind(id,viewer,r.revision).run();
+    if(!result.success||result.meta?.changes!==1)throw error(409,'revision_conflict');
+    return Response.json({deleted:true});
+   }
+   if(method!=='PATCH')throw error(405,'method_not_allowed');
+   const b=obj(await readJson(request,900000));keys(b,['revision','dream']);if(b.revision!==r.revision)throw error(409,'revision_conflict');
+   const previous=obj(JSON.parse(r.document)),next=obj(b.dream);
+   const allowed=['id','serverDreamId','viewerRole','title','phase','summary','image','needs','notes','additions','visibility','blocks','documents','resources','foundNeedHistory','financialNeeded','habits','milestones','growthEvents','thoughts','privateDiary','privateNotesTitle','privateNotesBlocks','privateNotebooks','sharedNotebook','growthStartedAt','motivation','goalDate','paused','pauseUntil','pauseCount','resolvedNeeds','flowerStartedAt','flowerDraft','testimony','fruitAt','resultImage','createdAt','ownerIds'];
+   keys(next,allowed);
+   if(next.id!==id||next.title!==previous.title||next.createdAt!==previous.createdAt||!phases.includes(String(next.phase)))throw error(400,'invalid_aspiration');
+   const before=phases.indexOf(String(previous.phase)),after=phases.indexOf(String(next.phase));
+   if(after<before||after>before+1)throw error(409,'invalid_aspiration_phase');
+   if(after===2&&before===1&&!validDay(next.goalDate))throw error(400,'invalid_goal_date');
+   if(after===3&&before===2&&(!next.flowerDraft||!validDay(obj(next.flowerDraft).achievedOn)))throw error(400,'invalid_achievement_date');
+   if(next.visibility!=='public'&&next.visibility!=='private')throw error(400,'invalid_visibility');
+   if(after===0)next.visibility='private';
+   if(next.visibility==='public')requireVisibleProfile();
+   if(next.testimony){
+    if(after!==3)throw error(409,'invalid_aspiration_phase');
+    const t=obj(next.testimony);
+    if(!validDay(t.date)||!str(t.comment,12000,1)||!safeImage(next.resultImage))throw error(400,'invalid_testimony');
+   }
+   next.image=safeImage(next.image);str(next.summary??'',4000);
+   if(next.resultImage)next.resultImage=safeImage(next.resultImage);
+   if(Array.isArray(next.resources))for(const item of next.resources.slice(0,101)){const v=obj(item);str(v.title,200,1);if(v.category==='person'&&v.confirmed===true)v.confirmed=false;}
+   next.id=id;next.serverDreamId=id;next.viewerRole='creator';next.ownerIds=[viewer];
+   const document=JSON.stringify(next);if(new TextEncoder().encode(document).length>850000)throw error(413,'aspiration_too_large');
+   const result=await db.prepare("UPDATE net_aspiration_workspaces SET document=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_profile_id=? AND revision=?").bind(document,id,viewer,r.revision).run();
+   if(!result.success||result.meta?.changes!==1)throw error(409,'revision_conflict');
+   const saved=await aspirationRow(db,viewer,id);if(!saved)throw error(503,'aspiration_unavailable');
+   await syncAspirationPublication(db,saved);
+   return Response.json(aspirationProjection(saved));
+  }
+  const deletion=/^\/api\/me\/publications\/([^/]+)$/.exec(path);
+  if(deletion){
+   if(method!=='DELETE')throw error(405,'method_not_allowed');
+   const r=await findPublication(db,viewer,deletion[1]);if(!r||r.owner_profile_id!==viewer||r.kind==='dream')throw error(404,'publication_not_found');
+   const result=await db.prepare("DELETE FROM net_publications WHERE id=? AND owner_profile_id=?").bind(r.id,viewer).run();
+   if(!result.success||result.meta?.changes!==1)throw error(404,'publication_not_found');
+   if(r.audio_object_key)await bucket?.delete(r.audio_object_key).catch(()=>{});
+   return Response.json({deleted:true});
+  }
+  const detail=/^\/api\/publications\/([^/]+)(\/audio)?$/.exec(path);
+  if(detail){
+   if(method!=='GET')throw error(405,'method_not_allowed');
+   const r=await findPublication(db,viewer,detail[1]);if(!r||r.kind==='semence')throw error(404,'publication_not_found');
+   if(detail[2]){
+    if(r.kind!=='music'||!r.audio_object_key||!r.audio_mime||!bucket)throw error(404,'audio_unavailable');
+    const media=await bucket.get(r.audio_object_key);if(!media)throw error(404,'audio_unavailable');
+    return new Response(media.body,{headers:{'Content-Type':r.audio_mime,'Content-Length':String(media.size),'Cache-Control':'private, no-store','Content-Disposition':'inline'}});
+   }
+   return Response.json({item:projectPublication(r,viewer),...(r.kind==='bible'?{chapter:pubPayload(r).chapter}:{})});
+  }
+  throw error(404,'route_not_found');
+ }catch(e){const failure=e instanceof InputError?e:error(503,'publication_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
 }
 
 // An explicit talent request is separate from personal contact consent.

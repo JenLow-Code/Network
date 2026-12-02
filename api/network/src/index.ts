@@ -4,7 +4,7 @@
  * No functional endpoint is forwarded until the Network backend is installed
  * and its resource authorization contract is verified.
  */
-import {handleOwnAvatar,handleOwnProfile,handleOwnTalents,handleContacts,handleMemberProfile,handleCommunication,handleConversations,handleTalentDiscovery,handleTalentCollaboration,type ProfileDatabase} from './profile';
+import {handleOwnAvatar,handleOwnProfile,handleOwnTalents,handleContacts,handleMemberProfile,handleCommunication,handleConversations,handleTalentDiscovery,handleTalentCollaboration,handlePublications,type ProfileDatabase} from './profile';
 import {handleMusicWorkspaces,type MusicBucket} from './musicWorkspaces';
 type Fetcher={fetch(request:Request):Promise<Response>};
 type Env={SECURITY?:Fetcher;ALLOWED_ORIGIN?:string;PROFILE_DB?:ProfileDatabase;MUSIC_MEDIA?:MusicBucket};
@@ -29,7 +29,7 @@ export async function handle(request:Request,env:Env):Promise<Response>{
     for(const k of ['access-control-allow-origin','access-control-allow-credentials','access-control-allow-methods','access-control-allow-headers','access-control-expose-headers','access-control-max-age'])h.delete(k);
     if(allowed&&origin){
       h.set('Access-Control-Allow-Origin',origin);h.set('Vary','Origin');
-      h.set('Access-Control-Allow-Methods','GET,POST,PATCH,DELETE,OPTIONS');
+      h.set('Access-Control-Allow-Methods','GET,POST,PUT,PATCH,DELETE,OPTIONS');
       h.set('Access-Control-Allow-Headers','Authorization,Content-Type');
       h.set('Access-Control-Expose-Headers','X-Request-Id');
     }
@@ -51,10 +51,11 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   const conversationMethods=url.pathname==='/api/conversations'?['GET','POST']:/^\/api\/conversations\/[0-9a-f-]{36}\/messages$/.test(url.pathname)?['GET','POST']:/^\/api\/conversations\/[0-9a-f-]{36}\/read$/.test(url.pathname)?['POST']:/^\/api\/conversations\/[0-9a-f-]{36}$/.test(url.pathname)?['GET']:null;
   const collaborationMethods=/^\/api\/publications\/talent-[a-f0-9-]{36}\/collaboration$/i.test(url.pathname)?['GET','POST']:/^\/api\/talent-collaborations\/[a-f0-9-]{36}$/i.test(url.pathname)?['PATCH']:null;
   const discoveryRoute=!!env.PROFILE_DB&&(url.pathname==='/api/discovery'||/^\/api\/publications\/talent-[a-f0-9-]{36}$/i.test(url.pathname));
+  const publicationRoute=/^\/api\/(?:bible\/(?:books|posts)|music\/posts|me\/(?:publications(?:\/[^/]+)?|featured-post|semence-shares)|users\/[^/]+\/(?:publications|semence-shares)|semence-shares(?:\/[^/]+)?|aspirations(?:\/[^/]+)?|publications\/(?:bible|music|dream)-[a-f0-9-]{36}(?:\/audio)?)$/.test(url.pathname);
   const workspaceRoute=/^\/api\/music-workspaces(?:\/music-[a-z0-9-]{1,80}(?:\/(?:members|assets)(?:\/[a-f0-9-]{36})?)?|\/invitations(?:\/[a-f0-9-]{36})?)?$/.test(url.pathname);
   const route=routes.get(url.pathname);
   if(request.method==='OPTIONS'){
-    if(!route&&!profileRoute&&!avatarRoute&&!talentRoute&&!contactMethod&&!memberRoute&&!communicationMethods&&!conversationMethods&&!discoveryRoute&&!workspaceRoute&&!collaborationMethods)return error('route_not_found',404);
+    if(!route&&!profileRoute&&!avatarRoute&&!talentRoute&&!contactMethod&&!memberRoute&&!communicationMethods&&!conversationMethods&&!discoveryRoute&&!workspaceRoute&&!collaborationMethods&&!publicationRoute)return error('route_not_found',404);
     return finish(new Response(null,{status:204}));
   }
   if(url.pathname==='/health'&&request.method==='GET')return json({status:'ok',product:'network',security:env.SECURITY?'bound':'not_configured',functionalBackend:'not_connected'});
@@ -66,6 +67,10 @@ export async function handle(request:Request,env:Env):Promise<Response>{
     if(!collaborationMethods.includes(request.method))return error('method_not_allowed',405);
     if(!env.SECURITY||!env.PROFILE_DB)return error('collaboration_unavailable',503);
     return finish(await handleTalentCollaboration(request,env.PROFILE_DB,env.SECURITY,requestId));
+  }
+  if(publicationRoute){
+    if(!env.SECURITY||!env.PROFILE_DB)return error('publication_unavailable',503);
+    return finish(await handlePublications(request,env.PROFILE_DB,env.SECURITY,requestId,env.MUSIC_MEDIA));
   }
   if(discoveryRoute){
     if(request.method!=='GET')return error('method_not_allowed',405);
