@@ -199,6 +199,7 @@ export type ApiProfile = {
   featured: ApiFeedItem | null;
   visibility?: 'private'|'members'|'public';
   contactStatus?: string;
+  discoverable?: boolean;
   talents: {
     talentId: string;
     showcaseId: string | null;
@@ -219,11 +220,12 @@ export type ApiProfile = {
 export function profileTalentToPublication(profile: ApiProfile, t: ApiProfile['talents'][number]): PersonPublication {
   const art = t.name.toLocaleLowerCase('fr')==='traducteur'?'translator':t.illustration && ILLUSTRATIONS.has(t.illustration) ? t.illustration : 'guitar';
   return {
-    id: t.showcaseId ?? `${profile.handle}-${t.talentId}`,
+    id: /^[-a-f0-9]{36}$/i.test(t.talentId) ? 'talent-'+t.talentId : (t.showcaseId ?? `${profile.handle}-${t.talentId}`),
     type: 'talent',
     title: t.name,
     author: profile.displayName,
     authorHandle: profile.handle,
+    isOwner: profile.isSelf,
     source: 'api',
     talents: [t.name],
     skill: t.name,
