@@ -1,5 +1,5 @@
 import React,{useRef} from 'react';
-import {ActivityIndicator,Text,View} from 'react-native';
+import {ActivityIndicator,Alert,Text,View} from 'react-native';
 import {router,useLocalSearchParams} from 'expo-router';
 import {Ionicons} from '@expo/vector-icons';
 import {useAppTheme} from '@/theme/AppTheme';
@@ -24,7 +24,7 @@ export function MusicEditorPage({kind}:{kind:'lyrics'|'score'}){
   const {id,fileId,sourceId}=useLocalSearchParams<{
     id:string;fileId?:string;sourceId?:string;
   }>();
-  const {items,patch,ready}=useMusicWorkspaces();
+  const {items,patch,ready,flush,error,pending}=useMusicWorkspaces();
   const theme=useAppTheme();
   const project=items.find(item=>item.id===id);
   const filesRef=useRef<MusicProjectFile[]>([]);
@@ -36,8 +36,7 @@ export function MusicEditorPage({kind}:{kind:'lyrics'|'score'}){
     filesRef.current=project.files||[];
     sectionsRef.current=project.sections||[];
   }
-  const close=()=>router.replace({pathname:'/music-workspace/[id]',
-    params:{id,tab:'capture'}});
+  const close=()=>{void flush().then(ok=>{if(ok)router.replace({pathname:'/music-workspace/[id]',params:{id,tab:'capture'}});else Alert.alert('Enregistrement non confirmé','Réessaie avant de fermer cette partition.');});};
   if(!ready)return <View style={{flex:1,backgroundColor:theme.background,
     alignItems:'center',justifyContent:'center'}}>
     <ActivityIndicator color="#D71D77"/>
@@ -117,6 +116,7 @@ export function MusicEditorPage({kind}:{kind:'lyrics'|'score'}){
       timeSignatureNumerator:result.meterNumerator,
       timeSignatureDenominator:result.meterDenominator,
       instrumentTone:result.tone,
+      instrument:result.tone,
       instrumentSampleLocalId:result.sampleLocalId,
       instrumentSampleName:result.sampleName,
       instrumentSampleRootMidi:result.sampleRootMidi,
@@ -143,7 +143,7 @@ export function MusicEditorPage({kind}:{kind:'lyrics'|'score'}){
       targetLanguage:targetLanguage.trim(),
     }]});
   };
-  return <MusicWritingOverlay key={[kind,fileId,sourceId].join('-')}
+  return <View style={{flex:1}}>{error||pending?<Text accessibilityRole="alert" style={{fontSize:12,padding:8,color:theme.foreground}}>{error||'Enregistrement serveur en cours…'}</Text>:null}<MusicWritingOverlay key={[kind,fileId,sourceId].join('-')}
     project={project} mode={initialFile?.kind==='note'?'note':'lyrics'}
     startTab={kind==='score'?'score':'lyrics'}
     onModeChange={()=>{}} source={source} initialFile={initialFile}
@@ -156,5 +156,5 @@ export function MusicEditorPage({kind}:{kind:'lyrics'|'score'}){
       need.sourceFileId===(sourceId||initialFile?.translationOfFileId)&&
       need.kind==='talent'&&need.label.toLowerCase()==='traducteur')
       .map(need=>need.targetLanguage||'')}
-    onClose={close}/>;
+    onClose={close}/></View>;
 }

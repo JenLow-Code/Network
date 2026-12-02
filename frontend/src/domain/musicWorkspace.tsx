@@ -1,4 +1,7 @@
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import {useAuth} from '@/context/AuthProvider';
+import {useApp} from '@/context/AppContext';
+import {api} from '@/lib/api/client';
 import type { MusicNextState } from './musicNext';
 import type { MusicNotationEvent } from './musicNotation';
 
@@ -231,7 +234,9 @@ type MusicWorkspaceStore = {
   items: MusicProject[];
   ready: boolean;
   error: string | null;
-  create: (draft: NewMusicDraft) => string | null;
+  create: (draft: NewMusicDraft) => Promise<string | null>;
+  flush: () => Promise<boolean>;
+  pending: boolean;
   patch: (id: string, changes: EditableProject) => void;
   remove: (id: string) => void;
   say: (id: string, text: string) => void;
@@ -239,16 +244,105 @@ type MusicWorkspaceStore = {
 
 const MusicContext = createContext<MusicWorkspaceStore | null>(null);
 
-// No private workspace API matching this contract is deployed yet. Do not
-// read or write a device-only project as though it were a server record.
-const unavailable = 'Les espaces de création ne sont pas encore disponibles sur le serveur.';
-const rejectMutation = (): never => { throw new Error(unavailable); };
-const store: MusicWorkspaceStore = {
-  items: [], ready: true, error: unavailable,
-  create: () => null, patch: rejectMutation, remove: rejectMutation, say: rejectMutation,
-};
-export function MusicWorkspaceProvider({ children }: { children: React.ReactNode }) {
-  return <MusicContext.Provider value={store}>{children}</MusicContext.Provider>;
+type SavedProject={project:MusicProject;revision:number};
+const endpoint='/api/music-workspaces';
+const saveFailure='Enregistrement non confirmé par le serveur. Ne ferme pas cet éditeur ; réessaie.';
+export function MusicWorkspaceProvider({children}:{children:React.ReactNode}){
+ const {user}=useAuth();
+ const {name}=useApp();
+ return <AccountMusicWorkspace key={user?.id||'signed-out'} email={user?.email||''} name={name}>{children}</AccountMusicWorkspace>;
+}
+function AccountMusicWorkspace({children,email,name}:{children:React.ReactNode;email:string;name:string}){
+ const [items,setItems]=useState<MusicProject[]>([]);
+ const [ready,setReady]=useState(false);
+ const [pending,setPending]=useState(false);
+ const [error,setError]=useState<string|null>(null);
+ const live=useRef(false);
+ const current=useRef<MusicProject[]>([]);
+ const revisions=useRef(new Map<string,number>());
+ const dirty=useRef(new Set<string>());
+ const queue=useRef<Promise<void>>(Promise.resolve());
+ const sync=(next:MusicProject[])=>{current.current=next;if(live.current)setItems(next);};
+ useEffect(()=>{
+   live.current=true;
+   if(!email){setReady(true);return()=>{live.current=false;};}
+   void api<{items:SavedProject[]}>(endpoint,{auth:'required'}).then(result=>{
+     if(!live.current)return;
+     const own=result.items.filter(x=>x.project.ownerEmail.toLowerCase()===email.toLowerCase());
+     revisions.current=new Map(own.map(x=>[x.project.id,x.revision]));
+     sync(own.map(x=>x.project));setError(null);
+   }).catch(()=>{if(live.current)setError('Le serveur musical est indisponible.');})
+     .finally(()=>{if(live.current)setReady(true);});
+   return()=>{live.current=false;};
+ },[email]);
+ const write=()=>{
+   if(!live.current)return;
+   setPending(true);
+   queue.current=queue.current.catch(()=>{}).then(async()=>{
+     if(!live.current)return;
+     for(const id of Array.from(dirty.current)){
+       if(!live.current)return;
+       const project=current.current.find(x=>x.id===id);
+       const revision=revisions.current.get(id);
+       if(!project||revision===undefined)continue;
+       try{
+         const saved=await api<SavedProject>(endpoint+'/'+encodeURIComponent(id),{
+           method:'PATCH',auth:'required',body:{revision,project}
+         });
+         if(!live.current)return;
+         revisions.current.set(id,saved.revision);
+         if(current.current.find(x=>x.id===id)===project)dirty.current.delete(id);
+       }catch(e){
+         if(live.current)setError((e as {code?:string})?.code==='music_revision_conflict'?
+           'Ce morceau a changé sur un autre appareil. Tes modifications ne sont pas enregistrées.':saveFailure);
+         return;
+       }
+     }
+     if(live.current&&!dirty.current.size)setError(null);
+   }).finally(()=>{if(live.current)setPending(dirty.current.size>0);});
+ };
+ const flush=async()=>{
+   if(dirty.current.size)write();
+   await queue.current;
+   return live.current&&!dirty.current.size;
+ };
+ const patch:MusicWorkspaceStore['patch']=(id,changes)=>{
+   const prior=current.current.find(x=>x.id===id);
+   if(!prior||!live.current)return;
+   const next={...prior,...changes,id:prior.id,ownerEmail:prior.ownerEmail,ownerName:prior.ownerName,createdAt:prior.createdAt,updatedAt:new Date().toISOString(),
+     files:changes.files?changes.files.map(file=>{
+       const old=prior.files.find(x=>x.id===file.id);
+       return old&&JSON.stringify(old)===JSON.stringify(file)?file:{...file,editedBy:name||prior.ownerName,editedAt:new Date().toISOString()};
+     }):prior.files};
+   if(JSON.stringify({...next,updatedAt:prior.updatedAt})===JSON.stringify(prior))return;
+   sync(current.current.map(x=>x.id===id?next:x));dirty.current.add(id);write();
+ };
+ const store:MusicWorkspaceStore={items,ready,error,pending,flush,patch,
+   create:async draft=>{
+     if(!live.current||!ready||!email||!draft.title.trim())return null;
+     try{
+       const saved=await api<SavedProject>(endpoint,{method:'POST',auth:'required',body:{project:makeMusicProject(draft,email,name)}});
+       if(!live.current)return null;
+       revisions.current.set(saved.project.id,saved.revision);
+       sync([saved.project,...current.current]);return saved.project.id;
+     }catch{if(live.current)setError('La création du morceau n’a pas été confirmée.');return null;}
+   },
+   remove:id=>{
+     void (async()=>{
+       if(!await flush())return;
+       const revision=revisions.current.get(id);if(revision===undefined)return;
+       try{
+         await api(endpoint+'/'+encodeURIComponent(id),{method:'DELETE',auth:'required',body:{revision}});
+         if(live.current){revisions.current.delete(id);sync(current.current.filter(x=>x.id!==id));}
+       }catch{if(live.current)setError('La suppression du morceau n’a pas été confirmée.');}
+     })();
+   },
+   say:(id,text)=>{
+     const project=current.current.find(x=>x.id===id);
+     if(project&&text.trim())patch(id,{messages:[...project.messages,{id:newMusicId(),text:text.trim(),author:name,createdAt:new Date().toISOString()}]});
+   }
+ };
+ return <MusicContext.Provider value={store}>{children}</MusicContext.Provider>;
 }
 export function useMusicWorkspaces(): MusicWorkspaceStore {
   const context = useContext(MusicContext);

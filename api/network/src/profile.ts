@@ -5,7 +5,7 @@ export type ProfileDatabase={prepare(sql:string):Statement};
 type Security={fetch(request:Request):Promise<Response>};
 type Identity={id:string;profile_id:string;product:string;account_status:string;email:string};
 type Profile={id:string;user_id:string;handle:string;display_name:string;bio:string;church_name:string|null;profile_visibility:string;show_church:number;discoverable:number};
-class InputError extends Error{constructor(readonly status:number,readonly code:string){super(code);}}
+export class InputError extends Error{constructor(readonly status:number,readonly code:string){super(code);}}
 const error=(status:number,code:string)=>new InputError(status,code);
 const allowedFields:Record<string,{column:string;max?:number;kind:'text'|'name'|'visibility'|'boolean'}>={
  displayName:{column:'display_name',max:100,kind:'name'},bio:{column:'bio',max:2000,kind:'text'},
@@ -13,7 +13,7 @@ const allowedFields:Record<string,{column:string;max?:number;kind:'text'|'name'|
  profileVisibility:{column:'profile_visibility',kind:'visibility'},
  showChurch:{column:'show_church',kind:'boolean'},discoverable:{column:'discoverable',kind:'boolean'},
 };
-async function readJson(request:Request,maxBytes:number):Promise<unknown>{
+export async function readJson(request:Request,maxBytes:number):Promise<unknown>{
  if(request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')throw error(400,'json_required');
  if(Number(request.headers.get('content-length')||0)>maxBytes)throw error(413,'body_too_large');
  const reader=request.body?.getReader();if(!reader)throw error(400,'json_required');
@@ -39,7 +39,7 @@ async function patch(request:Request):Promise<[string,Value][]>{
    return [field.column,normalized];
  });
 }
-async function authenticate(request:Request,security:Security):Promise<Identity>{
+export async function authenticate(request:Request,security:Security):Promise<Identity>{
  const bearer=request.headers.get('authorization');
  if(!bearer)throw error(401,'not_authenticated');
  const res=await security.fetch(new Request('https://middleware.internal/v1/auth/me',{headers:{authorization:bearer,accept:'application/json'}}));

@@ -54,7 +54,7 @@ export function MusicWorkspaceScreen({project,update,tab,intent,error,showEditor
   const addFromCapture=async(file:MusicProjectFile,forceNew=false)=>{
     if(shared||addingRef.current)return;
     addingRef.current=true;setMidiConversionError('');
-    setConvertingMidi(isMidiSource(file));
+    setConvertingMidi(isMidiSource(file)&&!file.musicEvents?.length);
     try{
       const existing=forceNew?undefined:version;
       if(existing?.tracks.some(track=>{
@@ -63,7 +63,7 @@ export function MusicWorkspaceScreen({project,update,tab,intent,error,showEditor
       })){
         navigate('create');return;
       }
-      const audible=isMidiSource(file)?await renderMidiSource(file):file;
+      const audible=file.musicEvents?.length?file:isMidiSource(file)?await renderMidiSource(file):file;
       const files=audible===file?project.files:[...project.files,audible];
       const next=!existing?(()=>{
         const created=makeWorkingVersion(audible,music.versions.length+1);

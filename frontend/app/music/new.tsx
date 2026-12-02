@@ -20,7 +20,7 @@ const languages=['Français','Português','English','Deutsch','Español','Italia
 
 export default function NewMusic(){
   const theme=useAppTheme();
-  const {create,patch,ready,error:storageError}=useMusicWorkspaces();
+  const {create,patch,flush,ready,error:storageError}=useMusicWorkspaces();
   const {width}=useWindowDimensions();
   const compact=width<580;
   const [title,setTitle]=useState('');
@@ -71,10 +71,11 @@ export default function NewMusic(){
         .finally(()=>setBusy(false));
     });
   };
-  const save=()=>{
+  const save=async()=>{
     if(!ready||storageError||busy||!title.trim()||!language.trim())return;
-    const id=create({title,description,originalLanguage:language});
-    if(!id){setError('Création impossible sur cet appareil.');return;}
+    setBusy(true);
+    const id=await create({title,description,originalLanguage:language});
+    if(!id){setError('Création non confirmée par le serveur.');setBusy(false);return;}
     patch(id,{
       ...(coverLocalId?{coverLocalId}:{}),
       ...(audioId?{files:[{
@@ -84,6 +85,8 @@ export default function NewMusic(){
         sectionIds:[],durationSeconds:audioDuration,markers:audioMarkers,createdAt:new Date().toISOString(),
       }]}:{}),
     });
+    if(!await flush()){setBusy(false);setError('Le serveur n’a pas confirmé les modifications.');return;}
+    setBusy(false);
     router.replace({pathname:'/music-workspace/[id]',params:{id}});
   };
   const modes:{id:StartMode;icon:keyof typeof Ionicons.glyphMap;label:string;detail:string}[]=[
