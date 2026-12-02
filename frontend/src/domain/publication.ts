@@ -82,6 +82,7 @@ export type BiblePublication = PublicationBase & {
 
 export type PersonPublication = PublicationBase & {
   type: 'talent';
+  isOwner?: boolean;
   talents: string[];
   description: string;
   experience?: string;
