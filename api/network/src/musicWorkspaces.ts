@@ -150,7 +150,7 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
   if(!row)return fail(404,'music_workspace_not_found');
   if(segments[4]==='assets'){
     if(!bucket)return fail(503,'music_storage_unavailable');
-    if(method==='POST')await drainAssetCleanup(db,bucket);
+
     if(method==='GET'&&segments.length===6){
       const asset=await db.prepare("SELECT id,uploader_id,byte_size,mime_type,state FROM net_music_assets WHERE id=? AND workspace_id=? AND state='ready'").bind(segments[5],id).first<Asset>();
       if(!asset)return fail(404,'music_asset_not_found');
@@ -163,6 +163,8 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
     }
     if(method!=='POST'||segments.length!==5)return fail(405,'method_not_allowed');
     if(!canEdit(row.role))return fail(403,'music_edit_forbidden');
+    await db.prepare("DELETE FROM net_music_assets WHERE workspace_id=? AND attached=0 AND created_at<datetime('now','-24 hours')").bind(id).run();
+    await drainAssetCleanup(db,bucket);
     const mime=(request.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
     if(!mediaTypes.has(mime))return fail(415,'music_media_type_unsupported');
     const bytes=await readMedia(request),assetId=crypto.randomUUID();
@@ -235,6 +237,8 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
   const doc=encode(project,original.ownerName,original.createdAt);
   const result=await db.prepare('UPDATE net_music_workspaces SET document=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=? AND '+editCondition).bind(doc,id,row.revision,viewer,viewer).run();
   if(!result.success||result.meta?.changes!==1)return fail(409,'music_revision_conflict');
+  const remaining=assetRefs(project);
+  if(bucket&&[...assetRefs(original)].some(key=>!remaining.has(key)))await drainAssetCleanup(db,bucket).catch(()=>{});
   return Response.json({project:projection(doc,row.role),revision:row.revision+1,role:row.role});
  }catch(e){const problem=e instanceof InputError?e:new InputError(503,'music_workspace_unavailable');return Response.json({error:{code:problem.code,requestId}},{status:problem.status});}
 }

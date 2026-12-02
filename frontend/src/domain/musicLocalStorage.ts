@@ -23,7 +23,7 @@ export async function getDraftAudio(id:string):Promise<Blob|null>{
  return res.blob();
 }
 export const getDraftAttachment=getDraftAudio;
-// Immutable originals are retained until server-side reference-aware cleanup.
-// Never remove bytes before a revision-protected workspace update is confirmed.
+// Physical cleanup is server-side, after the last reference is removed by a
+// confirmed revision update. Never delete bytes ahead of the metadata.
 export async function deleteLocalMusicFile(_id:string):Promise<void>{}
 export const deleteUnassignedMusicTake=deleteLocalMusicFile;

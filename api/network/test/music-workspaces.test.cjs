@@ -11,6 +11,7 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  raw.exec(readFileSync(join(__dirname,'../migrations/0005_music_workspaces.sql'),'utf8'));
  raw.exec(readFileSync(join(__dirname,'../migrations/0006_music_memberships.sql'),'utf8'));
  raw.exec(readFileSync(join(__dirname,'../migrations/0007_music_assets.sql'),'utf8'));
+ raw.exec(readFileSync(join(__dirname,'../migrations/0008_music_asset_references.sql'),'utf8'));
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
   const token=r.headers.get('authorization');
@@ -95,7 +96,13 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  assert.equal((await call('GET',assetUrl,'d')).status,404);
  await ok('PATCH',members+'/'+invite.id,'a',{role:'passive'});
  assert.equal((await call('PATCH',item,'b',{revision:3,project:bob.project})).status,403);
- await ok('DELETE',item,'a',{revision:3});
+ const ownerNow=(await ok('GET',base,'a')).items[0];
+ const withoutSample={...ownerNow.project,files:ownerNow.project.files.map(({instrumentSampleLocalId,...f})=>f)};
+ await ok('PATCH',item,'a',{revision:3,project:withoutSample});
+ assert.equal((await call('GET',assetUrl,'a')).status,404);
+ assert.equal(objects.size,0);
+ assert.equal((await call('PATCH',item,'a',{revision:4,project:ownerNow.project})).status,422);
+ await ok('DELETE',item,'a',{revision:4});
  assert.equal(objects.size,0);
  assert.equal(raw.prepare('SELECT COUNT(*) AS count FROM net_music_asset_cleanup').get().count,0);
  assert.equal((await call('GET',assetUrl,'a')).status,404);
