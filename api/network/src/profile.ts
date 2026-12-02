@@ -426,25 +426,22 @@ const aspirationRow=(db:ProfileDatabase,viewer:string,id:string)=>db.prepare(asp
 const aspirationProjection=(r:AspirationRecord)=>({dream:JSON.parse(r.document),revision:r.revision});
 const phases=['Rêve','Initiation','Croissance','Témoignage'];
 const validDay=(v:unknown)=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
-async function syncAspirationPublication(db:ProfileDatabase,r:AspirationRecord){
- const d=obj(JSON.parse(r.document));
+async function buildAspirationPublication(db:ProfileDatabase,r:AspirationRecord,d:Record<string,unknown>):Promise<{payload:string|null;visibility:string;searchText:string}>{
  const phase=String(d.phase);
- if(phase==='Rêve')return;
- const id='dream-'+r.id.slice('aspiration-'.length);
+ if(phase==='Rêve')return {payload:null,visibility:'private',searchText:''};
  const testimony=d.testimony&&typeof d.testimony==='object'?obj(d.testimony):null;
  if(phase==='Témoignage'&&!testimony){
    // An achieved aspiration is not yet a published Floraison.
-   await db.prepare("UPDATE net_publications SET visibility='private' WHERE id=? AND owner_profile_id=?").bind(id,r.owner_profile_id).run();return;
+   return {payload:null,visibility:'private',searchText:''};
  }
  const needs=Array.isArray(d.resources)?d.resources.slice(0,100).map(input=>{const x=obj(input);return {label:str(x.title??'',200),category:['person','practical','financial'].includes(String(x.category))?x.category:'practical',confirmed:x.category==='person'?false:x.confirmed===true,requiredLevelLabel:typeof x.requiredLevel==='string'?str(x.requiredLevel,60):null,illustration:typeof x.illustration==='string'?str(x.illustration,60):null,description:typeof x.description==='string'?str(x.description,1000):null,isRequired:true};}):[];
  const history=await db.prepare("SELECT phase,entered_at FROM net_aspiration_phase_history WHERE aspiration_id=?").bind(r.id).all<{phase:string;entered_at:string}>();
- const date=(phase:string)=>history.results.find(x=>x.phase===phase)?.entered_at.replace(' ','T')+'Z';
+ const date=(target:string)=>{const found=history.results.find(x=>x.phase===target)?.entered_at;return found?found.replace(' ','T')+'Z':phase===target?new Date().toISOString():null;};
  const summary=str(d.summary??'',4000);
  const cover=safeImage(d.image);
  const payload={dreamId:r.id,phase:['semence','germination','croissance','floraison'][phases.indexOf(phase)],summary,cover:cover?{url:cover}:null,needs,motivation:typeof d.motivation==='string'?str(d.motivation,4000):null,goalDate:validDay(d.goalDate)?d.goalDate:null,startedAt:date('Initiation'),growingAt:date('Croissance'),completedAt:phase==='Témoignage'&&testimony?testimony.date:null,...(testimony?{result:{text:str(testimony.comment??'',12000),media:{url:safeImage(d.resultImage)}}}: {})};
  const visibility=d.visibility==='public'?'public':'private';
- const result=await db.prepare("INSERT INTO net_publications(id,owner_profile_id,kind,visibility,source_key,title,search_text,payload) VALUES(?,?,'dream',?,?,?,?,?) ON CONFLICT(owner_profile_id,kind,source_key) DO UPDATE SET visibility=excluded.visibility,title=excluded.title,search_text=excluded.search_text,payload=excluded.payload").bind(id,r.owner_profile_id,visibility,r.id,str(d.title,200,1),summary,JSON.stringify(payload)).run();
- if(!result.success)throw error(503,'publication_unavailable');
+ return {payload:JSON.stringify(payload),visibility,searchText:summary};
 }
 export async function handlePublications(request:Request,db:ProfileDatabase,security:Security,requestId:string,bucket?:PublicationBucket):Promise<Response>{
  try{
@@ -460,7 +457,7 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    const handle=mine?own.handle:decodeURIComponent(path.split('/')[3]);
    const owner=mine?own:await db.prepare("SELECT n.id,n.handle,n.profile_visibility,n.discoverable FROM net_identity_profiles n "+activeJoin+" WHERE "+activeNetwork+" AND n.handle=? COLLATE NOCASE").bind(handle).first<{id:string;profile_visibility:string;discoverable:number}>();
    if(!owner)throw error(404,'profile_not_found');
-   const limit=Math.max(1,Math.min(100,Number(url.searchParams.get('limit'))||50));
+   const limit=Math.max(1,Math.min(100,Math.floor(Number(url.searchParams.get('limit'))||50)));
    const rows=await db.prepare(pubSelect+pubJoin+pubAccess+" AND s.owner_profile_id=? AND s.kind<>'semence' AND s.visibility IN ('public','members','friends') ORDER BY s.created_at DESC,s.id LIMIT ?").bind(viewer,viewer,viewer,owner.id,limit).all<PubRecord>();
    const items:unknown[]=rows.results.map(r=>projectPublication(r,viewer));
    const featured=await resolveFeatured(db,viewer,owner.id);
@@ -538,7 +535,7 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    const ids=new Set(Array.isArray(dream.blocks)?dream.blocks.map(obj).map(x=>x.id):[]);
    if(blocks.some(x=>!ids.has(x.id)))throw error(400,'invalid_inspiration');
    const title=str(dream.title,200,1),summary=str(dream.summary??'',4000),coverUrl=safeImage(b.coverUrl);
-   const result=await writePublication(db,viewer,'semence',b.visibility,title,{summary,coverUrl,blocks,previewImages:blocks.filter(x=>['image','gallery'].includes(String(x.kind))).map(x=>x.content).filter(Boolean).slice(0,3)},null,summary);
+   const result=await writePublication(db,viewer,'semence',b.visibility,title,{summary,coverUrl,blocks,previewImages:blocks.filter(x=>['image','gallery'].includes(String(x.kind))).map(x=>x.content).filter(Boolean).slice(0,3)},source+':'+crypto.randomUUID(),summary);
    return Response.json({item:projectSemence(result.row,true)},{status:201});
   }
   if(path==='/api/me/semence-shares'||/^\/api\/users\/[^/]+\/semence-shares$/.test(path)){
@@ -572,7 +569,6 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    if(method==='GET')return Response.json(aspirationProjection(r));
    if(method==='DELETE'){
     const b=obj(await readJson(request,512));keys(b,['revision']);if(b.revision!==r.revision)throw error(409,'revision_conflict');
-    await db.prepare("UPDATE net_publications SET visibility='private' WHERE owner_profile_id=? AND kind='dream' AND source_key=?").bind(viewer,id).run();
     const result=await db.prepare("DELETE FROM net_aspiration_workspaces WHERE id=? AND owner_profile_id=? AND revision=?").bind(id,viewer,r.revision).run();
     if(!result.success||result.meta?.changes!==1)throw error(409,'revision_conflict');
     return Response.json({deleted:true});
@@ -600,10 +596,10 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    if(Array.isArray(next.resources))for(const item of next.resources.slice(0,101)){const v=obj(item);str(v.title,200,1);if(v.category==='person'&&v.confirmed===true)v.confirmed=false;}
    next.id=id;next.serverDreamId=id;next.viewerRole='creator';next.ownerIds=[viewer];
    const document=JSON.stringify(next);if(new TextEncoder().encode(document).length>850000)throw error(413,'aspiration_too_large');
-   const result=await db.prepare("UPDATE net_aspiration_workspaces SET document=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_profile_id=? AND revision=?").bind(document,id,viewer,r.revision).run();
+   const projection=await buildAspirationPublication(db,r,next);
+   const result=await db.prepare("UPDATE net_aspiration_workspaces SET document=?,public_payload=?,public_visibility=?,public_search_text=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_profile_id=? AND revision=?").bind(document,projection.payload,projection.visibility,projection.searchText,id,viewer,r.revision).run();
    if(!result.success||result.meta?.changes!==1)throw error(409,'revision_conflict');
    const saved=await aspirationRow(db,viewer,id);if(!saved)throw error(503,'aspiration_unavailable');
-   await syncAspirationPublication(db,saved);
    return Response.json(aspirationProjection(saved));
   }
   const deletion=/^\/api\/me\/publications\/([^/]+)$/.exec(path);
@@ -741,7 +737,7 @@ const directProjection=(row:DirectRow)=>({id:row.id,type:'direct',title:row.peer
 async function directList(db:ProfileDatabase,id:string){
  type ListRow=DirectRow&{preview:string|null;sent_at:string|null;unread:number;last_seq:number|null};
  const rows=await db.prepare(directSelect+",(SELECT body FROM net_messages WHERE conversation_id=v.id ORDER BY seq DESC LIMIT 1) AS preview,(SELECT sent_at FROM net_messages WHERE conversation_id=v.id ORDER BY seq DESC LIMIT 1) AS sent_at,(SELECT MAX(seq) FROM net_messages WHERE conversation_id=v.id) AS last_seq,(SELECT COUNT(*) FROM net_messages x WHERE x.conversation_id=v.id AND x.sender_id<>m.profile_id AND x.seq>COALESCE((SELECT last_seq FROM net_conversation_reads WHERE conversation_id=v.id AND profile_id=m.profile_id),0)) AS unread"+directFrom+" ORDER BY COALESCE(last_seq,0) DESC,v.created_at DESC LIMIT 200").bind(id).all<ListRow>();
- const items=rows.results.map(row=>({...directProjection(row),lastMessage:row.preview!==null?{preview:row.preview.slice(0,160),sentAt:row.sent_at?.replace(' ','T')+'Z'}:null,lastActivityAt:(row.sent_at||row.created_at).replace(' ','T')+'Z',unread:row.unread}));
+ const items=rows.results.map(row=>({...directProjection(row),lastMessage:row.preview!==null?{preview:/https:\/\/network\.jenlow\.net\/person\/[a-f0-9-]{36}(?:\s|$)/i.test(row.preview)?'Talent recommandé':row.preview.slice(0,160),sentAt:row.sent_at?.replace(' ','T')+'Z'}:null,lastActivityAt:(row.sent_at||row.created_at).replace(' ','T')+'Z',unread:row.unread}));
  return {items,unread:items.reduce((sum,row)=>sum+row.unread,0)};
 }
 export async function handleConversations(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
