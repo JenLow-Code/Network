@@ -329,6 +329,7 @@ function AccountMusicWorkspace({children,email,name}:{children:React.ReactNode;e
        return old&&JSON.stringify(old)===JSON.stringify(file)?file:{...file,editedBy:name||prior.ownerName,editedAt:new Date().toISOString()};
      }):prior.files};
    if(JSON.stringify({...next,updatedAt:prior.updatedAt})===JSON.stringify(prior))return;
+   loadingGeneration.current++;
    sync(current.current.map(x=>x.id===id?next:x));dirty.current.add(id);write();
  };
  const store:MusicWorkspaceStore={items,ready,error,pending,flush,patch,roles,refresh,
@@ -337,6 +338,7 @@ function AccountMusicWorkspace({children,email,name}:{children:React.ReactNode;e
      try{
        const saved=await api<SavedProject>(endpoint,{method:'POST',auth:'required',body:{project:makeMusicProject(draft,email,name)}});
        if(!live.current)return null;
+       loadingGeneration.current++;
        revisions.current.set(saved.project.id,saved.revision);
        updateRoles({...rolesRef.current,[saved.project.id]:saved.role});
        sync([saved.project,...current.current]);return saved.project.id;
@@ -348,7 +350,7 @@ function AccountMusicWorkspace({children,email,name}:{children:React.ReactNode;e
        const revision=revisions.current.get(id);if(revision===undefined)return;
        try{
          await api(endpoint+'/'+encodeURIComponent(id),{method:'DELETE',auth:'required',body:{revision}});
-         if(live.current){revisions.current.delete(id);sync(current.current.filter(x=>x.id!==id));}
+         if(live.current){loadingGeneration.current++;revisions.current.delete(id);sync(current.current.filter(x=>x.id!==id));}
        }catch{if(live.current)setError('La suppression du morceau n’a pas été confirmée.');}
      })();
    },
