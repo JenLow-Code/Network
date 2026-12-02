@@ -49,14 +49,14 @@ const projection=(doc:string,role:Role)=>{
  return role==='owner'?project:{...project,ownerEmail:''};
 };
 const decode=(row:Row)=>({project:projection(row.document,row.role),revision:row.revision,role:row.role});
-const accessSql="SELECT w.id,w.document,w.revision,w.owner_profile_id,CASE WHEN w.owner_profile_id=? THEN 'owner' ELSE m.role END AS role FROM net_music_workspaces w LEFT JOIN net_music_memberships m ON m.workspace_id=w.id AND m.profile_id=? AND m.status='accepted' WHERE (w.owner_profile_id=? OR m.id IS NOT NULL)";
+const accessSql="SELECT w.id,w.document,w.revision,w.owner_profile_id,CASE WHEN w.owner_profile_id=? THEN 'owner' ELSE m.role END AS role FROM net_music_workspaces w LEFT JOIN net_music_memberships m ON m.workspace_id=w.id AND m.profile_id=? AND m.status='accepted' WHERE (w.owner_profile_id=? OR m.id IS NOT NULL) AND EXISTS (SELECT 1 FROM net_identity_profiles n JOIN product_profiles p ON p.id=n.id AND p.user_id=n.user_id JOIN users u ON u.id=n.user_id WHERE n.id=w.owner_profile_id AND p.status='active' AND p.product='network' AND u.account_status='active')";
 const editCondition="(owner_profile_id=? OR EXISTS (SELECT 1 FROM net_music_memberships m WHERE m.workspace_id=net_music_workspaces.id AND m.profile_id=? AND m.status='accepted' AND m.role IN ('co-owner','active')))";
 type Membership={id:string;profile_id:string;invited_by:string;role:Exclude<Role,'owner'>;status:string};
 
 export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
  try{
   const identity=await authenticate(request,security);
-  const owner=await db.prepare("SELECT n.display_name FROM net_identity_profiles n JOIN product_profiles p ON p.id=n.id AND p.user_id=n.user_id JOIN users u ON u.id=p.user_id WHERE n.id=? AND n.user_id=? AND p.product='network' AND p.status='active' AND u.account_status='active'").bind(identity.profile_id,identity.id).first<{display_name:string}>();
+  const owner=await db.prepare("SELECT n.display_name,n.handle FROM net_identity_profiles n JOIN product_profiles p ON p.id=n.id AND p.user_id=n.user_id JOIN users u ON u.id=p.user_id WHERE n.id=? AND n.user_id=? AND p.product='network' AND p.status='active' AND u.account_status='active'").bind(identity.profile_id,identity.id).first<{display_name:string;handle:string}>();
   if(!owner)return fail(403,'network_identity_required');
   const path=new URL(request.url).pathname;
   const collection=path==='/api/music-workspaces';
@@ -73,7 +73,7 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
       const input=await readJson(request,512);
       if(!object(input)||!['accept','decline'].includes(String(input.decision)))return fail(400,'invalid_music_invitation');
       const status=input.decision==='accept'?'accepted':'declined';
-      const result=await db.prepare("UPDATE net_music_memberships SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND profile_id=? AND status='pending' AND ( ?='declined' OR EXISTS (SELECT 1 FROM net_contacts c WHERE c.status='accepted' AND ((c.profile_a=profile_id AND c.profile_b=invited_by) OR (c.profile_b=profile_id AND c.profile_a=invited_by))) ) AND (?='declined' OR EXISTS (SELECT 1 FROM net_music_workspaces w WHERE w.id=workspace_id AND (w.owner_profile_id=invited_by OR EXISTS (SELECT 1 FROM net_music_memberships a WHERE a.workspace_id=w.id AND a.profile_id=invited_by AND a.status='accepted' AND a.role='co-owner'))))").bind(status,segments[4],viewer,status,status).run();
+      const result=await db.prepare("UPDATE net_music_memberships SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND profile_id=? AND status='pending' AND ( ?='declined' OR EXISTS (SELECT 1 FROM net_contacts c WHERE c.status='accepted' AND ((c.profile_a=profile_id AND c.profile_b=invited_by) OR (c.profile_b=profile_id AND c.profile_a=invited_by))) ) AND (?='declined' OR EXISTS (SELECT 1 FROM net_identity_profiles n JOIN product_profiles p ON p.id=n.id AND p.user_id=n.user_id JOIN users u ON u.id=n.user_id WHERE n.id=invited_by AND p.status='active' AND p.product='network' AND u.account_status='active')) AND (?='declined' OR EXISTS (SELECT 1 FROM net_music_workspaces w WHERE w.id=workspace_id AND (w.owner_profile_id=invited_by OR EXISTS (SELECT 1 FROM net_music_memberships a WHERE a.workspace_id=w.id AND a.profile_id=invited_by AND a.status='accepted' AND a.role='co-owner'))))").bind(status,segments[4],viewer,status,status,status).run();
       if(!result.success||result.meta?.changes!==1)return fail(404,'music_invitation_not_found');
       return Response.json({status});
     }
@@ -147,7 +147,7 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
     const prior=oldFiles.find(x=>x.id===f.id);
     if(prior&&comparable(prior)===comparable(f))return prior;
     const {editedBy,editedByHandle,editedByAvatarUrl,editedByDemo,editedAt,...rest}=f;
-    return {...rest,editedBy:owner.display_name,editedAt:new Date().toISOString()};
+    return {...rest,editedBy:owner.display_name,editedByHandle:owner.handle,editedAt:new Date().toISOString()};
   });
   const doc=encode(project,original.ownerName,original.createdAt);
   const result=await db.prepare('UPDATE net_music_workspaces SET document=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=? AND '+editCondition).bind(doc,id,row.revision,viewer,viewer).run();

@@ -17,13 +17,13 @@ function Action({label,run,disabled=false}:{label:string;run:()=>void;disabled?:
 }
 export function MusicPrivateInvitations(){
  const theme=useAppTheme();
- const {refresh}=useMusicWorkspaces();
+ const {refresh,ready}=useMusicWorkspaces();
  const {communication}=useApp();
  const [items,setItems]=useState<Invitation[]>([]);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const refreshRef=useRef(refresh);refreshRef.current=refresh;
  const load=useCallback(async()=>{try{const r=await api<{items:Invitation[]}>(path+'/invitations');setItems(r.items);setError('');}catch{setError('Invitations musicales indisponibles.');}},[]);
- useFocusEffect(useCallback(()=>{void load();void refreshRef.current();},[load]));
+ useFocusEffect(useCallback(()=>{void load();if(ready)void refreshRef.current();},[load,ready]));
  const decide=async(i:Invitation,decision:'accept'|'decline')=>{
    if(busy)return;setBusy(true);setError('');
    try{const r=await api<{status:string}>(path+'/invitations/'+i.id,{method:'PATCH',body:{decision}});
