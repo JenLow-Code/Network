@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: JenLow-Code/core
-          ref: 8749c6c6596475f3bf0db07275f5c3745021e0e6
+          ref: c0185f5a6b2a82b8ec02523c668676b7e7e25f9b
           path: .core
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -32,3 +32,4 @@ jobs:
           NETWORK_CONVERSATIONS_SQL: ${{ github.workspace }}/.core/database/network/0004_direct_conversations.sql
 
           NETWORK_TALENT_COLLABORATION_SQL: ${{ github.workspace }}/.core/database/network/0005_talent_collaboration_requests.sql
+          NETWORK_TALENT_RECOMMENDATION_SQL: ${{ github.workspace }}/.core/database/network/0006_talent_recommendation_notifications.sql

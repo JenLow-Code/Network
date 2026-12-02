@@ -19,6 +19,7 @@ test('personal preferences, contact notification events and direct chat: actual 
  raw.exec(readFileSync(process.env.NETWORK_PREFERENCES_SQL,'utf8'));
  raw.exec(readFileSync(process.env.NETWORK_CONVERSATIONS_SQL,'utf8'));
  raw.exec(readFileSync(process.env.NETWORK_TALENT_COLLABORATION_SQL,'utf8'));
+ raw.exec(readFileSync(process.env.NETWORK_TALENT_RECOMMENDATION_SQL,'utf8'));
  raw.exec("INSERT INTO net_profile_talents(id,profile_id,name,name_key,level,visibility) VALUES('tal1','nb','Piano','piano',3,'members'),('tal2','nb','Chant','chant',4,'private')");
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
@@ -154,7 +155,12 @@ test('personal preferences, contact notification events and direct chat: actual 
  assert.equal((await ok('GET','/api/notifications','a')).items.some(n=>n.sourceId===second.id&&n.type==='talent_collaboration_declined'),true);
  // Recommendation uses the real private messaging contract and a guarded talent link.
  const recommendation='Je pense que ce talent pourrait t’intéresser.\nhttps://network.jenlow.net/person/talent-'+talent;
- await ok('POST',p,'a',{type:'text',body:recommendation,clientMessageId:'recommend-1'},201);
+ const recommended=await ok('POST',p,'a',{type:'text',body:recommendation,clientMessageId:'recommend-1'},201);
+ await ok('POST',p,'a',{type:'text',body:recommendation,clientMessageId:'recommend-1'});
+ const recommendationEvents=(await ok('GET','/api/notifications','b')).items.filter(n=>n.type==='talent_recommended');
+ assert.equal(recommendationEvents.length,1);assert.equal(recommendationEvents[0].sourceId,recommended.message.id);assert.equal(recommendationEvents[0].conversationId,cid);assert.equal(recommendationEvents[0].read,false);
+ assert.equal((await ok('GET','/api/notifications','a')).items.some(n=>n.type==='talent_recommended'),false);
+ assert.equal((await ok('GET','/api/notifications','c')).items.some(n=>n.type==='talent_recommended'),false);
  assert.equal((await ok('GET',p,'b')).items[0].body,recommendation);
  raw.prepare("UPDATE net_profile_talents SET visibility='private' WHERE id=?").run(talent);
  assert.equal((await call('GET','/api/publications/talent-'+talent,'c')).status,404);

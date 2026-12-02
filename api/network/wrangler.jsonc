@@ -1,0 +1,25 @@
+{
+  "name": "api-network",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-25",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "keep_vars": true,
+  "vars": {
+    "ALLOWED_ORIGIN": "https://network.jenlow.net"
+  },
+  "d1_databases": [
+    {
+      "binding": "PROFILE_DB",
+      "database_name": "core",
+      "database_id": "849e6b04-0672-4240-8eeb-35ad3acb8dcf"
+    }
+  ],
+  "services": [
+    {
+      "binding": "SECURITY",
+      "service": "jenlow-security"
+    }
+  ]
+}
