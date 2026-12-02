@@ -24,7 +24,7 @@ export function MusicEditorPage({kind}:{kind:'lyrics'|'score'}){
   const {id,fileId,sourceId}=useLocalSearchParams<{
     id:string;fileId?:string;sourceId?:string;
   }>();
-  const {items,patch,ready,flush,error,pending}=useMusicWorkspaces();
+  const {items,patch,ready,flush,error,pending,roles}=useMusicWorkspaces();
   const theme=useAppTheme();
   const project=items.find(item=>item.id===id);
   const filesRef=useRef<MusicProjectFile[]>([]);
@@ -41,10 +41,10 @@ export function MusicEditorPage({kind}:{kind:'lyrics'|'score'}){
     alignItems:'center',justifyContent:'center'}}>
     <ActivityIndicator color="#D71D77"/>
   </View>;
-  if(!project)return <View style={{flex:1,backgroundColor:theme.background,padding:24}}>
+  if(!project||roles[project.id]==='passive')return <View style={{flex:1,backgroundColor:theme.background,padding:24}}>
     <PageHeader onBack={close}/>
     <Ionicons name="alert-circle-outline" size={26} color={theme.muted}/>
-    <Text style={{color:theme.foreground,fontSize:16}}>Morceau introuvable sur cet appareil.</Text>
+    <Text style={{color:theme.foreground,fontSize:16}}>Morceau introuvable ou accès en lecture seule.</Text>
   </View>;
 
   const initialFile=(project.files||[]).find(file=>file.id===fileId)||null;

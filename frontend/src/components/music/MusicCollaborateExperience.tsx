@@ -8,10 +8,12 @@ import {MusicMissingTalentAction} from './MusicMissingTalentAction';
 import {api} from '@/lib/api/client';
 import type {MusicProject} from '@/domain/musicWorkspace';
 import {MusicMemberLink} from './MusicMemberLink';
+import {MusicPrivateMembers} from './MusicPrivateCollaboration';
+import type {PrivateMusicRole} from '@/domain/musicWorkspace';
 
 const PINK='#CB245C';
 type Props={project:MusicProject;patch:(changes:Partial<MusicProject>)=>void;
-  shared?:SharedWorkspaceAccess};
+  shared?:SharedWorkspaceAccess;privateRole?:PrivateMusicRole};
 export type MusicWorkspaceRole='owner'|'co-owner'|'active'|'passive'|'collaborator';
 export const musicWorkspaceRoleLabel=(role:MusicWorkspaceRole):string=>({
   owner:'Propriétaire',
@@ -27,7 +29,7 @@ type Proposal=CollaborationRequest&{trackPublicationId:string};
 export type WorkspaceCollaborator={id:string;role:MusicWorkspaceRole;
   displayName:string;handle?:string|null;avatarUrl?:string|null};
 
-export function MusicCollaborateExperience({project,patch,shared}:Props){
+export function MusicCollaborateExperience({project,patch,shared,privateRole}:Props){
   const theme=useAppTheme();
   const [proposals,setProposals]=useState<Proposal[]>([]);
   const [fetchedCollaborators,setCollaborators]=useState<WorkspaceCollaborator[]>([]);
@@ -106,6 +108,7 @@ export function MusicCollaborateExperience({project,patch,shared}:Props){
       Number(a.status==='submitted'&&a.reviewState!=='archived')||
     Number(a.reviewState==='archived')-Number(b.reviewState==='archived')||
     b.createdAt.localeCompare(a.createdAt));
+  if(!shared&&privateRole)return <MusicPrivateMembers projectId={project.id} role={privateRole}/>;
   return <View style={{gap:18}}>
     <View style={{gap:11}}>
       <View style={{flexDirection:'row',alignItems:'baseline',gap:9}}>
