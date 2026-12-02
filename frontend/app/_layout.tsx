@@ -64,6 +64,58 @@ const PRIVATE_SCREENS=[
   'verse-export/[id]',
 ] as const;
 
+// Explicit page labels also drive React Navigation's browser document title.
+const SCREEN_TITLES: Record<string,string> = {
+  "index": "JenLow Network",
+  "login": "Connexion",
+  "auth/callback": "Connexion",
+  "agenda": "Agenda",
+  "bible-library": "Bible",
+  "bible/[reference]": "Lecture biblique",
+  "chat/[id]": "Conversation",
+  "circle-call/[id]": "Appel",
+  "circle": "Mon cercle",
+  "discover": "Découverte",
+  "dream/[id]": "Aspiration",
+  "fire": "Feu",
+  "import-verse": "Importer un verset",
+  "introduce/[id]": "Présentation",
+  "member/[name]": "Profil",
+  "music-collaboration/[id]": "Collaboration musicale",
+  "music-composer/[id]": "Composition",
+  "music-hub": "Musique",
+  "music-listen/[id]": "Écouter",
+  "music-library": "Bibliothèque musicale",
+  "music-lyrics/[id]": "Paroles",
+  "music-proposal/[id]": "Proposition musicale",
+  "music-workspace/[id]": "Espace musical",
+  "music/[id]": "Morceau",
+  "music/new": "Nouveau morceau",
+  "my-dream-participants/[id]": "Participants",
+  "my-dream/[id]": "Mon aspiration",
+  "my-dream/flower/[id]": "Floraison",
+  "my-dream/library/[id]": "Documents et inspirations",
+  "my-dream/new": "Nouvelle aspiration",
+  "my-dream/notes/[id]": "Mes notes personnelles",
+  "my-dreams": "Aspirations",
+  "my-dreams/[phase]": "Aspirations",
+  "my-space": "Mon espace",
+  "notifications": "Notifications",
+  "person/[name]": "Profil",
+  "prayers": "Prières",
+  "profile-preview": "Aperçu du profil",
+  "profile": "Mon profil",
+  "profile-talents": "Mes talents",
+  "profile-publications": "Mes publications",
+  "publish/music": "Publier un morceau",
+  "semence-share/[id]": "Aspiration",
+  "settings": "Paramètres",
+  "share/[id]": "Publication",
+  "space": "Espace",
+  "talent-invitations": "Invitations",
+  "verse-export/[id]": "Partager un verset"
+};
+
 function ThemedStack() {
   const theme = useAppTheme();
   const {width}=useWindowDimensions();
@@ -150,8 +202,9 @@ function ThemedStack() {
             opacity:locked?0:1,
             paddingBottom:desktop?0:(!user||validationError?0:MOBILE_NAV_HEIGHT+insets.bottom)}}>
             <Stack
-              screenOptions={{headerShown:false,
-                contentStyle:{backgroundColor:theme.background}}}>
+              screenOptions={({route})=>({headerShown:false,
+                title:SCREEN_TITLES[route.name]??'JenLow Network',
+                contentStyle:{backgroundColor:theme.background}})}>
               <Stack.Screen name="index"/>
               <Stack.Screen name="login"/>
               <Stack.Screen name="auth/callback"/>
