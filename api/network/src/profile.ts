@@ -280,7 +280,7 @@ export async function handleMemberProfile(request:Request,db:ProfileDatabase,sec
   if(!match)throw error(404,'profile_not_found');
   let handle:string;try{handle=decodeURIComponent(match[1]);}catch{throw error(404,'profile_not_found');}
   if(!handle||handle.length>160)throw error(404,'profile_not_found');
-  const row=await db.prepare("SELECT "+peerColumns+",n.bio,n.church_name,n.show_church FROM net_identity_profiles n "+peerJoin+" WHERE n.handle=? COLLATE NOCASE AND "+activeNetwork).bind(handle).first<ContactPeer&{bio:string;church_name:string|null;show_church:number}>();
+  const row=await db.prepare("SELECT "+peerColumns+",n.bio,n.church_name,n.show_church,n.discoverable FROM net_identity_profiles n "+peerJoin+" WHERE n.handle=? COLLATE NOCASE AND "+activeNetwork).bind(handle).first<ContactPeer&{bio:string;church_name:string|null;show_church:number;discoverable:number}>();
   if(!row)throw error(404,'profile_not_found');
   const self=row.id===identity.profile_id;
   const contact=self?null:await relation(db,identity.profile_id,row.id);
@@ -288,7 +288,7 @@ export async function handleMemberProfile(request:Request,db:ProfileDatabase,sec
   if(!self&&row.profile_visibility==='private'&&contact?.status!=='accepted'&&contact?.status!=='pending')throw error(404,'profile_not_found');
   const visible=row.profile_visibility!=='private';
   const talents=visible?(await db.prepare("SELECT id,name,level,description,can_teach,wants_to_learn,wants_tandem,source_language,target_language FROM net_profile_talents WHERE profile_id=? AND visibility IN ('public','members') ORDER BY created_at,id LIMIT 100").bind(row.id).all<TalentRow>()).results:[];
-  return Response.json({profile:{id:row.id,handle:row.handle,displayName:row.display_name,avatarUrl:visible?row.image:null,bio:visible?row.bio:'',church:visible&&row.show_church?row.church_name:null,city:null,isSelf:self,isDemo:false,featured:null,visibility:row.profile_visibility,contactStatus:contact?.status||'none',talents:talents.map(t=>({talentId:t.id,showcaseId:null,name:t.name,level:t.level,levelLabel:levelLabels[t.level]||null,illustration:talentIllustration(t.name),sourceLanguage:t.source_language,targetLanguage:t.target_language,description:t.description,experience:null,seeking:[t.can_teach?'Enseigner':null,t.wants_to_learn?'Apprendre':null,t.wants_tandem?'Tandem':null].filter(Boolean)}))}});
+  return Response.json({profile:{id:row.id,handle:row.handle,displayName:row.display_name,avatarUrl:visible?row.image:null,bio:visible?row.bio:'',church:visible&&row.show_church?row.church_name:null,city:null,isSelf:self,isDemo:false,featured:null,visibility:row.profile_visibility,discoverable:visible&&!!row.discoverable,contactStatus:contact?.status||'none',talents:talents.map(t=>({talentId:t.id,showcaseId:null,name:t.name,level:t.level,levelLabel:levelLabels[t.level]||null,illustration:talentIllustration(t.name),sourceLanguage:t.source_language,targetLanguage:t.target_language,description:t.description,experience:null,seeking:[t.can_teach?'Enseigner':null,t.wants_to_learn?'Apprendre':null,t.wants_tandem?'Tandem':null].filter(Boolean)}))}});
  }catch(e){const failure=e instanceof InputError?e:error(503,'profile_service_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
 }
 
@@ -324,6 +324,44 @@ export async function handleTalentDiscovery(request:Request,db:ProfileDatabase,s
  }catch(e){const failure=e instanceof InputError?e:error(503,'discovery_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
 }
 
+// An explicit talent request is separate from personal contact consent.
+export async function handleTalentCollaboration(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
+ try{
+  const identity=await authenticate(request,security);
+  const own=await load(db,identity);if(!own)throw error(403,'network_identity_required');
+  const path=new URL(request.url).pathname;
+  const talent=/^\/api\/publications\/talent-([a-f0-9-]{36})\/collaboration$/i.exec(path);
+  type RequestRow={id:string;status:string};
+  if(talent){
+   const row=await db.prepare(discoveryTalentSelect+discoveryTalentFrom+" AND t.id=?").bind(talent[1]).first<DiscoverTalent>();
+   if(!row)throw error(404,'publication_not_found');
+   if(row.profile_id===own.id)throw error(403,'own_talent');
+   const find=()=>db.prepare("SELECT id,status FROM net_talent_collaboration_requests WHERE talent_id=? AND requester_id=?").bind(row.id,own.id).first<RequestRow>();
+   if(request.method==='GET')return Response.json({request:await find()});
+   const b=await readJson(request,4096) as {message?:unknown};
+   if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).length!==1||typeof b.message!=='string'||b.message.trim().length>500||b.message.includes('\u0000'))throw error(400,'invalid_collaboration');
+   const existing=await find();if(existing)return Response.json({request:existing});
+   const result=await db.prepare("INSERT INTO net_talent_collaboration_requests(id,talent_id,requester_id,owner_id,message) SELECT ?,t.id,?,t.profile_id,?"+discoveryTalentFrom+" AND t.id=? AND n.id<>? AND (SELECT COUNT(*) FROM net_talent_collaboration_requests WHERE requester_id=? AND created_at>=datetime('now','-1 day'))<20 ON CONFLICT(talent_id,requester_id) DO NOTHING").bind(crypto.randomUUID(),own.id,b.message.trim(),row.id,own.id,own.id).run();
+   if(!result.success)throw error(503,'collaboration_unavailable');
+   const saved=await find();if(!saved)throw error(429,'collaboration_unavailable');
+   return Response.json({request:saved},{status:result.meta?.changes===1?201:200});
+  }
+  const decision=/^\/api\/talent-collaborations\/([a-f0-9-]{36})$/i.exec(path);
+  if(!decision)throw error(404,'collaboration_not_found');
+  const b=await readJson(request,1024) as {decision?:unknown};
+  if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).length!==1||(b.decision!=='accept'&&b.decision!=='decline'))throw error(400,'invalid_decision');
+  const status=b.decision==='accept'?'accepted':'declined';
+  const find=()=>db.prepare("SELECT id,status FROM net_talent_collaboration_requests WHERE id=? AND owner_id=?").bind(decision[1],own.id).first<RequestRow>();
+  const current=await find();if(!current)throw error(404,'collaboration_not_found');
+  if(current.status===status)return Response.json({request:current});
+  if(current.status!=='pending')throw error(409,'collaboration_closed');
+  const result=await db.prepare("UPDATE net_talent_collaboration_requests SET status=?,decided_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='pending' AND EXISTS (SELECT 1 FROM net_identity_profiles n "+activeJoin+" WHERE n.id=net_talent_collaboration_requests.requester_id AND "+activeNetwork+")").bind(status,decision[1],own.id).run();
+  if(!result.success)throw error(503,'collaboration_unavailable');
+  const saved=await find();if(saved?.status!==status)throw error(409,'collaboration_closed');
+  return Response.json({request:saved});
+ }catch(e){const failure=e instanceof InputError?e:error(503,'collaboration_unavailable');return Response.json({error:{code:failure.code,requestId}},{status:failure.status});}
+}
+
 // Private Network preferences and event feed. Never accept client-created events.
 const shortcutIds=['fire','messages','notifications','bible','prayers','settings'] as const;
 const notificationCategories=['contacts','talents','agenda','collaboration','aspirations','system'] as const;
@@ -356,14 +394,19 @@ export async function handleCommunication(request:Request,db:ProfileDatabase,sec
    return Response.json(await readPreferences(db,id));
   }
   if(path==='/api/notifications'){
-   type Event={id:string;category:string;event_type:string;source_id:string;created_at:string;read_at:string|null;actor_name:string|null;actor_handle:string|null;actor_image:string|null;relation_status:string|null};
-   const rows=await db.prepare("SELECT e.id,e.category,e.event_type,e.source_id,e.created_at,e.read_at,n.display_name AS actor_name,n.handle AS actor_handle,CASE WHEN n.profile_visibility<>'private' THEN a.image ELSE NULL END AS actor_image,COALESCE(c.status,CASE WHEN e.category='contacts' AND e.event_type='contact_requested' AND EXISTS (SELECT 1 FROM net_notifications old_response WHERE old_response.source_id=e.source_id AND old_response.category='contacts' AND old_response.event_type='contact_declined') THEN 'declined' END) AS relation_status FROM net_notifications e LEFT JOIN net_identity_profiles n ON n.id=e.actor_id LEFT JOIN net_profile_avatars a ON a.profile_id=n.id LEFT JOIN net_contacts c ON e.category='contacts' AND c.id=e.source_id AND (c.profile_a=e.recipient_id OR c.profile_b=e.recipient_id) WHERE e.recipient_id=? ORDER BY e.created_at DESC,e.id DESC LIMIT 200").bind(id).all<Event>();
+   type Event={id:string;category:string;event_type:string;source_id:string;created_at:string;read_at:string|null;actor_name:string|null;actor_handle:string|null;actor_image:string|null;relation_status:string|null;talent_status:string|null;talent_name:string|null;talent_id:string|null;talent_message:string|null};
+   const rows=await db.prepare("SELECT e.id,e.category,e.event_type,e.source_id,e.created_at,e.read_at,n.display_name AS actor_name,n.handle AS actor_handle,CASE WHEN n.profile_visibility<>'private' THEN a.image ELSE NULL END AS actor_image,COALESCE(c.status,CASE WHEN e.category='contacts' AND e.event_type='contact_requested' AND EXISTS (SELECT 1 FROM net_notifications old_response WHERE old_response.source_id=e.source_id AND old_response.category='contacts' AND old_response.event_type='contact_declined') THEN 'declined' END) AS relation_status,tc.status AS talent_status,CASE WHEN tc.owner_id=e.recipient_id THEN t.name ELSE NULL END AS talent_name,CASE WHEN tc.owner_id=e.recipient_id THEN tc.message ELSE NULL END AS talent_message,CASE WHEN tn.discoverable=1 AND tn.profile_visibility IN ('public','members') AND t.visibility IN ('public','members') THEN t.id ELSE NULL END AS talent_id FROM net_notifications e LEFT JOIN net_identity_profiles n ON n.id=e.actor_id LEFT JOIN net_profile_avatars a ON a.profile_id=n.id LEFT JOIN net_contacts c ON e.category='contacts' AND c.id=e.source_id AND (c.profile_a=e.recipient_id OR c.profile_b=e.recipient_id) LEFT JOIN net_talent_collaboration_requests tc ON e.category='collaboration' AND tc.id=e.source_id AND (tc.owner_id=e.recipient_id OR tc.requester_id=e.recipient_id) LEFT JOIN net_profile_talents t ON t.id=tc.talent_id LEFT JOIN net_identity_profiles tn ON tn.id=t.profile_id WHERE e.recipient_id=? ORDER BY e.created_at DESC,e.id DESC LIMIT 200").bind(id).all<Event>();
    const unread=await db.prepare("SELECT COUNT(*) AS count FROM net_notifications WHERE recipient_id=? AND read_at IS NULL").bind(id).first<{count:number}>();
    const items=rows.results.map(e=>{
     const actor=e.actor_name||'Un membre';
     const requested=e.event_type==='contact_requested';
     const accepted=e.event_type==='contact_accepted';
     const declined=e.event_type==='contact_declined';
+    if(e.event_type.startsWith('talent_collaboration_')){
+     const incoming=e.event_type==='talent_collaboration_requested';
+     const confirmed=e.event_type==='talent_collaboration_accepted';
+     return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:incoming?'Proposition de collaboration':confirmed?'Collaboration acceptée':'Collaboration refusée',body:incoming?actor+' souhaite collaborer avec toi'+(e.talent_name?' autour de ton talent « '+e.talent_name+' »':'')+'.':actor+(confirmed?' a accepté ta proposition de collaboration.':' a refusé ta proposition de collaboration.'),message:incoming?e.talent_message:null,talentPublicationId:e.talent_id?'talent-'+e.talent_id:null,actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:incoming&&e.talent_status==='pending',relationStatus:e.talent_status};
+    }
     const musicInvite=e.event_type==='music_invited';
     return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:musicInvite?'Invitation musicale':requested?'Demande de contact':accepted?'Demande acceptée':declined?'Demande refusée':'Notification',body:musicInvite?actor+' t’invite à collaborer sur un morceau.':requested?actor+' souhaite t’ajouter à ses contacts.':accepted?actor+' a accepté ta demande.':declined?actor+' a refusé ta demande.':'Un événement concerne ton espace.',actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:requested&&e.relation_status==='pending',relationStatus:e.relation_status};
    });

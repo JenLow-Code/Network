@@ -33,8 +33,8 @@ type MusicChatMessage = {
 function MusicSharedConversation({ conversationId }: { conversationId: string }) {
   const theme = useAppTheme();
   const {width}=useWindowDimensions();
-  const {sectionId,sectionTitle,projectId} = useLocalSearchParams<{
-    sectionId?:string;sectionTitle?:string;projectId?:string;
+  const {sectionId,sectionTitle,projectId,draft} = useLocalSearchParams<{
+    sectionId?:string;sectionTitle?:string;projectId?:string;draft?:string;
   }>();
   const workspaces=useMusicWorkspaces();
   const {communication}=useApp();
@@ -47,7 +47,7 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
   const [contextTitle,setContextTitle] = useState(direct?'':sectionTitle||'');
   const [title,setTitle] = useState('Conversation');
   const [items,setItems] = useState<MusicChatMessage[]>([]);
-  const [input,setInput] = useState('');
+  const [input,setInput] = useState(direct&&typeof draft==='string'?draft.slice(0,4000):'');
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const [loading,setLoading] = useState(true);
@@ -145,6 +145,10 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
         <Text style={{color:item.mine?'#fff':theme.foreground,fontSize:13,lineHeight:19}}>
           {item.body||'Message indisponible'}
         </Text>
+        {direct&&item.body?.match(/https:\/\/network\.jenlow\.net\/person\/(talent-[a-f0-9-]{36})(?:\s|$)/i)?.[1]?<Pressable accessibilityRole="button" onPress={()=>{
+          const id=item.body?.match(/https:\/\/network\.jenlow\.net\/person\/(talent-[a-f0-9-]{36})(?:\s|$)/i)?.[1];
+          if(id)router.push({pathname:'/person/[name]',params:{name:id}});
+        }} style={{paddingVertical:7}}><Text style={{color:item.mine?'#fff':'#CB245C',fontWeight:'700',fontSize:13}}>Voir le talent recommandé →</Text></Pressable>:null}
       </View>)}
       {error?<Text style={{color:theme.accent,fontSize:12}}>{error}</Text>:null}
     </ScrollView>

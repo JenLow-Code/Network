@@ -18,6 +18,7 @@ test('personal preferences, contact notification events and direct chat: actual 
  raw.exec(readFileSync(process.env.NETWORK_CONTACT_SQL,'utf8'));
  raw.exec(readFileSync(process.env.NETWORK_PREFERENCES_SQL,'utf8'));
  raw.exec(readFileSync(process.env.NETWORK_CONVERSATIONS_SQL,'utf8'));
+ raw.exec(readFileSync(process.env.NETWORK_TALENT_COLLABORATION_SQL,'utf8'));
  raw.exec("INSERT INTO net_profile_talents(id,profile_id,name,name_key,level,visibility) VALUES('tal1','nb','Piano','piano',3,'members'),('tal2','nb','Chant','chant',4,'private')");
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
@@ -112,6 +113,53 @@ test('personal preferences, contact notification events and direct chat: actual 
  assert.equal((await ok('GET','/api/contacts','a')).items.some(n=>n.member.handle==='carol'),true);
  assert.equal(raw.prepare('SELECT COUNT(*) AS n FROM net_conversations').get().n,1);
  assert.equal(raw.prepare('SELECT COUNT(*) AS n FROM net_messages').get().n,2);
+ assert.deepEqual(raw.prepare('PRAGMA foreign_key_check').all(),[]);
+
+ // A discovery proposal is a separate relationship, not an automatic personal contact.
+ const talent='11111111-1111-4111-8111-111111111111';
+ raw.prepare("INSERT INTO net_profile_talents(id,profile_id,name,name_key,level) VALUES(?,'nb','Violon','violon',3)").run(talent);
+ const proposal='/api/publications/talent-'+talent+'/collaboration';
+ assert.equal((await call('POST',proposal,'c',{message:'Hello'})).status,404);
+ await ok('PATCH','/api/me','b',{profileVisibility:'public',discoverable:true});
+ assert.equal((await call('POST',proposal,null,{message:'Hello'})).status,401);
+ assert.equal((await call('POST',proposal,'tools',{message:'Hello'})).status,403);
+ assert.equal((await call('POST',proposal,'b',{message:'Self'})).status,403);
+ assert.equal((await call('POST',proposal,'c',{message:'x'.repeat(501)})).status,400);
+ assert.equal((await call('POST',proposal,'c',{message:'Hello',ownerId:'na'})).status,400);
+ assert.equal((await ok('GET',proposal,'c')).request,null);
+ const collaboration=(await ok('POST',proposal,'c',{message:'J’aimerais jouer ensemble.'},201)).request;
+ assert.equal(collaboration.status,'pending');
+ assert.equal((await ok('POST',proposal,'c',{message:'J’aimerais jouer ensemble.'})).request.id,collaboration.id);
+ assert.equal((await ok('GET',proposal,'c')).request.id,collaboration.id);
+ assert.equal((await ok('GET',proposal,'a')).request,null);
+ const pending=(await ok('GET','/api/notifications','b')).items.find(n=>n.sourceId===collaboration.id);
+ assert.equal(pending.type,'talent_collaboration_requested');
+ assert.equal(pending.actionable,true);assert.equal(pending.message,'J’aimerais jouer ensemble.');
+ assert.ok(pending.body.includes('Violon'));assert.equal(pending.actor.avatarUrl,null);
+ assert.equal((await ok('GET','/api/notifications','a')).items.some(n=>n.sourceId===collaboration.id),false);
+ const response='/api/talent-collaborations/'+collaboration.id;
+ assert.equal((await call('PATCH',response,'a',{decision:'accept'})).status,404);
+ assert.equal((await call('PATCH',response,'c',{decision:'accept'})).status,404);
+ assert.equal((await ok('PATCH',response,'b',{decision:'accept'})).request.status,'accepted');
+ assert.equal((await ok('PATCH',response,'b',{decision:'accept'})).request.status,'accepted');
+ assert.equal((await call('PATCH',response,'b',{decision:'decline'})).status,409);
+ const reply=(await ok('GET','/api/notifications','c')).items.find(n=>n.sourceId===collaboration.id);
+ assert.equal(reply.type,'talent_collaboration_accepted');assert.equal(reply.talentPublicationId,'talent-'+talent);
+ assert.equal((await ok('GET',proposal,'c')).request.status,'accepted');
+ assert.equal((await ok('GET','/api/contacts','b')).items.some(n=>n.member.handle==='carol'),false);
+ assert.equal((await call('POST','/api/conversations','c',{handle:'bob'})).status,403);
+ const second=(await ok('POST',proposal,'a',{message:''},201)).request;
+ await ok('PATCH','/api/talent-collaborations/'+second.id,'b',{decision:'decline'});
+ assert.equal((await ok('GET',proposal,'a')).request.status,'declined');
+ assert.equal((await ok('GET','/api/notifications','a')).items.some(n=>n.sourceId===second.id&&n.type==='talent_collaboration_declined'),true);
+ // Recommendation uses the real private messaging contract and a guarded talent link.
+ const recommendation='Je pense que ce talent pourrait t’intéresser.\nhttps://network.jenlow.net/person/talent-'+talent;
+ await ok('POST',p,'a',{type:'text',body:recommendation,clientMessageId:'recommend-1'},201);
+ assert.equal((await ok('GET',p,'b')).items[0].body,recommendation);
+ raw.prepare("UPDATE net_profile_talents SET visibility='private' WHERE id=?").run(talent);
+ assert.equal((await call('GET','/api/publications/talent-'+talent,'c')).status,404);
+ assert.equal((await call('POST',proposal,'a',{message:'Again'})).status,404);
+ assert.equal((await ok('GET','/api/notifications','c')).items.find(n=>n.sourceId===collaboration.id).talentPublicationId,null);
  assert.deepEqual(raw.prepare('PRAGMA foreign_key_check').all(),[]);
  raw.close();
 });

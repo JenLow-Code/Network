@@ -1,14 +1,16 @@
 import React from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { router,useLocalSearchParams } from 'expo-router';
 import { PublicationDetail } from '@/components/publication/PublicationDetail';
 import { DetailMoreDrawer, DetailInfoSection } from '@/components/detail/DetailMoreDrawer';
 import { EditorialInline } from '@/components/detail/EditorialInline';
 import { usePublication } from '@/lib/api/hooks';
+import {useAppTheme} from '@/theme/AppTheme';
 import type { PersonPublication } from '@/domain/publication';
 export default function PublicPerson() {
   const { name } = useLocalSearchParams<{ name: string }>();
   const remote = usePublication(name);
+  const theme=useAppTheme();
   const person = remote.item?.type === 'talent' ? (remote.item as PersonPublication) : undefined;
   if (!person && remote.state === 'loading')
     return (
@@ -18,8 +20,9 @@ export default function PublicPerson() {
     );
   if (!person)
     return (
-      <View style={{ padding: 24 }}>
-        <Text>Profil introuvable</Text>
+      <View style={{ flex:1,padding:24,gap:14,justifyContent:'center',backgroundColor:theme.background }}>
+        <Text style={{color:theme.foreground}}>Ce talent est introuvable ou n’est plus disponible.</Text>
+        <Pressable onPress={()=>router.canGoBack()?router.back():router.replace('/discover')} accessibilityRole="button"><Text style={{color:theme.accent}}>Retour</Text></Pressable>
       </View>
     );
   return (

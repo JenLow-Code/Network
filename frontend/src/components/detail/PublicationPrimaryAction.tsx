@@ -6,6 +6,7 @@ import type { Publication } from '@/domain/publication';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDreams } from '@/domain/dreamRepository';
 import { useApp } from '@/context/AppContext';
+import { TalentActions } from '@/components/talent/TalentActions';
 
 type Need = { title: string; description?: string };
 
@@ -144,25 +145,7 @@ export function PublicationPrimaryAction({ item }: { item: Publication }) {
       'Bonjour ' + item.author + ', je voulais vous encourager pour votre morceau « ' + item.title + ' » !'), true),
   );
 
-  if (item.type === 'talent') {
-    const offers: React.ReactNode[] = [];
-    if (item.seeking.includes('Tandem')) offers.push(
-      button('J’aimerais être ton tandem', () => contact(undefined, false,
-        'Bonjour ' + item.author + ', j’aimerais former un tandem avec toi autour de « ' + item.skill + ' » !')),
-    );
-    if (item.seeking.includes('Professeur')) offers.push(
-      button('Je peux t’enseigner', () => contact(undefined, false,
-        'Bonjour ' + item.author + ', je pourrais t’accompagner comme professeur pour « ' + item.skill + ' ».'),
-        offers.length > 0),
-    );
-    if (item.seeking.includes('Élèves')) offers.push(
-      button('J’aimerais être ton élève', () => contact(undefined, false,
-        'Bonjour ' + item.author + ', j’aimerais apprendre « ' + item.skill + ' » avec toi.'),
-        offers.length > 0),
-    );
-    if (!offers.length) offers.push(button('Proposer une collaboration', () => contact()));
-    return controls(...offers);
-  }
+  if (item.type === 'talent') return <TalentActions key={item.id} item={item} />;
 
   return <><BibleDreamPicker item={item} button={button} />{unavailablePopup}</>;
 }
