@@ -160,6 +160,7 @@ export function toPublication(item: ApiFeedItem): Publication | null {
       const person: PersonPublication = {
         ...base(item),
         type: 'talent',
+        isOwner: item.viewer?.isOwner === true,
         title: name,
         talents: [name],
         skill: name,
