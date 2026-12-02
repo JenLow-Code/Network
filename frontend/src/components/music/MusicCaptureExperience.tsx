@@ -434,11 +434,11 @@ export function MusicCaptureExperience({project,patch,onStartVersion,onUseFile,
         ]).map(item=><Pressable key={item.label}
           onPress={()=>{setActionsOpen(false);item.run();}}
           accessibilityRole="button" accessibilityLabel={item.label}
-          disabled={busy&&item.label==='Importer'}
+          disabled={!['Écrire','Composer'].includes(item.label)||busy}
           style={{flexGrow:1,flexBasis:compact?'29%':'18%',minWidth:96,
             minHeight:69,borderRadius:13,borderWidth:1,
             borderColor:theme.border,backgroundColor:theme.surface,
-            alignItems:'center',justifyContent:'center',gap:7}}>
+            alignItems:'center',justifyContent:'center',gap:7,opacity:['Écrire','Composer'].includes(item.label)?1:.45}}>
           <Ionicons name={item.icon} size={21} color={PINK}/>
           <Text numberOfLines={1} style={{fontSize:10.5,fontWeight:'600',
             color:theme.foreground}}>{item.label}</Text>

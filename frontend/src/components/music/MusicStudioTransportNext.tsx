@@ -4,7 +4,8 @@ import {Ionicons} from '@expo/vector-icons';
 import {useAppTheme} from '@/theme/AppTheme';
 import {getDraftAttachment} from '@/domain/musicLocalStorage';
 import {musicStampMs} from '@/domain/musicEditing';
-import {isPlayableMusicFile,musicSourceDuration} from '@/domain/musicNext';
+import {isMusicTrackCandidate,musicSourceDuration} from '@/domain/musicNext';
+import {isMidiSource,renderMidiPreviewWav} from '@/domain/musicMidiAudio';
 import {MusicArrangementTimeline} from './MusicArrangementTimeline';
 import type {WorkingMusicTrack,WorkingMusicVersion} from '@/domain/musicNext';
 import type {MusicProjectFile} from '@/domain/musicWorkspace';
@@ -54,7 +55,7 @@ export function MusicStudioTransport({version,files,onPositionChange,onTrackChan
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const active=version.tracks.filter(t=>
-    isPlayableMusicFile(files.find(f=>f.id===t.sourceFileId)||({} as MusicProjectFile)));
+    isMusicTrackCandidate(files.find(f=>f.id===t.sourceFileId)||({} as MusicProjectFile)));
   const close=(reset=false)=>{
     const running=engine.current;
     if(running){
@@ -109,9 +110,9 @@ export function MusicStudioTransport({version,files,onPositionChange,onTrackChan
       ctx=new AudioContext();await ctx.resume();
       const loaded=await Promise.all(active.map(async t=>{
         const f=files.find(file=>file.id===t.sourceFileId);
-        if(!f?.localFileId)throw Error('Enregistrement introuvable : '+t.title);
-        const blob=await getDraftAttachment(f.localFileId);
-        if(!blob)throw Error('Audio absent de cet appareil : '+t.title);
+        if(!f)throw Error('Source introuvable : '+t.title);
+        const blob=isMidiSource(f)?await renderMidiPreviewWav(f):f.localFileId?await getDraftAttachment(f.localFileId):null;
+        if(!blob)throw Error('Audio indisponible : '+t.title);
         const buffer=await ctx!.decodeAudioData(await blob.arrayBuffer());
         return {track:t,buffer};
       }));
@@ -127,6 +128,7 @@ export function MusicStudioTransport({version,files,onPositionChange,onTrackChan
       const startTime=ctx.currentTime+.085;
       const anySolo=version.tracks.some(t=>t.solo);
       const voices=new Map<string,Voice>();
+      const mix=ctx.createGain();mix.gain.value=1/Math.max(1,loaded.length);mix.connect(ctx.destination);
       for(const {track,buffer} of loaded){
         const length=finiteSeconds(buffer.duration);
         const clipStart=Math.min(length,finiteSeconds(track.trimStartSeconds));
@@ -141,7 +143,7 @@ export function MusicStudioTransport({version,files,onPositionChange,onTrackChan
         source.buffer=buffer;
         const gain=ctx.createGain();
         gain.gain.value=track.muted||(anySolo&&!track.solo)?0:1;
-        source.connect(gain);gain.connect(ctx.destination);
+        source.connect(gain);gain.connect(mix);
         const when=startTime+(playAt-from);
         if(!Number.isFinite(when)||when<0)continue;
         source.start(when,offset,remaining);
@@ -212,9 +214,7 @@ export function MusicStudioTransport({version,files,onPositionChange,onTrackChan
       </View>
       {error?<Text style={{fontSize:11,color:'#B44B61',lineHeight:18}}>{error}</Text>:null}
       {!active.length?<Text style={{fontSize:11,color:theme.muted}}>
-        {version.tracks.some(t=>files.find(f=>f.id===t.sourceFileId)?.musicEvents?.length)?
-          'Les pistes MIDI sont positionnées, mais leur lecture synchronisée reste à développer.':
-          'Aucune piste audio écoutable sur cet appareil.'}
+        Aucune piste écoutable dans cette version.
       </Text>:null}
     </View>
     <MusicArrangementTimeline version={version} files={files} sections={sections}

@@ -95,7 +95,10 @@ export function MusicWritingOverlay({project,mode,startTab,onModeChange,source,i
     {id:'translation',title:'Traduction',icon:'language-outline'},
   ];
   // Text and notation drafts are flushed on unmount by their editors.
-  const exit=()=>onClose();
+  const exit=()=>{
+    if(dirty){setNavigationWarning('Conserve tes modifications avant de quitter.');return;}
+    onClose();
+  };
   const changeTab=(next:Tab)=>{
     if(next==='translation'&&initialFile?.kind==='lyrics'&&
       !initialFile.translationOfFileId)setSourceId(initialFile.id);

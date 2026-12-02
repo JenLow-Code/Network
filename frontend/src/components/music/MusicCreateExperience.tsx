@@ -133,13 +133,13 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
     setEditTrack(force?t.id:editTrack===t.id?'':t.id);
     setTrackOffset(String(t.offsetSeconds||0));
     setTrimStart(String(t.trimStartSeconds||0));
-    setTrimEnd(String(t.trimEndSeconds??file?.durationSeconds??0));
+    setTrimEnd(String(t.trimEndSeconds??musicSourceDuration(file)));
   };
   const saveTrackTiming=(t:WorkingMusicTrack,file?:MusicProjectFile)=>{
     const offset=Number(trackOffset.replace(',','.'));
     const start=Number(trimStart.replace(',','.'));
     const end=Number(trimEnd.replace(',','.'));
-    const length=file?.durationSeconds;
+    const length=musicSourceDuration(file);
     if(!Number.isFinite(offset)||offset<0||!Number.isFinite(start)||start<0||
       !Number.isFinite(end)||end<=start||length===undefined||end>length+.001){
       setError('Vérifie le début, la fin et la position. La fin ne peut pas dépasser la durée du fichier.');
@@ -165,10 +165,10 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
       return;
     }
     convertingRef.current=true;
-    setConverting(isMidiSource(file)?file.id:'');
+    setConverting(isMidiSource(file)&&!file.musicEvents?.length?file.id:'');
     setError('');
     try{
-      const audible=isMidiSource(file)?await renderMidiSource(file):file;
+      const audible=file.musicEvents?.length?file:isMidiSource(file)?await renderMidiSource(file):file;
       const files=audible===file?project.files:[...project.files,audible];
       if(!existing){
         const created=makeWorkingVersion(audible,versions.length+1);
@@ -631,7 +631,8 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
         </View>
       </View>
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:9}}>
-        {button(recording?'Fermer l’enregistreur':'Enregistrer une prise',()=>{
+        {button(recording?'Fermer l’enregistreur':'Enregistrement audio indisponible',()=>{
+          if(!recording){setError('Le stockage des prises audio n’est pas encore connecté.');return;}
           if(recording&&unsavedRecording){setConfirmClose(true);return;}
           if(!recording){setRecordOrigin(timelineCursor);setPauseRequest(n=>n+1);
             metronome.stop();}
@@ -703,8 +704,8 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
                 <Text style={{fontSize:14,fontWeight:'600',color:theme.foreground}}
                   numberOfLines={1}>{track.title}</Text>
                 <Text style={{fontSize:11,color:theme.muted}}>
-                  {track.instrument||'Piste'}{source?.durationSeconds?
-                    ' · '+formatMusicDuration(source.durationSeconds):''}
+                  {track.instrument||'Piste'}{musicSourceDuration(source)?
+                    ' · '+formatMusicDuration(musicSourceDuration(source)):''}
                 </Text>
               </Pressable>
               {tiny(track.muted?'volume-mute-outline':'volume-high-outline',
@@ -715,7 +716,7 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
             </View>
             <Text style={{fontSize:11,color:theme.muted}}>
               Position {musicStamp(track.offsetSeconds)} · Coupe
-              {musicStamp(track.trimStartSeconds||0)} – {musicStamp(track.trimEndSeconds??source?.durationSeconds??0)}
+              {musicStamp(track.trimStartSeconds||0)} – {musicStamp(track.trimEndSeconds??musicSourceDuration(source))}
             </Text>
             {source&&!source.mimeType?.startsWith('audio/')&&/\.midi?$/i.test(source.originalFilename||'')?
               <Text style={{fontSize:11,color:theme.muted}}>
