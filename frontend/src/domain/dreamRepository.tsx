@@ -4,7 +4,7 @@ import {useAuth} from '@/context/AuthProvider';
 import {api} from '@/lib/api/client';
 import {growthResourceEvents} from './growthTimeline';
 import {habitDayKey} from './habitProgress';
-import {flowerPersonalMoments,flowerSourceMoments} from './flowerMoments';
+import {flowerPublicationSnapshot} from './flowerMoments';
 import type { DreamEntry, DreamBlock, DreamResource, DreamHabit, DreamMilestone, FlowerDraft } from './dreamWorkspace';
 
 type Repo = {
@@ -106,7 +106,7 @@ function AccountDreams({children,enabled}:{children:React.ReactNode;enabled:bool
   advance:(id)=>critical(id,d=>{if(d.phase!=='Rêve')throw Error('Phase invalide');return {phase:'Initiation',visibility:'public'};}),
   complete:(id,comment,mediaType,mediaUrl)=>critical(id,d=>{
    const f=d.flowerDraft,photo=f?.attachments.find(x=>x.kind==='photo');if(!f?.achievedOn||!photo||!comment.trim())throw Error('Date, photographie et histoire requises.');
-   const selected=new Set(f.highlightIds||[]);const highlights=[...flowerSourceMoments(d),...flowerPersonalMoments(f.personalMoments)].filter(x=>selected.has(x.id)&&!f.momentPresentation?.[x.id]?.hidden).map(x=>({...x,note:f.momentPresentation?.[x.id]?.note||x.note,emoji:f.momentPresentation?.[x.id]?.emoji||x.emoji}));
+   const highlights=flowerPublicationSnapshot(d);
    return {visibility:'public',fruitAt:new Date().toISOString(),resultImage:photo.uri,testimony:{comment,mediaType,mediaUrl,mediaItems:f.attachments,highlights,inspirationHighlights:(d.blocks||[]).filter(b=>f.inspirationIds?.includes(b.id)),date:f.achievedOn,publishedAt:new Date().toISOString()}};
   }),
   patch,appendBlock:(id,block)=>patch(id,{blocks:[...(get(id).blocks||[]),block]}),setResources,

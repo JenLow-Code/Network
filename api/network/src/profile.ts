@@ -323,8 +323,8 @@ export async function handleTalentDiscovery(request:Request,db:ProfileDatabase,s
    const rows=await db.prepare(discoveryTalentSelect+discoveryTalentFrom+" AND (?=1 OR n.id<>?) AND ('talent-'||t.id)>? AND (?='' OR instr(lower(t.name),lower(?))>0 OR instr(lower(n.display_name),lower(?))>0 OR instr(lower(t.description),lower(?))>0 OR instr(lower(COALESCE(t.source_language,'')),lower(?))>0 OR instr(lower(COALESCE(t.target_language,'')),lower(?))>0) ORDER BY t.id LIMIT ?").bind(includeMine?1:0,own.id,cursor,q,q,q,q,q,q,limit+1).all<DiscoverTalent>();
    items.push(...rows.results.map(t=>discoveryTalent(t,own.id)));
   }
-  if(type!=='talent'){
-   const rows=await db.prepare(pubSelect+pubJoin+pubAccess+" AND s.kind IN ('bible','music','dream') AND n.discoverable=1 AND s.visibility IN ('public','members') AND (?=1 OR n.id<>?) AND (?='' OR s.kind=?) AND s.id>? AND (?='' OR instr(lower(s.title),lower(?))>0 OR instr(lower(s.search_text),lower(?))>0 OR instr(lower(n.display_name),lower(?))>0) ORDER BY s.id LIMIT ?").bind(own.id,own.id,own.id,includeMine?1:0,own.id,type||'',type||'',cursor,q,q,q,q,limit+1).all<PubRecord>();
+  if(type!=='talent'&&await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='net_publications'").bind().first<{name:string}>()){
+   const rows=await db.prepare(pubSelect+pubJoin+pubAccess+" AND s.kind IN ('bible','music','dream') AND (n.discoverable=1 OR (?=1 AND n.id=?)) AND s.visibility IN ('public','members') AND (?=1 OR n.id<>?) AND (?='' OR s.kind=?) AND s.id>? AND (?='' OR instr(lower(s.title),lower(?))>0 OR instr(lower(s.search_text),lower(?))>0 OR instr(lower(n.display_name),lower(?))>0) ORDER BY s.id LIMIT ?").bind(own.id,own.id,own.id,includeMine?1:0,own.id,includeMine?1:0,own.id,type||'',type||'',cursor,q,q,q,q,limit+1).all<PubRecord>();
    items.push(...rows.results.map(r=>projectPublication(r,own.id)));
   }
   items.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);const page=items.slice(0,limit);
@@ -403,7 +403,7 @@ async function canonicalChapter(book:string,chapter:number){
  if(!verses.length)throw error(404,'chapter_not_available');
  return {entry,verses};
 }
-const blockKinds=new Set(['text','heading1','heading2','heading3','quote','callout','bullet','numbered','toggle','accordion','divider','spacer','image','gallery','audio','music','video','document','pdf','bookmark','link','embed','code','equation','table','toc','date','columns','collection','bible-verse','publication-ref','profile-ref','poem','note']);
+const blockKinds=new Set(['text','heading1','heading2','heading3','quote','callout','bullet','numbered','todo','toggle','accordion','divider','spacer','image','gallery','audio','music','video','document','pdf','bookmark','link','embed','code','equation','table','toc','date','columns','collection','bible-verse','publication-ref','profile-ref','poem','note']);
 function sharedBlock(input:unknown):JsonObject{
  const b=obj(input);const id=str(b.id,120,1),kind=str(b.kind,40,1);
  if(!blockKinds.has(kind))throw error(400,'invalid_inspiration');
@@ -516,7 +516,7 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
     const key='publication-audio/'+crypto.randomUUID();
     await bucket.put(key,await new Response(stored.body).arrayBuffer(),{httpMetadata:{contentType:a.mime_type}});audio={key,mime:a.mime_type};
     description=typeof document.description==='string'?str(document.description,4000):'';
-    if(Array.isArray(document.needs))requestedTalents=document.needs.slice(0,30).map(obj).map(n=>typeof n.instrument==='string'?str(n.instrument,100):typeof n.title==='string'?str(n.title,100):'').filter(Boolean);
+    if(Array.isArray(document.needs))requestedTalents=document.needs.slice(0,30).map(obj).map(n=>n.audience==='public'&&typeof n.label==='string'?str(n.label,100):'').filter(Boolean);
    }else{sourceUrl=safeLink(b.source);sourceKey='external:'+sourceUrl;}
    try{
     const result=await writePublication(db,viewer,'music','public',title,{songAuthor:creator,sourceUrl,rights,credits,description,requestedTalents},sourceKey,title+' '+creator+' '+description+' '+requestedTalents.join(' '),audio);
@@ -582,7 +582,7 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    const before=phases.indexOf(String(previous.phase)),after=phases.indexOf(String(next.phase));
    if(after<before||after>before+1)throw error(409,'invalid_aspiration_phase');
    if(after===2&&before===1&&!validDay(next.goalDate))throw error(400,'invalid_goal_date');
-   if(after===3&&before===2&&(!next.flowerDraft||!validDay(obj(next.flowerDraft).achievedOn)))throw error(400,'invalid_achievement_date');
+   if(after===3&&before===2&&(!next.flowerDraft||!validDay(obj(next.flowerDraft).achievedOn)||String(obj(next.flowerDraft).achievedOn)>new Date().toISOString().slice(0,10)))throw error(400,'invalid_achievement_date');
    if(next.visibility!=='public'&&next.visibility!=='private')throw error(400,'invalid_visibility');
    if(after===0)next.visibility='private';
    if(next.visibility==='public')requireVisibleProfile();
@@ -593,7 +593,7 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    }
    next.image=safeImage(next.image);str(next.summary??'',4000);
    if(next.resultImage)next.resultImage=safeImage(next.resultImage);
-   if(Array.isArray(next.resources))for(const item of next.resources.slice(0,101)){const v=obj(item);str(v.title,200,1);if(v.category==='person'&&v.confirmed===true)v.confirmed=false;}
+   if(Array.isArray(next.resources))for(const item of next.resources.slice(0,101)){const v=obj(item);str(v.title,200,1);if(v.category==='person'){v.confirmed=false;delete v.acceptedPersonName;delete v.personId;delete v.serverNeedId;}}
    next.id=id;next.serverDreamId=id;next.viewerRole='creator';next.ownerIds=[viewer];
    const document=JSON.stringify(next);if(new TextEncoder().encode(document).length>850000)throw error(413,'aspiration_too_large');
    const projection=await buildAspirationPublication(db,r,next);
@@ -737,7 +737,7 @@ const directProjection=(row:DirectRow)=>({id:row.id,type:'direct',title:row.peer
 async function directList(db:ProfileDatabase,id:string){
  type ListRow=DirectRow&{preview:string|null;sent_at:string|null;unread:number;last_seq:number|null};
  const rows=await db.prepare(directSelect+",(SELECT body FROM net_messages WHERE conversation_id=v.id ORDER BY seq DESC LIMIT 1) AS preview,(SELECT sent_at FROM net_messages WHERE conversation_id=v.id ORDER BY seq DESC LIMIT 1) AS sent_at,(SELECT MAX(seq) FROM net_messages WHERE conversation_id=v.id) AS last_seq,(SELECT COUNT(*) FROM net_messages x WHERE x.conversation_id=v.id AND x.sender_id<>m.profile_id AND x.seq>COALESCE((SELECT last_seq FROM net_conversation_reads WHERE conversation_id=v.id AND profile_id=m.profile_id),0)) AS unread"+directFrom+" ORDER BY COALESCE(last_seq,0) DESC,v.created_at DESC LIMIT 200").bind(id).all<ListRow>();
- const items=rows.results.map(row=>({...directProjection(row),lastMessage:row.preview!==null?{preview:/https:\/\/network\.jenlow\.net\/person\/[a-f0-9-]{36}(?:\s|$)/i.test(row.preview)?'Talent recommandé':row.preview.slice(0,160),sentAt:row.sent_at?.replace(' ','T')+'Z'}:null,lastActivityAt:(row.sent_at||row.created_at).replace(' ','T')+'Z',unread:row.unread}));
+ const items=rows.results.map(row=>({...directProjection(row),lastMessage:row.preview!==null?{preview:/https:\/\/network\.jenlow\.net\/person\/talent-[a-f0-9-]{36}(?:\s|$)/i.test(row.preview)?'Talent recommandé':row.preview.slice(0,160),sentAt:row.sent_at?.replace(' ','T')+'Z'}:null,lastActivityAt:(row.sent_at||row.created_at).replace(' ','T')+'Z',unread:row.unread}));
  return {items,unread:items.reduce((sum,row)=>sum+row.unread,0)};
 }
 export async function handleConversations(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{

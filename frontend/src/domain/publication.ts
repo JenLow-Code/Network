@@ -56,6 +56,7 @@ export type DreamPublication = PublicationBase & {
   journalEntry?: { text: string; date?: string };
   createdAt?: string;
   resultImage?: string;
+  testimonyText?:string;
 };
 
 export type MusicPublication = PublicationBase & {

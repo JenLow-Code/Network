@@ -2,6 +2,7 @@ import React, { useId } from 'react';
 import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { ClipPath, Defs, G, Image as SvgImage, LinearGradient, Rect, Stop } from 'react-native-svg';
+import {usePublicationAudio} from '@/lib/api/publicationAudio';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { router } from 'expo-router';
 import type { Publication } from '@/domain/publication';
@@ -56,10 +57,13 @@ function category(item: Publication): string {
 }
 
 function MusicPlayback({ uri, size = 42 }: { index: 0 | 1 | 2; uri?: string; size?: number }) {
-  const player = useAudioPlayer(uri ? { uri } : null);
+  const player = useAudioPlayer(null);
+  const audio=usePublicationAudio(uri);
+  const loaded=React.useRef<string|null>(null);
   const status = useAudioPlayerStatus(player);
   const toggle = () => {
-    if (!uri) return;
+    if (!uri||audio.loading) return;
+    if(loaded.current!==uri){void audio.get().then(source=>{if(source){player.replace(source);loaded.current=uri;player.play();}});return;}
     if (status.playing) player.pause();
     else {
       if (status.didJustFinish) void player.seekTo(0);
@@ -70,8 +74,9 @@ function MusicPlayback({ uri, size = 42 }: { index: 0 | 1 | 2; uri?: string; siz
   return (
     <Pressable
       onPress={toggle}
+      disabled={audio.loading}
       accessibilityRole="button"
-      accessibilityLabel={status.playing ? 'Pause sample' : 'Play 8 second sample'}
+      accessibilityLabel={status.playing ? 'Pause' : audio.error?'Réessayer la lecture':'Écouter'}
       style={[styles.playButton, { width: size, height: size, borderRadius: size / 2 }]}
     >
       <Ionicons name={status.playing ? 'pause' : 'play'} size={Math.round(size * 0.50)} color="#FFFFFF" />

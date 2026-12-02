@@ -96,7 +96,7 @@ export function DreamReferenceLayout({item}:{item:DreamPublication}) {
             <DetailInfoSection title="La floraison">
               {photo ? <Image source={{uri:photo}} resizeMode="cover"
                 style={{width:'100%',height:178,borderRadius:10}}/>:null}
-              <Text style={{color:theme.foreground,fontSize:13,lineHeight:22}}>{item.summary}</Text>
+              <Text style={{color:theme.foreground,fontSize:13,lineHeight:22}}>{item.testimonyText||item.summary}</Text>
             </DetailInfoSection>
           ):null}
           <View style={{paddingVertical:17}}>

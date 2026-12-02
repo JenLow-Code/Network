@@ -122,6 +122,7 @@ export function toPublication(item: ApiFeedItem): Publication | null {
         resolvedNeeds: needs.filter(n => n.confirmed).map(n => n.label),
         journalEntry: item.journalPreview ? { text: item.journalPreview.text, date: item.journalPreview.date ?? undefined } : undefined,
         createdAt: item.createdAt?.slice(0, 10),
+        testimonyText:item.result?.text??undefined,
         resultImage: item.result ? url(item.result.media) || undefined : undefined,
       };
       return dream;

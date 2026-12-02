@@ -14,7 +14,7 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  INSERT INTO users VALUES('a','alice','Alice','active'),('b','bob','Bob','active');
  INSERT INTO product_profiles VALUES('na','a','network','active'),('nb','b','network','active');
  INSERT INTO net_identity_profiles(id,user_id,handle,display_name) VALUES('na','a','alice','Alice'),('nb','b','bob','Bob');
- `);raw.exec(migration);raw.exec(readFileSync(process.env.NETWORK_CONTACT_SQL,'utf8'));
+ `);raw.exec(migration);raw.exec(readFileSync(process.env.NETWORK_CONTACT_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_PUBLICATIONS_SQL,'utf8'));
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
   const token=r.headers.get('authorization');
@@ -56,6 +56,49 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await call('PATCH','/api/me','a',{discoverable:true,profileVisibility:'private'})).status,200);
  assert.equal((await discovery()).items.length,0);
  assert.equal((await call('PATCH','/api/me','a',{profileVisibility:'public'})).status,200);
+ // Publication routes share the verified identity and maintain separate private workspace rows.
+ const response=async(method,path,token,body,status=200)=>{const r=await call(method,path,token,body);assert.equal(r.status,status,await r.clone().text());return r.json();};
+ const music=await response('POST','/api/music/posts','a',{title:'Original recording',creator:'Alice',source:'https://example.test/recording',rights:'Creator authorized',credits:'Alice'},201);
+ assert.equal(music.item.playback.url,null);assert.equal(music.item.sourceUrl,'https://example.test/recording');
+ assert.equal((await discovery('b','?type=music')).items[0].id,music.item.id);
+ assert.equal((await call('DELETE','/api/me/publications/'+music.item.id,'b')).status,404);
+ assert.equal((await call('PUT','/api/me/featured-post','b',{publicationId:music.item.id})).status,404);
+ await response('PUT','/api/me/featured-post','a',{publicationId:music.item.id});
+ assert.equal((await response('GET','/api/me/publications','a')).featuredId,music.item.id);
+ assert.equal((await response('GET','/api/users/alice/publications','b')).featuredId,music.item.id);
+ const original=global.fetch;
+ try{
+  global.fetch=async input=>{assert.equal(String(input),'https://raw.githubusercontent.com/midvash/bible-data/main/versions/fr/lsg/books/Gen.json');return Response.json({book:'Gen',chapters:[{chapter:1,verses:[{number:1,text:'Au commencement.'}]}]});};
+  const b=await response('POST','/api/bible/posts','a',{editionCode:'LSG1910',bookCode:'Gen',chapter:1,startVerse:1,endVerse:1,visibility:'public'},201);
+  assert.equal((await response('GET','/api/publications/'+b.item.id,'b')).chapter.verses[0].number,1);
+  assert.equal((await discovery('b','?type=bible')).items[0].id,b.item.id);
+  assert.equal((await response('POST','/api/bible/posts','a',{editionCode:'LSG1910',bookCode:'Gen',chapter:1,startVerse:1,endVerse:1,visibility:'public'})).item.id,b.item.id);await response('DELETE','/api/me/publications/'+b.item.id,'a');
+ }finally{global.fetch=original;}
+ const seeded=await response('POST','/api/aspirations','a',{title:'A real aspiration',summary:'Public purpose',image:'',needs:[]},201);
+ const draftId=seeded.dream.id,publicId='dream-'+draftId.slice(11);
+ assert.equal((await call('GET','/api/aspirations/'+draftId,'b')).status,404);
+ assert.equal((await call('GET','/api/publications/'+publicId,'b')).status,404);
+ const privateDraft={...seeded.dream,privateDiary:'KEEP PRIVATE',blocks:[{id:'one',kind:'text',content:'Selected inspiration',size:'small',tone:'neutral'},{id:'two',kind:'text',content:'HIDDEN BLOCK',size:'small',tone:'neutral'}]};
+ const saved=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:seeded.revision,dream:privateDraft});
+ const shared=await response('POST','/api/semence-shares','a',{sourceLocalId:draftId,title:privateDraft.title,summary:privateDraft.summary,visibility:'public',blocks:[privateDraft.blocks[0]]},201);
+ const publicShare=await response('GET','/api/semence-shares/'+shared.item.id,'b');
+ assert.equal(publicShare.item.blocks.length,1);assert.ok(!JSON.stringify(publicShare).includes('HIDDEN BLOCK'));assert.equal((await discovery('b','?type=dream')).items.length,0);
+ const friends=await response('POST','/api/semence-shares','a',{sourceLocalId:draftId,title:privateDraft.title,summary:privateDraft.summary,visibility:'friends',blocks:[privateDraft.blocks[0]]},201);
+ assert.equal((await call('GET','/api/semence-shares/'+friends.item.id,'b')).status,404);
+ assert.equal((await call('PATCH','/api/aspirations/'+draftId,'a',{revision:seeded.revision,dream:privateDraft})).status,409);
+ const germ=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:saved.revision,dream:{...saved.dream,phase:'Initiation',visibility:'public'}});
+ const publicDream=await response('GET','/api/publications/'+publicId,'b');assert.equal(publicDream.item.phase,'germination');assert.ok(!JSON.stringify(publicDream).includes('KEEP PRIVATE'));assert.ok(!JSON.stringify(publicDream).includes('HIDDEN BLOCK'));
+ assert.equal((await discovery('b','?type=dream')).items[0].id,publicId);
+ assert.equal((await call('PATCH','/api/aspirations/'+draftId,'a',{revision:germ.revision,dream:{...germ.dream,phase:'Témoignage'}})).status,409);
+ const grown=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:germ.revision,dream:{...germ.dream,phase:'Croissance',goalDate:'2027-01-01'}});
+ const achieved=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:grown.revision,dream:{...grown.dream,phase:'Témoignage',visibility:'private',flowerDraft:{achievedOn:'2026-11-01',story:'',attachments:[]}}});
+ assert.equal((await call('GET','/api/publications/'+publicId,'b')).status,404);
+ const flower=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:achieved.revision,dream:{...achieved.dream,visibility:'public',resultImage:'data:image/jpeg;base64,/9j/2Q==',testimony:{date:'2026-11-01',comment:'The result',mediaType:'photo'}}});
+ assert.equal((await response('GET','/api/publications/'+publicId,'b')).item.result.text,'The result');
+ await response('DELETE','/api/aspirations/'+draftId,'a',{revision:flower.revision});
+ assert.equal((await call('GET','/api/publications/'+publicId,'b')).status,404);assert.equal((await call('GET','/api/semence-shares/'+shared.item.id,'b')).status,404);
+ await response('DELETE','/api/me/publications/'+music.item.id,'a');
+ assert.equal((await response('GET','/api/me/featured-post','a')).item,null);
  const updated=await call('PATCH','/api/me/talents/'+id,'a',{...payload,level:4,description:'Piano avancé'});assert.equal(updated.status,200,await updated.clone().text());
  const reload=await (await call('GET','/api/me/talents','a')).json();assert.equal(reload.items[0].level,4);assert.equal(reload.items[0].description,'Piano avancé');assert.equal(reload.items[0].visibility,'members');
  assert.equal((await call('POST','/api/me/talents','a',{name:'Traducteur',...payload})).status,400);

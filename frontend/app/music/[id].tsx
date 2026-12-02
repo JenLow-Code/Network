@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { PublicationDetail } from '@/components/publication/PublicationDetail';
 import { DetailMoreDrawer } from '@/components/detail/DetailMoreDrawer';
@@ -86,7 +86,7 @@ export default function MusicDetail() {
         musicPlaying={isPlaying} previewOnly={false}>
         <EditorialInline bottomSpace={12}>
           <View style={{gap:9}}>
-            <View>{wave}</View>
+            <View>{item.sourceUrl&&!item.audioUrl?<Pressable accessibilityRole="link" onPress={()=>void Linking.openURL(item.sourceUrl!)}><Text style={{color:'#CB245C',paddingVertical:12}}>Écouter sur la source officielle ↗</Text></Pressable>:wave}</View>
             <MusicLyrics lines={item.lyrics || []} currentTime={time} onSeek={seek}/>
           </View>
         </EditorialInline>

@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import {usePublicationAudio} from '@/lib/api/publicationAudio';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 
 export function MusicWaveform({
@@ -20,10 +21,13 @@ export function MusicWaveform({
   ) => React.ReactNode;
 }) {
   const trackWidth = useRef(0);
-  const player = useAudioPlayer(uri ? { uri } : null);
+  const player = useAudioPlayer(null);
+  const audio=usePublicationAudio(uri);
+  const loaded=useRef<string|null>(null);
   const status = useAudioPlayerStatus(player);
   const play = () => {
-    if (!uri) return;
+    if (!uri||audio.loading) return;
+    if(loaded.current!==uri){void audio.get().then(source=>{if(source){player.replace(source);loaded.current=uri;player.play();}});return;}
     if (status.playing) {
       player.pause();
       return;
@@ -37,7 +41,7 @@ export function MusicWaveform({
   const button = (
     <Pressable
       onPress={play}
-      disabled={!uri}
+      disabled={!uri||audio.loading}
       accessibilityLabel={status.playing ? 'Pause' : 'Écouter'}
       style={{
         width: 40,
@@ -55,6 +59,7 @@ export function MusicWaveform({
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
       {!renderLayout ? button : null}
       <View style={{ flex: 1 }}>
+        {audio.error?<Text style={{color:'#B34759',fontSize:12}}>Audio indisponible. Réessaie.</Text>:audio.loading?<Text style={{fontSize:11,color:'#777'}}>Chargement…</Text>:null}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
           <Text style={{ fontSize: 10, color: '#777' }}>{time(status.currentTime)}</Text>
           <Text style={{ fontSize: 10, color: '#777' }}>{time(status.duration)}</Text>
