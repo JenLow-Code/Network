@@ -73,6 +73,8 @@ type PersonNeed = {
   confirmed: boolean;
   illustration?: TalentIllustration;
   requiredLevel?: string;
+  sourceLanguage?: string;
+  targetLanguage?: string;
   description?: string;
 };
 
@@ -202,6 +204,7 @@ export function DreamPhaseCard({ item, width, variant, onOpen, forYou = false }:
             </Pressable>
             <Text style={{ color: subdued, fontSize: 10, letterSpacing: 1.3 }}>TALENT {inspectedTalent?.confirmed ? 'CONFIRMÉ' : 'RECHERCHÉ'}</Text>
             <Text style={{ color: ink, fontFamily: serif, fontSize: 29 }}>{inspectedTalent?.title}</Text>
+            {inspectedTalent?.sourceLanguage&&inspectedTalent.targetLanguage?<Text style={{color:ink,fontSize:13}}>{inspectedTalent.sourceLanguage} → {inspectedTalent.targetLanguage}</Text>:null}
             {inspectedTalent?.requiredLevel && <View style={{ gap: 8 }}>
               <Text style={{ color: subdued, fontSize: 13 }}>Niveau souhaité : {inspectedTalent.requiredLevel}</Text>
               <TalentLevelDots level={inspectedTalent.requiredLevel} align="start" />

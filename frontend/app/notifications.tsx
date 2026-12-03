@@ -28,7 +28,7 @@ export default function Notifications(){
    if(lock.current)return;lock.current=true;setBusy(n.id);setError('');
    try{
      if(decision){
-       const result=await api<{request:{status:string}}>((n.category==='collaboration'?'/api/talent-collaborations/':'/api/contacts/requests/')+encodeURIComponent(n.sourceId),{auth:'required',method:'PATCH',body:{decision}});
+       const result=await api<{request:{status:string}}>((n.type==='aspiration_need_requested'?'/api/aspiration-invitations/':n.category==='collaboration'?'/api/talent-collaborations/':'/api/contacts/requests/')+encodeURIComponent(n.sourceId),{auth:'required',method:'PATCH',body:{decision}});
        if(result.request.status!==(decision==='accept'?'accepted':'declined'))throw Error('not confirmed');
        await Promise.all([contactInbox.refresh(),refreshFeed()]);
      }else{
@@ -38,6 +38,9 @@ export default function Notifications(){
        else if(n.type==='talent_collaboration_accepted'&&n.talentPublicationId)router.push({pathname:'/person/[name]',params:{name:n.talentPublicationId}});
        else if(n.type==='talent_recommended'&&n.conversationId)router.push({pathname:'/chat/[id]',params:{id:n.conversationId}});
        else if(n.type==='music_invited')router.push('/music-hub');
+       else if(n.type==='aspiration_need_recommended'&&n.recommendedProfileHandle)router.push({pathname:'/member/[name]',params:{name:n.recommendedProfileHandle}});
+       else if(n.category==='aspirations'&&n.aspirationId)router.push({pathname:'/my-dream/[id]',params:{id:n.aspirationId}});
+       else if(n.category==='aspirations'&&n.aspirationPublicationId)router.push({pathname:'/dream/[id]',params:{id:n.aspirationPublicationId}});
      }
    }catch{setError('Action non confirmée. Réessaie.');void refreshFeed();}
    finally{lock.current=false;setBusy(null);}
@@ -73,10 +76,10 @@ export default function Notifications(){
                <Text style={{fontSize:13,lineHeight:20,color:theme.foreground}}>{n.body}</Text>
              </Pressable>
              {!!n.message?<Text style={{color:theme.muted,fontSize:13,lineHeight:20}}>{n.message}</Text>:null}
-             {n.actionable&&(n.category==='contacts'||n.type==='talent_collaboration_requested')?<View style={{flexDirection:'row',gap:10,flexWrap:'wrap'}}>
+             {n.actionable&&(n.category==='contacts'||n.type==='talent_collaboration_requested'||n.type==='aspiration_need_requested')?<View style={{flexDirection:'row',gap:10,flexWrap:'wrap'}}>
                <Pressable disabled={!!busy} onPress={()=>void act(n,'decline')} accessibilityRole="button" style={{paddingHorizontal:13,paddingVertical:9,borderRadius:7,backgroundColor:theme.surface,borderWidth:1,borderColor:theme.border}}><Text style={{fontSize:12,color:theme.foreground}}>Refuser</Text></Pressable>
                <Pressable disabled={!!busy} onPress={()=>void act(n,'accept')} accessibilityRole="button" style={{paddingHorizontal:13,paddingVertical:9,borderRadius:7,backgroundColor:'#225D42'}}><Text style={{fontSize:12,fontWeight:'600',color:'#fff'}}>Accepter</Text></Pressable>
-             </View>:(n.type==='contact_requested'||n.type==='talent_collaboration_requested')&&n.relationStatus?<Text style={{fontSize:11,color:theme.muted}}>{n.relationStatus==='accepted'?'Demande acceptée':n.relationStatus==='declined'?'Demande refusée':''}</Text>:null}
+             </View>:(n.type==='contact_requested'||n.type==='talent_collaboration_requested'||n.type==='aspiration_need_requested')&&n.relationStatus?<Text style={{fontSize:11,color:theme.muted}}>{n.relationStatus==='accepted'?'Demande acceptée':n.relationStatus==='declined'?'Demande refusée':''}</Text>:null}
            </View>
          </View>
        </View>;

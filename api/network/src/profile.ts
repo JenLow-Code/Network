@@ -1,3 +1,5 @@
+import { handleAspirationParticipation, normalizeAspirationResources, aspirationSocial, invitationNotification, recommendationNotification } from './aspirationParticipation';
+import { validateAspirationLifecycle, publicGrowthPreview } from './aspirationLifecycle';
 /** Network-owned profile presentation. Shared identity is verified by Core first. */
 type Value=string|number|null;
 type Statement={bind(...values:Value[]):Statement;first<T>():Promise<T|null>;all<T>():Promise<{results:T[]}>;run():Promise<{success:boolean;meta?:{changes?:number}}>};
@@ -276,7 +278,15 @@ function talentIllustration(name:string){const s=talentKey(name);return s==='tra
 export async function handleMemberProfile(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{
  try{
   const identity=await authenticate(request,security);if(!await load(db,identity))throw error(403,'network_identity_required');
-  const match=/^\/api\/users\/([^/]+)$/.exec(new URL(request.url).pathname);
+  const url=new URL(request.url);
+  if(url.pathname==='/api/users'){
+   const q=(url.searchParams.get('q')||'').trim();
+   if(!q)throw error(404,'profile_not_found');
+   if(q.length<2||q.length>80)return Response.json({items:[]});
+   const rows=await db.prepare("SELECT "+peerColumns+" FROM net_identity_profiles n "+peerJoin+" WHERE "+activeNetwork+" AND n.id<>? AND ((n.discoverable=1 AND n.profile_visibility IN ('public','members')) OR "+acceptedCircle+") AND (instr(lower(n.handle),lower(?))>0 OR instr(lower(n.display_name),lower(?))>0) ORDER BY n.display_name,n.id LIMIT 20").bind(identity.profile_id,identity.profile_id,identity.profile_id,q,q).all<ContactPeer>();
+   return Response.json({items:rows.results.map(contactPeer)});
+  }
+  const match=/^\/api\/users\/([^/]+)$/.exec(url.pathname);
   if(!match)throw error(404,'profile_not_found');
   let handle:string;try{handle=decodeURIComponent(match[1]);}catch{throw error(404,'profile_not_found');}
   if(!handle||handle.length>160)throw error(404,'profile_not_found');
@@ -423,7 +433,7 @@ function sharedBlock(input:unknown):JsonObject{
 type AspirationRecord={id:string;owner_profile_id:string;document:string;revision:number;created_at:string;updated_at:string};
 const aspirationSelect="SELECT id,owner_profile_id,document,revision,created_at,updated_at FROM net_aspiration_workspaces WHERE owner_profile_id=?";
 const aspirationRow=(db:ProfileDatabase,viewer:string,id:string)=>db.prepare(aspirationSelect+" AND id=?").bind(viewer,id).first<AspirationRecord>();
-const aspirationProjection=(r:AspirationRecord)=>({dream:JSON.parse(r.document),revision:r.revision});
+const aspirationProjection=async(db:ProfileDatabase,r:AspirationRecord)=>({dream:{...JSON.parse(r.document),...await aspirationSocial(db,r.id)},revision:r.revision});
 const phases=['Rêve','Initiation','Croissance','Témoignage'];
 const validDay=(v:unknown)=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
 async function buildAspirationPublication(db:ProfileDatabase,r:AspirationRecord,d:Record<string,unknown>):Promise<{payload:string|null;visibility:string;searchText:string}>{
@@ -434,12 +444,12 @@ async function buildAspirationPublication(db:ProfileDatabase,r:AspirationRecord,
    // An achieved aspiration is not yet a published Floraison.
    return {payload:null,visibility:'private',searchText:''};
  }
- const needs=Array.isArray(d.resources)?d.resources.slice(0,100).map(input=>{const x=obj(input);return {label:str(x.title??'',200),category:['person','practical','financial'].includes(String(x.category))?x.category:'practical',confirmed:x.category==='person'?false:x.confirmed===true,requiredLevelLabel:typeof x.requiredLevel==='string'?str(x.requiredLevel,60):null,illustration:typeof x.illustration==='string'?str(x.illustration,60):null,description:typeof x.description==='string'?str(x.description,1000):null,isRequired:true};}):[];
+ const needs=Array.isArray(d.resources)?d.resources.slice(0,100).map(input=>{const x=obj(input);return {label:str(x.title??'',200),category:['person','practical','financial'].includes(String(x.category))?x.category:'practical',id:typeof x.id==='string'?x.id:null,confirmed:x.confirmed===true,sourceLanguage:typeof x.sourceLanguage==='string'?str(x.sourceLanguage,60):null,targetLanguage:typeof x.targetLanguage==='string'?str(x.targetLanguage,60):null,amount:typeof x.amount==='number'&&Number.isFinite(x.amount)&&x.amount>0?x.amount:null,requiredLevelLabel:typeof x.requiredLevel==='string'?str(x.requiredLevel,60):null,illustration:typeof x.illustration==='string'?str(x.illustration,60):null,description:typeof x.description==='string'?str(x.description,1000):null,isRequired:true};}):[];
  const history=await db.prepare("SELECT phase,entered_at FROM net_aspiration_phase_history WHERE aspiration_id=?").bind(r.id).all<{phase:string;entered_at:string}>();
  const date=(target:string)=>{const found=history.results.find(x=>x.phase===target)?.entered_at;return found?found.replace(' ','T')+'Z':phase===target?new Date().toISOString():null;};
  const summary=str(d.summary??'',4000);
  const cover=safeImage(d.image);
- const payload={dreamId:r.id,phase:['semence','germination','croissance','floraison'][phases.indexOf(phase)],summary,cover:cover?{url:cover}:null,needs,motivation:typeof d.motivation==='string'?str(d.motivation,4000):null,goalDate:validDay(d.goalDate)?d.goalDate:null,startedAt:date('Initiation'),growingAt:date('Croissance'),completedAt:phase==='Témoignage'&&testimony?testimony.date:null,...(testimony?{result:{text:str(testimony.comment??'',12000),media:{url:safeImage(d.resultImage)}}}: {})};
+ const payload={dreamId:r.id,phase:['semence','germination','croissance','floraison'][phases.indexOf(phase)],summary,cover:cover?{url:cover}:null,needs,motivation:typeof d.motivation==='string'?str(d.motivation,4000):null,goalDate:validDay(d.goalDate)?d.goalDate:null,startedAt:date('Initiation'),growingAt:date('Croissance'),completedAt:phase==='Témoignage'&&testimony?testimony.date:null,journalPreview:publicGrowthPreview(d),...(testimony?{result:{text:str(testimony.comment??'',12000),media:{url:safeImage(d.resultImage)}}}: {})};
  const visibility=d.visibility==='public'?'public':'private';
  return {payload:JSON.stringify(payload),visibility,searchText:summary};
 }
@@ -451,6 +461,13 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
   const own=await load(db,identity);if(!own)throw error(403,'network_identity_required');
   const viewer=own.id;
   const requireVisibleProfile=()=>{if(own.profile_visibility==='private')throw error(409,'profile_private');};
+  const participation=await handleAspirationParticipation(request,db,viewer,{
+   fail:(status,code)=>{throw error(status,code);},read:readJson,
+   member:handle=>db.prepare("SELECT n.id,n.handle,n.display_name FROM net_identity_profiles n "+activeJoin+" WHERE "+activeNetwork+" AND n.handle=? COLLATE NOCASE AND ((n.discoverable=1 AND n.profile_visibility IN ('public','members')) OR "+acceptedCircle+")").bind(handle,viewer,viewer).first<{id:string;handle:string;display_name:string}>(),
+   circle:async ownerId=>(await db.prepare("SELECT n.id,n.handle,n.display_name FROM net_identity_profiles n "+activeJoin+" WHERE "+activeNetwork+" AND n.id<>? AND n.id<>? AND n.discoverable=1 AND n.profile_visibility IN ('public','members') AND "+acceptedCircle+" ORDER BY n.display_name,n.id LIMIT 200").bind(viewer,ownerId,viewer,viewer).all<{id:string;handle:string;display_name:string}>()).results,
+   publication:async id=>{const r=await findPublication(db,viewer,id);if(!r||r.kind!=='dream'||r.visibility!=='public')return null;const p=pubPayload(r);return typeof p.dreamId==='string'&&typeof p.phase==='string'?{id:p.dreamId,ownerId:r.owner_profile_id,phase:p.phase}:null;}
+  });
+  if(participation)return participation;
   if(path==='/api/me/publications'||/^\/api\/users\/[^/]+\/publications$/.test(path)){
    if(method!=='GET')throw error(405,'method_not_allowed');
    const mine=path==='/api/me/publications';
@@ -569,7 +586,7 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    return Response.json({item:projectSemence(r,true)});
   }
   if(path==='/api/aspirations'){
-   if(method==='GET'){const rows=await db.prepare(aspirationSelect+" ORDER BY updated_at DESC LIMIT 100").bind(viewer).all<AspirationRecord>();return Response.json({items:rows.results.map(aspirationProjection)});}
+   if(method==='GET'){const rows=await db.prepare(aspirationSelect+" ORDER BY updated_at DESC LIMIT 100").bind(viewer).all<AspirationRecord>();return Response.json({items:await Promise.all(rows.results.map(r=>aspirationProjection(db,r)))});}
    if(method!=='POST')throw error(405,'method_not_allowed');
    const b=obj(await readJson(request,850000));keys(b,['title','summary','image','needs']);
    const id='aspiration-'+crypto.randomUUID(),title=str(b.title,200,3),summary=str(b.summary??'',4000),image=safeImage(b.image);
@@ -583,7 +600,7 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
   if(aspiration){
    const id=aspiration[1];if(!aspirationIdPattern.test(id))throw error(404,'aspiration_not_found');
    const r=await aspirationRow(db,viewer,id);if(!r)throw error(404,'aspiration_not_found');
-   if(method==='GET')return Response.json(aspirationProjection(r));
+   if(method==='GET')return Response.json(await aspirationProjection(db,r));
    if(method==='DELETE'){
     const b=obj(await readJson(request,512));keys(b,['revision']);if(b.revision!==r.revision)throw error(409,'revision_conflict');
     const result=await db.prepare("DELETE FROM net_aspiration_workspaces WHERE id=? AND owner_profile_id=? AND revision=?").bind(id,viewer,r.revision).run();
@@ -593,11 +610,17 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    if(method!=='PATCH')throw error(405,'method_not_allowed');
    const b=obj(await readJson(request,900000));keys(b,['revision','dream']);if(b.revision!==r.revision)throw error(409,'revision_conflict');
    const previous=obj(JSON.parse(r.document)),next=obj(b.dream);
+   // Read-only social aggregates are never accepted as persisted client data.
+   delete next.encouragementCount;delete next.socialDailyActivity;delete next.prayerCount;
    const allowed=['id','serverDreamId','viewerRole','title','phase','summary','image','needs','notes','additions','visibility','blocks','documents','resources','foundNeedHistory','financialNeeded','habits','milestones','growthEvents','thoughts','privateDiary','privateNotesTitle','privateNotesBlocks','privateNotebooks','sharedNotebook','growthStartedAt','motivation','goalDate','paused','pauseUntil','pauseCount','resolvedNeeds','flowerStartedAt','flowerDraft','testimony','fruitAt','resultImage','createdAt','ownerIds'];
    keys(next,allowed);
    if(next.id!==id||next.title!==previous.title||next.createdAt!==previous.createdAt||!phases.includes(String(next.phase)))throw error(400,'invalid_aspiration');
    const before=phases.indexOf(String(previous.phase)),after=phases.indexOf(String(next.phase));
    if(after<before||after>before+1)throw error(409,'invalid_aspiration_phase');
+   await normalizeAspirationResources(db,id,previous,(status,code)=>{throw error(status,code);});
+   await normalizeAspirationResources(db,id,next,(status,code)=>{throw error(status,code);});
+   const lifecycleIssue=validateAspirationLifecycle(previous,next);
+   if(lifecycleIssue)throw error(lifecycleIssue.status,lifecycleIssue.code);
    if(after===2&&before===1&&!validDay(next.goalDate))throw error(400,'invalid_goal_date');
    if(after===3&&before===2&&(!next.flowerDraft||!validDay(obj(next.flowerDraft).achievedOn)||String(obj(next.flowerDraft).achievedOn)>new Date().toISOString().slice(0,10)))throw error(400,'invalid_achievement_date');
    if(next.visibility!=='public'&&next.visibility!=='private')throw error(400,'invalid_visibility');
@@ -610,14 +633,13 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    }
    next.image=safeImage(next.image);str(next.summary??'',4000);
    if(next.resultImage)next.resultImage=safeImage(next.resultImage);
-   if(Array.isArray(next.resources))for(const item of next.resources.slice(0,101)){const v=obj(item);str(v.title,200,1);if(v.category==='person'){v.confirmed=false;delete v.acceptedPersonName;delete v.personId;delete v.serverNeedId;}}
    next.id=id;next.serverDreamId=id;next.viewerRole='creator';next.ownerIds=[viewer];
    const document=JSON.stringify(next);if(new TextEncoder().encode(document).length>850000)throw error(413,'aspiration_too_large');
    const projection=await buildAspirationPublication(db,r,next);
    const result=await db.prepare("UPDATE net_aspiration_workspaces SET document=?,public_payload=?,public_visibility=?,public_search_text=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_profile_id=? AND revision=?").bind(document,projection.payload,projection.visibility,projection.searchText,id,viewer,r.revision).run();
    if(!result.success||result.meta?.changes!==1)throw error(409,'revision_conflict');
    const saved=await aspirationRow(db,viewer,id);if(!saved)throw error(503,'aspiration_unavailable');
-   return Response.json(aspirationProjection(saved));
+   return Response.json(await aspirationProjection(db,saved));
   }
   const deletion=/^\/api\/me\/publications\/([^/]+)$/.exec(path);
   if(deletion){
@@ -716,7 +738,7 @@ export async function handleCommunication(request:Request,db:ProfileDatabase,sec
    type Event={id:string;category:string;event_type:string;source_id:string;created_at:string;read_at:string|null;actor_name:string|null;actor_handle:string|null;actor_image:string|null;relation_status:string|null;talent_status:string|null;talent_name:string|null;talent_id:string|null;talent_message:string|null;recommendation_conversation_id:string|null};
    const rows=await db.prepare("SELECT e.id,e.category,e.event_type,e.source_id,e.created_at,e.read_at,n.display_name AS actor_name,n.handle AS actor_handle,CASE WHEN n.profile_visibility<>'private' THEN a.image ELSE NULL END AS actor_image,COALESCE(c.status,CASE WHEN e.category='contacts' AND e.event_type='contact_requested' AND EXISTS (SELECT 1 FROM net_notifications old_response WHERE old_response.source_id=e.source_id AND old_response.category='contacts' AND old_response.event_type='contact_declined') THEN 'declined' END) AS relation_status,tc.status AS talent_status,CASE WHEN tc.owner_id=e.recipient_id THEN t.name ELSE NULL END AS talent_name,CASE WHEN tc.owner_id=e.recipient_id THEN tc.message ELSE NULL END AS talent_message,CASE WHEN tn.discoverable=1 AND tn.profile_visibility IN ('public','members') AND t.visibility IN ('public','members') THEN t.id ELSE NULL END AS talent_id,rm.conversation_id AS recommendation_conversation_id FROM net_notifications e LEFT JOIN net_identity_profiles n ON n.id=e.actor_id LEFT JOIN net_profile_avatars a ON a.profile_id=n.id LEFT JOIN net_contacts c ON e.category='contacts' AND c.id=e.source_id AND (c.profile_a=e.recipient_id OR c.profile_b=e.recipient_id) LEFT JOIN net_talent_collaboration_requests tc ON e.category='collaboration' AND tc.id=e.source_id AND (tc.owner_id=e.recipient_id OR tc.requester_id=e.recipient_id) LEFT JOIN net_profile_talents t ON t.id=tc.talent_id LEFT JOIN net_identity_profiles tn ON tn.id=t.profile_id LEFT JOIN net_messages rm ON e.event_type='talent_recommended' AND rm.id=e.source_id AND EXISTS (SELECT 1 FROM net_conversation_members cm WHERE cm.conversation_id=rm.conversation_id AND cm.profile_id=e.recipient_id) WHERE e.recipient_id=? ORDER BY e.created_at DESC,e.id DESC LIMIT 200").bind(id).all<Event>();
    const unread=await db.prepare("SELECT COUNT(*) AS count FROM net_notifications WHERE recipient_id=? AND read_at IS NULL").bind(id).first<{count:number}>();
-   const items=rows.results.map(e=>{
+   const items=await Promise.all(rows.results.map(async e=>{
     const actor=e.actor_name||'Un membre';
     const requested=e.event_type==='contact_requested';
     const accepted=e.event_type==='contact_accepted';
@@ -727,9 +749,21 @@ export async function handleCommunication(request:Request,db:ProfileDatabase,sec
      return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:incoming?'Proposition de collaboration':confirmed?'Collaboration acceptée':'Collaboration refusée',body:incoming?actor+' souhaite collaborer avec toi'+(e.talent_name?' autour de ton talent « '+e.talent_name+' »':'')+'.':actor+(confirmed?' a accepté ta proposition de collaboration.':' a refusé ta proposition de collaboration.'),message:incoming?e.talent_message:null,talentPublicationId:e.talent_id?'talent-'+e.talent_id:null,actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:incoming&&e.talent_status==='pending',relationStatus:e.talent_status};
     }
     if(e.event_type==='talent_recommended')return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:'Talent recommandé',body:actor+' te recommande un talent.',conversationId:e.recommendation_conversation_id,actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:false};
+    if(e.event_type==='aspiration_need_recommended'){
+     const rec=await recommendationNotification(db,e.source_id,id);
+     return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:'Talent recommandé',body:rec?actor+' te recommande '+(rec.display_name||'un membre')+' pour « '+rec.need_title+' ».':'Cette recommandation n’est plus disponible.',message:rec?.handle?rec.message:null,aspirationId:rec?.aspiration_id??null,recommendedProfileHandle:rec?.handle??null,actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:false};
+    }
+    if(e.event_type.startsWith('aspiration_need_')){
+     const invite=await invitationNotification(db,e.source_id,id);
+     const incoming=e.event_type==='aspiration_need_requested',accepted=e.event_type==='aspiration_need_accepted',removed=e.event_type==='aspiration_need_removed';
+     const title=incoming?'Proposition pour une aspiration':accepted?'Participation acceptée':removed?'Participation retirée':'Participation refusée';
+     const body=invite?actor+(incoming?' te propose de contribuer à « ':accepted?' a accepté la participation à « ':removed?' a retiré la participation à « ':' a refusé la participation à « ')+invite.need_title+' ».':'Cette aspiration n’est plus disponible.';
+     return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title,body,message:incoming?invite?.message:null,aspirationId:invite?.owner_id===id?invite.aspiration_id:null,aspirationPublicationId:invite&&invite.member_id===id?'dream-'+invite.aspiration_id.slice(11):null,actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:!!invite&&incoming&&invite.status==='pending'&&invite.requested_by!==id,relationStatus:invite?.status??null};
+    }
+    if(e.event_type==='aspiration_encouraged')return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:'Encouragement',body:actor+' a encouragé ton aspiration.',aspirationId:e.source_id.split(':')[0],actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:false};
     const musicInvite=e.event_type==='music_invited';
     return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:musicInvite?'Invitation musicale':requested?'Demande de contact':accepted?'Demande acceptée':declined?'Demande refusée':'Notification',body:musicInvite?actor+' t’invite à collaborer sur un morceau.':requested?actor+' souhaite t’ajouter à ses contacts.':accepted?actor+' a accepté ta demande.':declined?actor+' a refusé ta demande.':'Un événement concerne ton espace.',actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:requested&&e.relation_status==='pending',relationStatus:e.relation_status};
-   });
+   }));
    return Response.json({items,unread:unread?.count||0});
   }
   const match=/^\/api\/notifications\/([^/]+)\/read$/.exec(path);

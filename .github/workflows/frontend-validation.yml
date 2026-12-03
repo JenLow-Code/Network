@@ -52,6 +52,9 @@ jobs:
       - name: Verify reusable avatar selection and compact image preparation
         if: ${{ always() && steps.dependencies.outcome == 'success' }}
         run: node scripts/verify-avatar-photo.cjs
+      - name: Verify aspiration image compression against API limits
+        if: ${{ always() && steps.dependencies.outcome == 'success' }}
+        run: node scripts/verify-aspiration-image.cjs
       - name: Typecheck independently of regression failures
         if: ${{ always() && steps.dependencies.outcome == 'success' }}
         run: npm run typecheck

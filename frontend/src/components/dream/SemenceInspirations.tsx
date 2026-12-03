@@ -282,13 +282,15 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
 }) {
   const theme=useAppTheme();
   const {width}=useWindowDimensions();
-  const {patch}=useDreams();
+  const {patch,saveInspiration}=useDreams();
   const blocks=(dream.blocks||[]).filter(b=>b.kind!=='todo');
   const [choosing,setChoosing]=useState(false);
   const [draft,setDraft]=useState<DreamBlock|null>(null);
   const [selectedBlock,setSelectedBlock]=useState<DreamBlock|null>(null);
   const [selectedMenu,setSelectedMenu]=useState(false);
   const [message,setMessage]=useState('');
+  const [saving,setSaving]=useState(false);
+  const [processingImage,setProcessingImage]=useState(false);
   const [picker,setPicker]=useState<'bible'|'publication'|'profile'|null>(null);
   const [heights,setHeights]=useState<Record<string,number>>({});
   const tileRefs=useRef<Record<string,MeasurableTile|null>>({});
@@ -372,10 +374,10 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
     setDraft(base);setChoosing(false);setMessage('');
     setPicker(kind==='bible-verse'?'bible':kind==='publication-ref'?'publication':kind==='profile-ref'?'profile':null);
   };
-  const close=()=>{setChoosing(false);setDraft(null);setPicker(null);setMessage('');};
+  const close=()=>{if(saving||processingImage)return;setChoosing(false);setDraft(null);setPicker(null);setMessage('');};
   const showError=(msg:string)=>{setMessage(msg);};
-  const save=()=>{
-    if(!draft||!editable)return;
+  const save=async()=>{
+    if(!draft||!editable||saving||processingImage)return;
     const title=draft.title?.trim()||'';
     const content=draft.content.trim();
     if(draft.kind==='quote'&&!content)return showError('Écris la citation à conserver.');
@@ -391,10 +393,16 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
     if(['image','gallery','document','pdf','video','audio','music'].includes(draft.kind)&&!content)
       return showError('Ajoute un fichier ou un lien avant d’enregistrer.');
     const saved={...draft,title,content};
-    const old=dream.blocks||[];
-    const existing=old.some(block=>block.id===saved.id);
-    patch(dream.id,{blocks:existing?old.map(block=>block.id===saved.id?saved:block):[...old,saved]});
-    close();
+    setSaving(true);
+    setMessage('');
+    try {
+      await saveInspiration(dream.id,saved);
+      close();
+    } catch(error) {
+      showError(error instanceof Error?error.message:'Enregistrement non confirmé. Réessaie.');
+    } finally {
+      setSaving(false);
+    }
   };
   const remove=()=>{
     if(!draft||!editable)return;
@@ -429,8 +437,8 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
   };
   const pickMedia=()=>{
     if(!draft)return;
-    if(draft.kind==='image'){
-      pickDreamImage(content=>patchBlock({content,media:[content]}),showError);
+    if(draft.kind==='image'||draft.kind==='gallery'){
+      pickDreamImage(content=>patchBlock({content,media:[]}),showError,setProcessingImage);
       return;
     }
     if(draft.kind==='document'||draft.kind==='pdf'){pickDocument();return;}
@@ -600,7 +608,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
               onDone={()=>setPicker(null)}/>:null}
             {draft&&!picker?<>
               {draft.kind==='image'||draft.kind==='gallery'?<>
-                <Pressable accessibilityRole="button" onPress={pickMedia} disabled={!editable}
+                <Pressable accessibilityRole="button" onPress={pickMedia} disabled={!editable||saving||processingImage}
                   style={{height:105,borderRadius:12,borderWidth:1,borderColor:theme.border,
                     alignItems:'center',justifyContent:'center',gap:9,
                     backgroundColor:theme.background}}>
@@ -745,7 +753,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
               {!!message?<Text accessibilityRole="alert"
                 style={{fontSize:12,color:'#BD3858',lineHeight:18}}>{message}</Text>:null}
               {editable?<View style={{gap:10,marginTop:5}}>
-                <Pressable accessibilityRole="button" onPress={save}
+                <Pressable accessibilityRole="button" onPress={()=>{void save();}} disabled={saving||processingImage}
                   style={{backgroundColor:theme.foreground,
                     paddingVertical:14,borderRadius:11,alignItems:'center'}}>
                   <Text style={{fontWeight:'700',color:theme.background,fontSize:14}}>

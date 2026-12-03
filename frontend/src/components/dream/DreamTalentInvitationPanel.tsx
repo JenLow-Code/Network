@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { api, ApiRequestError } from '@/lib/api/client';
+import { useDreams } from '@/domain/dreamRepository';
 import type { DreamResource } from '@/domain/dreamWorkspace';
 import { useAppTheme } from '@/theme/AppTheme';
 
@@ -18,21 +19,22 @@ export function DreamTalentInvitationPanel({
   onVerified?:(confirmed:boolean,acceptedPersonName?:string)=>void;
 }){
   const theme=useAppTheme();
+  const {flush}=useDreams();
   const [handle,setHandle]=useState('');
   const [message,setMessage]=useState('');
   const [candidates,setCandidates]=useState<Candidate[]>([]);
   const [outgoing,setOutgoing]=useState<Invitation[]>([]);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  const connected=!!(dreamServerId&&resource.serverNeedId);
+  const connected=!!(dreamServerId&&resource.id);
   const verifiedRef=useRef(onVerified);
   useEffect(()=>{verifiedRef.current=onVerified;},[onVerified]);
   const load=useCallback(async()=>{
-    if(!dreamServerId||!resource.serverNeedId)return;
+    if(!dreamServerId||!resource.id)return;
     try{
       const r=await api<{items:Invitation[]}>(
-        '/api/dreams/'+encodeURIComponent(dreamServerId)+'/need-invitations',{auth:'required'});
-      const relevant=r.items.filter(item=>item.needId===resource.serverNeedId);
+        '/api/aspirations/'+encodeURIComponent(dreamServerId)+'/need-invitations',{auth:'required'});
+      const relevant=r.items.filter(item=>item.needId===resource.id);
       setOutgoing(relevant);
       const accepted=relevant.find(item=>item.status==='accepted');
       verifiedRef.current?.(!!accepted, accepted?.recipient?.displayName?.trim() || undefined);
@@ -41,7 +43,7 @@ export function DreamTalentInvitationPanel({
         ? 'Connecte-toi avec un compte JenLow Network pour gérer les demandes.'
         : 'Impossible de charger les réponses aux invitations.');
     }
-  },[dreamServerId,resource.serverNeedId]);
+  },[dreamServerId,resource.id]);
   useEffect(()=>{void load();},[load]);
   if(!connected) return <View style={{padding:13,borderRadius:10,borderWidth:1,borderColor:theme.border,
     backgroundColor:theme.background,gap:7}}>
@@ -66,10 +68,11 @@ export function DreamTalentInvitationPanel({
     finally{setBusy(false);}
   };
   const invite=async(candidate:Candidate)=>{
-    if(!resource.serverNeedId)return;
+    if(!dreamServerId||!resource.id)return;
     setBusy(true);setError('');
     try{
-      await api('/api/needs/'+encodeURIComponent(resource.serverNeedId)+'/invitations',
+      if(!await flush())throw Error('save_failed');
+      await api('/api/aspirations/'+encodeURIComponent(dreamServerId)+'/needs/'+encodeURIComponent(resource.id)+'/invitations',
         {auth:'required',method:'POST',body:{handle:candidate.handle,message:message.trim()}});
       setHandle('');setMessage('');setCandidates([]);await load();
     }catch(e){
@@ -82,7 +85,7 @@ export function DreamTalentInvitationPanel({
     const go=async()=>{
       setBusy(true);setError('');
       try{
-        await api('/api/need-invitations/'+encodeURIComponent(inv.id),
+        await api('/api/aspiration-invitations/'+encodeURIComponent(inv.id),
           {auth:'required',method:'DELETE'});
         await load();
       }catch{setError('Le retrait n’a pas été effectué. Réessaie.');}

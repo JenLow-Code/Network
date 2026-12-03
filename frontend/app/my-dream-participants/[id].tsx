@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View, Pressable, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/theme/AppTheme';
 import {workspaceCanvas,PAGE_TITLE_FONT_SIZE,PAGE_TITLE_LINE_HEIGHT} from '@/theme/workspaceLayout';
@@ -10,7 +10,7 @@ import { api } from '@/lib/api/client';
 import { PageHeader } from '@/components/navigation/PageHeader';
 import { Nav } from '@/components/navigation/Nav';
 
-type Participant={displayName?:string;display_name?:string;handle?:string;name?:string};
+type Participant={id?:string;displayName?:string;display_name?:string;handle?:string;name?:string};
 type ParticipantsResponse={sameDreamCount?:number;sameDream?:Participant[]};
 export default function DreamParticipants(){
  const {id,tab}=useLocalSearchParams<{id:string;tab?:string}>();
@@ -22,15 +22,16 @@ export default function DreamParticipants(){
    tab==='coowners'?'coowners':'participants');
  const [remote,setRemote]=useState<ParticipantsResponse|null>(null);
  const [loading,setLoading]=useState(false);
+ const [error,setError]=useState(false);
  useEffect(()=>{
   if(!dream?.serverDreamId)return;
   let live=true;
-  setLoading(true);
+  setLoading(true);setError(false);
   void api<ParticipantsResponse>(
-    '/api/dreams/'+encodeURIComponent(dream.serverDreamId)+'/participants',
+    '/api/aspirations/'+encodeURIComponent(dream.serverDreamId)+'/participants',
     {auth:'required'},
   ).then(value=>{if(live)setRemote(value);})
-   .catch(()=>{if(live)setRemote(null);})
+   .catch(()=>{if(live){setRemote(null);setError(true);}})
    .finally(()=>{if(live)setLoading(false);});
   return ()=>{live=false;};
  },[dream?.serverDreamId]);
@@ -39,11 +40,9 @@ export default function DreamParticipants(){
    <Nav/>
  </SafeAreaView>;
  const owners=(dream.coOwners||[]).filter(o=>o.accepted&&o.name?.trim());
- const collaborators=(dream.resources||[]).filter(r=>r.category==='person'&&r.confirmed);
  const fromServer=remote?.sameDream||[];
- const entries=active==='coowners'?owners.map(o=>({key:o.userId,name:o.name,subtitle:'Co-propriétaire'})):
-   [...collaborators.map(r=>({key:r.id,name:r.title,subtitle:'Talent confirmé'})),
-    ...fromServer.map((r,i)=>({key:'server-'+i,name:r.displayName||r.display_name||r.name||r.handle||'Participant',subtitle:'A rejoint cette aspiration'}))];
+ const entries=active==='coowners'?owners.map(o=>({key:o.userId,name:o.name,subtitle:'Co-propriétaire',handle:undefined})):
+   fromServer.map((r,i)=>({key:r.id||'server-'+i,name:r.displayName||r.display_name||r.name||r.handle||'Participant',subtitle:'A rejoint cette aspiration',handle:r.handle}));
  return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
    <ScrollView contentContainerStyle={{...workspaceCanvas(width),paddingTop:12,
      paddingBottom:115,gap:17}}>
@@ -61,7 +60,7 @@ export default function DreamParticipants(){
              color:active===item.key?theme.foreground:theme.muted}}>{item.label}</Text>
          </Pressable>)}
      </View>
-     {entries.length?entries.map(person=><View key={person.key}
+     {entries.length?entries.map(person=><Pressable key={person.key} disabled={!person.handle} accessibilityRole="button" onPress={()=>{if(person.handle)router.push({pathname:'/member/[name]',params:{name:person.handle}});}}
        style={{flexDirection:'row',alignItems:'center',gap:13,
          minHeight:63,borderBottomWidth:1,borderColor:theme.border}}>
        <View style={{width:38,height:38,borderRadius:19,
@@ -72,13 +71,13 @@ export default function DreamParticipants(){
          <Text style={{fontSize:14,color:theme.foreground,fontWeight:'600'}}>{person.name}</Text>
          <Text style={{fontSize:11,color:theme.muted}}>{person.subtitle}</Text>
        </View>
-     </View>):
+     </Pressable>):
      <View style={{alignItems:'center',paddingVertical:30,gap:8}}>
        {loading?<ActivityIndicator color={theme.muted}/>:
          <Ionicons name="people-outline" size={26} color={theme.muted}/>}
        <Text style={{fontSize:13,lineHeight:20,color:theme.muted,textAlign:'center'}}>
          {active==='coowners'?'Aucun autre co-propriétaire confirmé.':
-           loading?'Chargement des participants…':'Aucun participant confirmé à afficher.'}
+           loading?'Chargement des participants…':error?'Participants indisponibles.':'Aucun participant confirmé à afficher.'}
        </Text>
      </View>}
      {active==='participants'?<Text style={{fontSize:11,color:theme.muted,lineHeight:18}}>

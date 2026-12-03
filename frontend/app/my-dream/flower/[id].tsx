@@ -108,7 +108,7 @@ export default function FlowerPreparation() {
       status: string;
       recipient?: { displayName?: string };
     }[]}>(
-      '/api/dreams/' + encodeURIComponent(dream.serverDreamId) +
+      '/api/aspirations/' + encodeURIComponent(dream.serverDreamId) +
         '/need-invitations',
       { auth: 'required' },
     ).then(({items}) => {
