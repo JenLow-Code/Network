@@ -1,0 +1,40 @@
+// Original test-only musical phrases; no production seed or copyrighted transcription.
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
+function load(relative){
+ const source=fs.readFileSync(path.join(__dirname,'..',relative),'utf8');
+ const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const mod={exports:{}};new Function('module','exports','require',js)(mod,mod.exports,require);return mod.exports;
+}
+const {exportMusicMidi,exportMusicScorePdf,liveNotePosition,liveNoteLength,resizeMusicNote,PIANO_NOTES}=load('src/domain/musicNotation.ts');
+const {parseMusicMidi}=load('src/domain/musicMidiParser.ts');
+const {musicExternalReference}=load('src/domain/musicExternalReference.ts');
+const cases=[
+ {name:'Jazz',bpm:132,meter:'4/4',notes:[[60,0,1],[64,0,1],[67,0,1],[70,0,1],[62,1,.5],[65,1.5,.5],[69,2,1],[36,0,.25],[42,1.5,.25]]},
+ {name:'Classical',bpm:72,meter:'3/4',notes:[[48,0,3],[60,0,1],[64,1,1],[67,2,1],[50,3,3],[62,3,1],[65,4,1],[69,5,1]]},
+ {name:'Pop',bpm:110,meter:'4/4',notes:[[48,0,2],[60,0,.5],[64,.5,.5],[67,1,1],[65,2,2],[36,0,.25],[38,1,.25],[36,2,.25],[38,3,.25]]}
+];
+for(const c of cases){
+ const events=c.notes.map(([midi,startBeats,lengthBeats],i)=>({id:c.name+i,instrument:midi<48?'drum':'piano',midi,startBeats,lengthBeats,velocity:85}));
+ const bytes=exportMusicMidi(events,c.bpm,c.name);
+ const parsed=parseMusicMidi(bytes);
+ assert.equal(parsed.bpm,c.bpm);
+ assert.equal(parsed.events.length,events.length);
+ for(const e of events)assert.ok(parsed.events.some(p=>p.midi===e.midi&&p.instrument===e.instrument&&Math.abs(p.startBeats-e.startBeats)<.006&&Math.abs(p.lengthBeats-e.lengthBeats)<.006));
+ const beat=60000/c.bpm;
+ assert.ok(Math.abs(liveNotePosition(0,beat*2,c.bpm)-2)<.01);
+ assert.ok(Math.abs(liveNoteLength(0,beat*2,c.bpm)-2)<.01);
+ assert.equal(resizeMusicNote(events,events[0].id,2).find(n=>n.id===events[0].id).lengthBeats,2);
+ const pdf=exportMusicScorePdf(events,c.bpm,c.name);
+ assert.ok(pdf instanceof Uint8Array||pdf instanceof Blob||typeof pdf==='string');
+ console.log(c.name+': '+events.length+' notes, '+c.bpm+' BPM, MIDI round-trip, beat timing, note editing, score export');
+}
+assert.ok(PIANO_NOTES.length>12);
+const ref=musicExternalReference('https://www.youtube.com/watch?v=y6Flzx030PU&list=RDy6Flzx030PU');
+assert.equal(ref.url,'https://www.youtube.com/watch?v=y6Flzx030PU');
+assert.equal(ref.embedUrl,'https://www.youtube-nocookie.com/embed/y6Flzx030PU');
+assert.equal(musicExternalReference('https://youtu.be/y6Flzx030PU').url,ref.url);
+assert.equal(musicExternalReference('https://open.spotify.com/track/4yQw7FR9IcvL6RHtegbJBh?si=abc').height,152);
+assert.equal(musicExternalReference('https://soundcloud.com/artist/track').provider,'SoundCloud');
+for(const bad of ['javascript:alert(1)','http://youtu.be/y6Flzx030PU','https://youtube.com.evil.example/watch?v=y6Flzx030PU','https://evil.example@youtube.com/watch?v=y6Flzx030PU','https://open.spotify.com/playlist/4yQw7FR9IcvL6RHtegbJBh'])assert.equal(musicExternalReference(bad),null);
+console.log('Reference URL normalization, provider allowlist and rejection of unsafe URLs passed.');

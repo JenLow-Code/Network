@@ -37,6 +37,9 @@ jobs:
       - name: Verify MIDI import-export roundtrip
         if: ${{ always() && steps.dependencies.outcome == 'success' }}
         run: npm run verify:midi
+      - name: Verify three genre fixtures and external music references
+        if: ${{ always() && steps.dependencies.outcome == 'success' }}
+        run: node scripts/verify-music-engine.cjs
       - name: Verify lyric annotations and comments
         if: ${{ always() && steps.dependencies.outcome == 'success' }}
         run: npm run verify:lyrics

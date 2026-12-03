@@ -50,10 +50,13 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  assert.match(ownerRead.headers.get('cache-control'),/\bno-store\b/);
  assert.equal((await call('GET',assetUrl,'b')).status,404);
  const files=['Piano','Keyboard'].map((title,i)=>({id:'s'+i,title,kind:'score',sectionIds:[],instrumentTone:i?'Orgue':'Piano doux',tempoBpm:90,...(i===0?{instrumentSampleLocalId:asset}:{}),musicEvents:[{id:'n'+i,instrument:'piano',midi:60+i*7,startBeats:0,lengthBeats:1,velocity:90}]}));
- const changed={...created.project,files,musicNext:{versions:[{id:'v1',tracks:files.map(f=>({sourceFileId:f.id,offsetSeconds:0}))}]}};
+ files.push({id:'ref1',title:'Via Dolorosa reference',kind:'idea',sectionIds:[],externalUrl:'https://www.youtube.com/watch?v=y6Flzx030PU'});
+ const changed={...created.project,files,musicNext:{versions:[{id:'v1',tracks:files.filter(f=>!f.externalUrl).map(f=>({sourceFileId:f.id,offsetSeconds:0}))}]}};
  assert.equal((await call('PATCH',item,'b',{revision:1,project:changed})).status,404);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[0],localFileId:'fake'}]}})).status,422);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[0],localFileId:'r2:music-other:'+asset.split(':')[2]}]}})).status,422);
+ assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[2],externalUrl:'https://evil.example/track'}]}})).status,422);
+ assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,musicNext:{versions:[{tracks:[{sourceFileId:'ref1'}]}]}}})).status,422);
  const saved=await ok('PATCH',item,'a',{revision:1,project:changed});
  assert.equal(saved.revision,2);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:changed})).status,409);

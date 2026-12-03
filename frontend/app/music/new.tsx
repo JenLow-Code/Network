@@ -14,13 +14,13 @@ import { saveDraftAudio, saveDraftAttachment } from '@/domain/musicLocalStorage'
 import { fileAudioDuration } from '@/domain/musicProjectSelectors';
 import type { MusicAudioMarker } from '@/domain/musicWorkspace';
 
-type StartMode='blank'|'upload'|'record';
+type StartMode='blank'|'upload'|'record'|'link';
 const pink='#CB245C';
 const languages=musicLanguageOptions();
 
 export default function NewMusic(){
   const theme=useAppTheme();
-  const params=useLocalSearchParams<{mode?:string;publish?:string}>();
+  const params=useLocalSearchParams<{mode?:string}>();
   const [pendingAudio,setPendingAudio]=useState<File|null>(null),[pendingCover,setPendingCover]=useState<File|null>(null);
   const [savedProjectId,setSavedProjectId]=useState<string|null>(null);
   const [initialFileId]=useState(newMusicId);
@@ -32,7 +32,7 @@ export default function NewMusic(){
   const [language,setLanguage]=useState('Français');
   const [showLanguages,setShowLanguages]=useState(false);
   const [otherLanguage,setOtherLanguage]=useState(false);
-  const [mode,setMode]=useState<StartMode>(params.mode==='upload'?'upload':'blank');
+  const [mode,setMode]=useState<StartMode>(params.mode==='upload'?'upload':params.mode==='link'?'link':'blank');
   const [fileName,setFileName]=useState('');
   const [audioId,setAudioId]=useState('');
   const [audioTitle,setAudioTitle]=useState('');
@@ -93,8 +93,7 @@ export default function NewMusic(){
     });
     if(!await flush()){setBusy(false);setError('Le serveur n’a pas confirmé les modifications.');return;}
     setBusy(false);
-    if(params.publish==='1'&&audio)router.replace({pathname:'/publish/music',params:{workspaceId:id,assetId:audio.split(':').pop()!}});
-    else router.replace({pathname:'/music-workspace/[id]',params:{id,...(mode==='record'?{intent:'record'}:{})}});
+    router.replace({pathname:'/music-workspace/[id]',params:{id,...(mode==='record'?{intent:'record'}:mode==='link'?{intent:'link'}:{})}});
     }catch(e){setError(e instanceof Error?e.message:'Import non confirmé.');setBusy(false);}
   };
   const modes:{id:StartMode;icon:keyof typeof Ionicons.glyphMap;label:string;detail:string}[]=[
@@ -102,8 +101,8 @@ export default function NewMusic(){
       detail:'Partitions, paroles et structure, à ton rythme.'},
     {id:'upload',icon:'cloud-upload-outline',label:'Importer un morceau',
       detail:'Ajoute une démo ou un mix déjà enregistré.'},
-    {id:'record',icon:'mic-outline',label:'Enregistrer maintenant',
-      detail:'Commence avec ton microphone.'},
+    {id:'record',icon:'mic-outline',label:'Enregistrer maintenant',detail:''},
+    {id:'link',icon:'link-outline',label:'Lien musical',detail:''},
   ];
   if (storageError) return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
     <View style={{...workspaceCanvas(width),paddingTop:12,gap:14}}>

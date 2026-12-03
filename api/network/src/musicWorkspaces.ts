@@ -70,14 +70,14 @@ function validate(value:unknown,id:string,email:string):Obj{
    typeof value.createdAt!=='string'||!Number.isFinite(Date.parse(value.createdAt)))return fail(400,'invalid_music_project');
  if(arrayFields.some(key=>!Array.isArray(value[key])))return fail(400,'invalid_music_project');
  // This release supports real written resources, not fake binary uploads or shared invitations.
- if(value.publishedId||value.masterMediaId||value.masterUrl||value.coverMediaId||value.coverLocalId||
+ if(value.publishedId||value.masterMediaId||value.masterUrl||value.coverMediaId||
     (Array.isArray(value.shareInvitations)&&value.shareInvitations.length))return fail(422,'music_media_or_sharing_unavailable');
  const projectFiles=value.files as unknown[];
  if(projectFiles.length>300)return fail(413,'music_too_many_files');
  for(const f of projectFiles){
    if(!object(f)||typeof f.id!=='string'||typeof f.title!=='string'||!Array.isArray(f.sectionIds)||
       !['lyrics','note','idea','score','audio','track','document'].includes(String(f.kind))||
-      f.externalUrl)return fail(422,'music_media_unavailable');
+      (f.externalUrl!==undefined&&(f.kind!=='idea'||typeof f.externalUrl!=='string'||!/^https:\/\/(?:www\.youtube\.com\/watch\?v=[a-zA-Z0-9_-]{11}|open\.spotify\.com\/track\/[a-zA-Z0-9]{22}|soundcloud\.com\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+)$/.test(f.externalUrl)||f.localFileId||f.musicEvents)))return fail(422,'music_media_unavailable');
    if(f.musicEvents!==undefined){
      if(!Array.isArray(f.musicEvents)||f.musicEvents.length>16000)return fail(400,'invalid_music_notes');
      for(const n of f.musicEvents){
@@ -87,6 +87,9 @@ function validate(value:unknown,id:string,email:string):Obj{
      }
    }
  }
+ const references=new Set(projectFiles.filter(f=>object(f)&&typeof f.externalUrl==='string').map(f=>(f as Obj).id));
+ const state=value.musicNext;
+ if(object(state)&&Array.isArray(state.versions)&&state.versions.some(v=>object(v)&&Array.isArray(v.tracks)&&v.tracks.some(t=>object(t)&&references.has(t.sourceFileId))))return fail(422,'music_reference_not_track');
  assetRefs(value);
  return value;
 }

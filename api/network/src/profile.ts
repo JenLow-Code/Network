@@ -534,7 +534,7 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
     await bucket.put(key,await new Response(stored.body).arrayBuffer(),{httpMetadata:{contentType:a.mime_type}});audio={key,mime:a.mime_type};
     description=typeof document.description==='string'?str(document.description,4000):'';
     if(Array.isArray(document.needs))requestedTalents=document.needs.slice(0,30).map(obj).map(n=>n.audience==='public'&&typeof n.label==='string'?str(n.label,100):'').filter(Boolean);
-   }else{sourceUrl=safeLink(b.source);sourceKey='external:'+sourceUrl;}
+   }else{throw error(400,'music_workspace_required');}
    try{
     const result=await writePublication(db,viewer,'music','public',title,{songAuthor:creator,sourceUrl,rights,credits,description,requestedTalents},sourceKey,title+' '+creator+' '+description+' '+requestedTalents.join(' '),audio);
     if(audio&&!result.created)await bucket?.delete(audio.key).catch(()=>{});
