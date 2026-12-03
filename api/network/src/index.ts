@@ -52,7 +52,7 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   const collaborationMethods=/^\/api\/publications\/talent-[a-f0-9-]{36}\/collaboration$/i.test(url.pathname)?['GET','POST']:/^\/api\/talent-collaborations\/[a-f0-9-]{36}$/i.test(url.pathname)?['PATCH']:null;
   const discoveryRoute=!!env.PROFILE_DB&&(url.pathname==='/api/discovery'||/^\/api\/publications\/talent-[a-f0-9-]{36}$/i.test(url.pathname));
   const publicationRoute=/^\/api\/(?:bible\/(?:books|posts)|music\/posts|me\/(?:publications(?:\/[^/]+)?|featured-post|semence-shares|bible-bookmarks|bible-prayer-verses|bible-fire-verses)|users\/[^/]+\/(?:publications|semence-shares)|semence-shares(?:\/[^/]+)?|aspirations(?:\/[^/]+)?|publications\/(?:bible|music|dream)-[a-f0-9-]{36}(?:\/audio)?)$/.test(url.pathname);
-  const aspirationParticipationRoute=/^\/api\/(?:aspirations\/aspiration-[a-f0-9-]{36}\/(?:need-invitations|participants|needs\/[A-Za-z0-9_-]{1,120}\/invitations)|aspiration-invitations\/[a-f0-9-]{36}|publications\/dream-[a-f0-9-]{36}\/(?:help|encouragement))$/.test(url.pathname);
+  const aspirationParticipationRoute=/^\/api\/(?:aspirations\/aspiration-[a-f0-9-]{36}\/(?:need-invitations|participants|needs\/[A-Za-z0-9_-]{1,120}\/invitations)|aspiration-invitations\/[a-f0-9-]{36}|publications\/dream-[a-f0-9-]{36}\/(?:help|encouragement|recommendation|recommendation-candidates))$/.test(url.pathname);
   const workspaceRoute=/^\/api\/music-workspaces(?:\/music-[a-z0-9-]{1,80}(?:\/(?:members|assets)(?:\/[a-f0-9-]{36})?)?|\/invitations(?:\/[a-f0-9-]{36})?)?$/.test(url.pathname);
   const route=routes.get(url.pathname);
   if(request.method==='OPTIONS'){

@@ -8,6 +8,7 @@ type Helpers={
  fail:(status:number,code:string)=>never;
  read:(request:Request,max:number)=>Promise<unknown>;
  member:(handle:string)=>Promise<Member|null>;
+ circle:(ownerId:string)=>Promise<Member[]>;
  publication:(id:string)=>Promise<PublicAspiration|null>;
 };
 export type Invitation={
@@ -61,6 +62,9 @@ export async function invitationNotification(db:ProfileDatabase,id:string,viewer
  return db.prepare(select+' WHERE i.id=? AND (i.owner_id=? OR i.member_id=?)').bind(id,viewer,viewer).first<Invitation>();
 }
 
+export async function recommendationNotification(db:ProfileDatabase,id:string,viewer:string){
+ return db.prepare("SELECT r.aspiration_id,r.need_title,r.message,CASE WHEN n.discoverable=1 AND n.profile_visibility IN ('public','members') AND p.status='active' AND u.account_status='active' THEN n.handle END AS handle,CASE WHEN n.discoverable=1 AND n.profile_visibility IN ('public','members') AND p.status='active' AND u.account_status='active' THEN n.display_name END AS display_name FROM net_aspiration_need_recommendations r JOIN net_identity_profiles n ON n.id=r.recommended_id JOIN product_profiles p ON p.id=n.id AND p.user_id=n.user_id AND p.product='network' JOIN users u ON u.id=p.user_id WHERE r.id=? AND r.owner_id=?").bind(id,viewer).first<{aspiration_id:string;need_title:string;message:string;handle:string|null;display_name:string|null}>();
+}
 export async function handleAspirationParticipation(request:Request,db:ProfileDatabase,viewer:string,h:Helpers):Promise<Response|null>{
  const path=new URL(request.url).pathname,method=request.method;
  const list=/^\/api\/aspirations\/(aspiration-[a-f0-9-]{36})\/(need-invitations|participants)$/.exec(path);
@@ -99,6 +103,25 @@ export async function handleAspirationParticipation(request:Request,db:ProfileDa
    .bind(crypto.randomUUID(),aspirationId,needId,ownerId,memberId,viewer,viewer,String(need.title),String(need.category),String(b.message).trim(),viewer).run();
   const saved=await find();if(!result.success||!saved)h.fail(429,'invitation_unavailable');
   return Response.json({request:responseItem(saved!)},{status:result.meta?.changes===1?201:200});
+ }
+ const recommend=/^\/api\/publications\/(dream-[a-f0-9-]{36})\/(recommendation-candidates|recommendation)$/.exec(path);
+ if(recommend){
+  const candidatesOnly=recommend[2]==='recommendation-candidates';
+  if(method!==(candidatesOnly?'GET':'POST'))h.fail(405,'method_not_allowed');
+  const p=await h.publication(recommend[1]);if(!p||p.ownerId===viewer||!['germination','croissance'].includes(p.phase))h.fail(404,'publication_not_found');
+  const w=await workspace(db,p!.id);if(!w||!active(JSON.parse(w.document)))h.fail(409,'aspiration_frozen');
+  const candidates=await h.circle(p!.ownerId);
+  if(candidatesOnly)return Response.json({items:candidates.map(m=>({id:m.id,handle:m.handle,displayName:m.display_name}))});
+  const body=await h.read(request,4096);if(!record(body)||Object.keys(body).some(k=>!['needId','handle','message'].includes(k))||typeof body.needId!=='string'||!idPattern.test(body.needId)||typeof body.handle!=='string'||typeof body.message!=='string'||body.message.trim().length>500||body.message.includes('\u0000'))h.fail(400,'invalid_aspiration_recommendation');
+  const b=body as Doc,member=candidates.find(c=>c.handle===b.handle);
+  if(!member)h.fail(404,'profile_not_found');
+  const doc=JSON.parse(w!.document) as Doc;
+  const need=Array.isArray(doc.resources)?doc.resources.find(x=>record(x)&&x.id===b.needId):null;
+  if(!record(need)||need.category!=='person'||need.confirmed===true)h.fail(409,'aspiration_need_unavailable');
+  const result=await db.prepare("INSERT INTO net_aspiration_need_recommendations(id,aspiration_id,need_id,owner_id,recommender_id,recommended_id,need_title,message) SELECT ?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM net_aspiration_need_recommendations WHERE recommender_id=? AND created_at>=datetime('now','-1 day'))<20 ON CONFLICT DO NOTHING").bind(crypto.randomUUID(),p!.id,String(b.needId),p!.ownerId,viewer,member!.id,String(need.title),String(b.message).trim(),viewer).run();
+  const saved=await db.prepare('SELECT id FROM net_aspiration_need_recommendations WHERE aspiration_id=? AND need_id=? AND recommender_id=? AND recommended_id=?').bind(p!.id,String(b.needId),viewer,member!.id).first<{id:string}>();
+  if(!result.success||!saved)h.fail(429,'recommendation_unavailable');
+  return Response.json({recommendation:saved},{status:result.meta?.changes===1?201:200});
  }
  const decision=/^\/api\/aspiration-invitations\/([a-f0-9-]{36})$/.exec(path);
  if(decision){

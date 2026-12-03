@@ -1,4 +1,4 @@
-import { handleAspirationParticipation, normalizeAspirationResources, aspirationSocial, invitationNotification } from './aspirationParticipation';
+import { handleAspirationParticipation, normalizeAspirationResources, aspirationSocial, invitationNotification, recommendationNotification } from './aspirationParticipation';
 import { validateAspirationLifecycle, publicGrowthPreview } from './aspirationLifecycle';
 /** Network-owned profile presentation. Shared identity is verified by Core first. */
 type Value=string|number|null;
@@ -464,6 +464,7 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
   const participation=await handleAspirationParticipation(request,db,viewer,{
    fail:(status,code)=>{throw error(status,code);},read:readJson,
    member:handle=>db.prepare("SELECT n.id,n.handle,n.display_name FROM net_identity_profiles n "+activeJoin+" WHERE "+activeNetwork+" AND n.handle=? COLLATE NOCASE AND ((n.discoverable=1 AND n.profile_visibility IN ('public','members')) OR "+acceptedCircle+")").bind(handle,viewer,viewer).first<{id:string;handle:string;display_name:string}>(),
+   circle:async ownerId=>(await db.prepare("SELECT n.id,n.handle,n.display_name FROM net_identity_profiles n "+activeJoin+" WHERE "+activeNetwork+" AND n.id<>? AND n.id<>? AND n.discoverable=1 AND n.profile_visibility IN ('public','members') AND "+acceptedCircle+" ORDER BY n.display_name,n.id LIMIT 200").bind(viewer,ownerId,viewer,viewer).all<{id:string;handle:string;display_name:string}>()).results,
    publication:async id=>{const r=await findPublication(db,viewer,id);if(!r||r.kind!=='dream'||r.visibility!=='public')return null;const p=pubPayload(r);return typeof p.dreamId==='string'&&typeof p.phase==='string'?{id:p.dreamId,ownerId:r.owner_profile_id,phase:p.phase}:null;}
   });
   if(participation)return participation;
@@ -748,12 +749,16 @@ export async function handleCommunication(request:Request,db:ProfileDatabase,sec
      return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:incoming?'Proposition de collaboration':confirmed?'Collaboration acceptée':'Collaboration refusée',body:incoming?actor+' souhaite collaborer avec toi'+(e.talent_name?' autour de ton talent « '+e.talent_name+' »':'')+'.':actor+(confirmed?' a accepté ta proposition de collaboration.':' a refusé ta proposition de collaboration.'),message:incoming?e.talent_message:null,talentPublicationId:e.talent_id?'talent-'+e.talent_id:null,actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:incoming&&e.talent_status==='pending',relationStatus:e.talent_status};
     }
     if(e.event_type==='talent_recommended')return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:'Talent recommandé',body:actor+' te recommande un talent.',conversationId:e.recommendation_conversation_id,actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:false};
+    if(e.event_type==='aspiration_need_recommended'){
+     const rec=await recommendationNotification(db,e.source_id,id);
+     return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:'Talent recommandé',body:rec?actor+' te recommande '+(rec.display_name||'un membre')+' pour « '+rec.need_title+' ».':'Cette recommandation n’est plus disponible.',message:rec?.handle?rec.message:null,aspirationId:rec?.aspiration_id??null,recommendedProfileHandle:rec?.handle??null,actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:false};
+    }
     if(e.event_type.startsWith('aspiration_need_')){
      const invite=await invitationNotification(db,e.source_id,id);
      const incoming=e.event_type==='aspiration_need_requested',accepted=e.event_type==='aspiration_need_accepted',removed=e.event_type==='aspiration_need_removed';
      const title=incoming?'Proposition pour une aspiration':accepted?'Participation acceptée':removed?'Participation retirée':'Participation refusée';
      const body=invite?actor+(incoming?' te propose de contribuer à « ':accepted?' a accepté la participation à « ':removed?' a retiré la participation à « ':' a refusé la participation à « ')+invite.need_title+' ».':'Cette aspiration n’est plus disponible.';
-     return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title,body,message:incoming?invite?.message:null,aspirationId:invite?.owner_id===id?invite.aspiration_id:null,actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:!!invite&&incoming&&invite.status==='pending'&&invite.requested_by!==id,relationStatus:invite?.status??null};
+     return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title,body,message:incoming?invite?.message:null,aspirationId:invite?.owner_id===id?invite.aspiration_id:null,aspirationPublicationId:invite&&invite.member_id===id?'dream-'+invite.aspiration_id.slice(11):null,actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:!!invite&&incoming&&invite.status==='pending'&&invite.requested_by!==id,relationStatus:invite?.status??null};
     }
     if(e.event_type==='aspiration_encouraged')return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:'Encouragement',body:actor+' a encouragé ton aspiration.',aspirationId:e.source_id.split(':')[0],actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:false};
     const musicInvite=e.event_type==='music_invited';
