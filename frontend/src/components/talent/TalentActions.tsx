@@ -7,6 +7,7 @@ import {useAppTheme} from '@/theme/AppTheme';
 import type {PersonPublication} from '@/domain/publication';
 import {api,ApiRequestError} from '@/lib/api/client';
 import {openDirectConversation} from '@/lib/api/directConversation';
+import {ExpandableAction} from '@/components/ui/ExpandableAction';
 
 type RequestState={id:string;status:'pending'|'accepted'|'declined'};
 const magenta='#CB245C';
@@ -56,12 +57,7 @@ export function TalentActions({item}:{item:PersonPublication}){
  </Pressable>;
  return <View style={{paddingTop:7,gap:8}}>
   {button(request?.status==='pending'?'Demande envoyée':request?.status==='accepted'?'Collaboration acceptée':request?.status==='declined'?'Demande refusée':'Proposer une collaboration',open,false,!!request)}
-  <View style={{borderWidth:1,borderColor:magenta,borderRadius:9,backgroundColor:theme.surface,overflow:'hidden'}}>
-   <Pressable accessibilityRole="button" accessibilityState={{expanded:recommendExpanded,disabled:!!openingContact}} disabled={!!openingContact} onPress={toggleRecommend} style={{minHeight:50,alignItems:'center',justifyContent:'center',paddingHorizontal:14,paddingVertical:12}}>
-    <Text style={{fontWeight:'700',fontSize:14,color:theme.accent,textAlign:'center'}}>{recommendExpanded?'À qui recommander ce talent ?':'Recommander ce talent'}</Text>
-    {recommendExpanded?<View style={{position:'absolute',right:12}}><Ionicons name="chevron-up" size={17} color={theme.accent}/></View>:null}
-   </Pressable>
-   {recommendExpanded?<View style={{paddingHorizontal:14,paddingBottom:8}}>
+  <ExpandableAction label={recommendExpanded?'À qui recommander ce talent ?':'Recommander ce talent'} expanded={recommendExpanded} onToggle={toggleRecommend} disabled={!!openingContact}>
     {contactInbox.refreshing&&!contacts.length?<ActivityIndicator color={magenta} style={{padding:14}}/>:null}
     <ScrollView nestedScrollEnabled style={{maxHeight:280}} keyboardShouldPersistTaps="handled">
      {contacts.map((x,index)=><Pressable key={x.id} onPress={()=>void recommend(x.member.handle)} disabled={!!openingContact} accessibilityRole="button" style={({pressed})=>({minHeight:53,paddingVertical:8,paddingHorizontal:3,borderTopWidth:index===0?0:1,borderColor:theme.border,flexDirection:'row',alignItems:'center',gap:11,opacity:openingContact&&openingContact!==x.member.handle ? .5 : pressed ? .72 : 1})}>
@@ -72,8 +68,7 @@ export function TalentActions({item}:{item:PersonPublication}){
     </ScrollView>
     {!contactInbox.refreshing&&!contacts.length?<Text style={{color:theme.muted,fontSize:13,textAlign:'center',paddingVertical:12}}>{contactInbox.state==='error'?'Contacts indisponibles. Ferme et réessaie.':'Aucun contact à qui recommander ce talent.'}</Text>:null}
     {!!recommendError?<Text accessibilityRole="alert" style={{fontSize:12,color:theme.accent,paddingVertical:8}}>{recommendError}</Text>:null}
-   </View>:null}
-  </View>
+  </ExpandableAction>
   <Modal visible={mode==='collaboration'} transparent animationType="fade" onRequestClose={close}>
    <View style={{flex:1,justifyContent:'center',padding:22,backgroundColor:'rgba(0,0,0,.55)'}}>
     <View style={{backgroundColor:theme.surface,borderRadius:13,padding:22,gap:13,maxWidth:460,width:'100%',alignSelf:'center',maxHeight:'85%'}}>

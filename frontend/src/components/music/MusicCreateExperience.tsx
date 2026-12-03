@@ -11,6 +11,7 @@ import {MusicStudioTransport,versionLength} from './MusicStudioTransportNext';
 import {isMidiSource,renderMidiSource} from '@/domain/musicMidiAudio';
 import {MusicAudioMarkers} from './MusicAudioMarkers';
 import {MusicSourceBank} from './MusicSourceBank';
+import {ExpandableAction} from '@/components/ui/ExpandableAction';
 import {MusicLyricTimeline} from './MusicLyricTimeline';
 import {useMusicMetronome} from './useMusicMetronome';
 import {MusicSongTabs} from './MusicSongTabs';
@@ -24,7 +25,7 @@ import type {WorkingMusicTrack,WorkingMusicVersion} from '@/domain/musicNext';
 
 const PINK='#CB245C';
 type Props={project:MusicProject;patch:(changes:Partial<MusicProject>)=>void;onCapture:()=>void};
-type PickMode='none'|'start'|'add';
+type PickMode='none'|'start';
 
 export function MusicCreateExperience({project,patch,onCapture}:Props) {
   const theme=useAppTheme();
@@ -427,9 +428,6 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
         {version?menuChoice('Structure et informations','document-text-outline',()=>{
           setInfoOpen(true);setShowSections(true);setVersionMenu(false);
         }):null}
-        {menuChoice('Nouvelle version depuis Capturer','add-outline',()=>{
-          setPickMode('start');setVersionMenu(false);
-        })}
         {version?<Pressable onPress={()=>setConfirmDelete(!confirmDelete)} style={{paddingVertical:7}}>
           <Text style={{fontSize:12,color:theme.muted}}>Supprimer cette version…</Text>
         </Pressable>:null}
@@ -515,11 +513,16 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
             color:theme.muted}}>+{other.tracks.length-4}</Text>:null}
         </View>
       </Pressable>)}
-    {!version?<View style={{alignSelf:'flex-start',paddingTop:compact?4:10}}>
-      {sources.length?
-        button('Choisir une prise · 1re version',()=>setPickMode('start'),true,'add-outline'):
-        button('Capturer ma première prise',onCapture,true,'mic-outline')}
-    </View>:null}
+    <ExpandableAction label={'Créer la version '+(versions.length+1)} expanded={pickMode==='start'} onToggle={()=>setPickMode(mode=>mode==='start'?'none':'start')} disabled={convertingRef.current||recording&&unsavedRecording}>
+      <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{maxHeight:280}}>
+       {sources.map((file,index)=><Pressable key={file.id} accessibilityRole="button" disabled={convertingRef.current} onPress={()=>first(file)} style={{minHeight:53,paddingVertical:8,paddingHorizontal:3,borderTopWidth:index===0?0:1,borderColor:theme.border,flexDirection:'row',alignItems:'center',gap:11}}>
+        <Ionicons name={file.kind==='score'?'musical-notes-outline':'musical-note-outline'} size={21} color={PINK}/>
+        <Text style={{flex:1,fontSize:14,color:theme.foreground}}>{file.title}</Text>
+        <Ionicons name="chevron-forward" size={16} color={theme.muted}/>
+       </Pressable>)}
+      </ScrollView>
+      {!sources.length?button('Aller à Capturer',onCapture,false,'mic-outline'):null}
+    </ExpandableAction>
     {converting?<Text style={{fontSize:12,color:PINK}}>
       Conversion MIDI en audio WAV… Le fichier d’origine est conservé.
     </Text>:null}
@@ -728,33 +731,7 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
       </View>
 
     </View>:null}
-    {pickMode!=='none'?<View style={{borderWidth:1,borderColor:theme.border,borderRadius:15,
-      padding:15,backgroundColor:theme.surface,gap:10}}>
-      <Text style={{fontSize:14,fontWeight:'700',color:theme.foreground}}>
-        {pickMode==='start'?'Choisis le début de cette version':'Ajouter depuis le carnet'}
-      </Text>
-      {sources.map(file=><Pressable key={file.id} onPress={()=>
-        pickMode==='start'?first(file):add(file)}
-        style={{minHeight:47,borderBottomWidth:1,borderColor:theme.border,
-          flexDirection:'row',alignItems:'center',gap:12}}>
-        <Ionicons name="musical-note-outline" size={19} color={PINK}/>
-        <View style={{flex:1,gap:3}}>
-          <Text style={{fontSize:13,color:theme.foreground}}>{file.title}</Text>
-          <Text style={{fontSize:10,color:theme.muted}}>
-            {file.durationSeconds!==undefined?formatMusicDuration(file.durationSeconds):
-              file.originalFilename||'Matière créative'}
-          </Text>
-        </View>
-        <Ionicons name="add-outline" size={19} color={PINK}/>
-      </Pressable>)}
-      {!sources.length?<Text style={{fontSize:12,color:theme.muted,lineHeight:19}}>
-        Aucune prise audio ou MIDI disponible. Commence par capturer ta première mélodie.
-      </Text>:null}
-      <View style={{alignSelf:'flex-start',flexDirection:'row',gap:8,flexWrap:'wrap'}}>
-        {button('Fermer',()=>setPickMode('none'))}
-        {!sources.length?button('Aller à Capturer',()=>{setPickMode('none');onCapture();},true):null}
-      </View>
-    </View>:null}
+
 
     <Modal visible={confirmDelete} transparent animationType="fade"
       onRequestClose={()=>setConfirmDelete(false)}>

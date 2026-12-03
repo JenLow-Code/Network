@@ -3,11 +3,15 @@ import {Pressable,Text,View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {useAppTheme} from '@/theme/AppTheme';
 import BiblePassagePicker from '@/components/bible/BiblePassagePicker';
-import type {BiblePassage} from '@/domain/bibleLibrary';
+import {bibleBookName,type BiblePassage} from '@/domain/bibleLibrary';
+import {useApp} from '@/context/AppContext';
+import {ProfileMarkedVerses,markedVerseLocation} from '@/components/profile/ProfileMarkedVerses';
 
 /** Optional private song reference, using the existing Bible reader. */
 export function MusicBibleReference({passage,onChange}:{passage?:BiblePassage;onChange?:(value: BiblePassage|undefined)=>void}){
  const theme=useAppTheme(),[open,setOpen]=useState(false);
+ const {markedBibleVerses}=useApp();
+ const [tab,setTab]=useState<'marked'|'bible'>('marked');
  if(!passage&&!onChange)return null;
  return <View style={{gap:8}}>
   {passage?<View style={{gap:5}}>
@@ -20,6 +24,15 @@ export function MusicBibleReference({passage,onChange}:{passage?:BiblePassage;on
   </View>:<Pressable accessibilityRole="button" accessibilityState={{expanded:open}} onPress={()=>setOpen(!open)} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:8}}>
    <Ionicons name="book-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.accent,fontSize:13,fontWeight:'600'}}>Ajouter un verset biblique</Text><Ionicons name={open?'chevron-up':'add-circle-outline'} size={21} color={theme.accent}/>
   </Pressable>}
-  {open&&onChange?<BiblePassagePicker compact showHeading={false} showHint={false} selectedPassage={passage} onSelect={v=>{onChange(v);setOpen(false);}}/>:null}
+  {open&&onChange?<View style={{gap:10}}>
+   {markedBibleVerses.length?<View style={{flexDirection:'row',gap:12}}>
+    {(['marked','bible'] as const).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:tab===value}} onPress={()=>setTab(value)} style={{paddingVertical:8,borderBottomWidth:tab===value?2:0,borderColor:theme.accent}}><Text style={{color:tab===value?theme.accent:theme.muted,fontWeight:'600'}}>{value==='marked'?'Versets marqués':'Bible'}</Text></Pressable>)}
+   </View>:null}
+   {tab==='marked'&&markedBibleVerses.length?<ProfileMarkedVerses onOpen={verse=>{
+    const location=markedVerseLocation(verse);
+    if(!location.book||!location.chapter||!location.verse){setTab('bible');return;}
+    onChange({bookCode:location.book,bookName:bibleBookName(location.book),chapter:Number(location.chapter),verse:Number(location.verse),text:verse.text});setOpen(false);
+   }}/>:<BiblePassagePicker compact showHeading={false} showHint={false} selectedPassage={passage} onSelect={v=>{onChange(v);setOpen(false);}}/>}
+  </View>:null}
  </View>;
 }

@@ -96,7 +96,7 @@ const checks=[
     nav.includes("isSharedSong?(captureTreeOpen?'chevron-up':'chevron-down')")&&
     nav.includes("{!isSharedSong&&!passiveSong?<Pressable accessibilityRole=\"button\"")],
   ['The music workspace displays only a known role or its read-only limitation',
-    workspace.includes('roleLabel={roleLabel}')&&
+    workspace.includes("roleLabel={privateRole==='owner'?undefined:roleLabel}")&&
     workspace.includes("'Rôle non vérifié'")&&
     workspace.includes("musicWorkspaceRoleLabel(shared.viewerRole)")&&
     shared.includes("'/v1/auth/me'")&&
