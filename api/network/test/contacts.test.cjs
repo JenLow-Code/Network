@@ -19,6 +19,7 @@ test('contact codes and consent: real SQLite, two accounts, privacy and cross-pr
  raw.exec(readFileSync(process.env.NETWORK_PREFERENCES_SQL,'utf8'));
  raw.exec(readFileSync(process.env.NETWORK_CONVERSATIONS_SQL,'utf8'));
  raw.exec(readFileSync(process.env.NETWORK_TALENT_COLLABORATION_SQL,'utf8'));
+ raw.exec(readFileSync(process.env.NETWORK_PUBLICATIONS_SQL,'utf8'));
  raw.exec("INSERT INTO net_profile_talents(id,profile_id,name,name_key,level,visibility) VALUES('tal1','nb','Piano','piano',3,'members'),('tal2','nb','Chant','chant',4,'private')");
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
@@ -67,7 +68,7 @@ test('contact codes and consent: real SQLite, two accounts, privacy and cross-pr
  assert.equal(full.talents[0].levelLabel,'Intermédiaire');
  assert.equal((await ok('GET','/api/users/bob','b')).profile.isSelf,true);
  assert.equal((await call('GET','/api/users','a')).status,404);
- assert.equal((await call('GET','/api/users/bob/publications','a')).status,404);
+ assert.deepEqual((await ok('GET','/api/users/bob/publications','a')).items,[]);
  const cc=await ok('POST','/api/me/contact-code','c');
  const second=await ok('POST','/api/contacts/requests','a',{code:cc.code},201);
  await ok('PATCH','/api/contacts/requests/'+second.request.id,'c',{decision:'decline'});
