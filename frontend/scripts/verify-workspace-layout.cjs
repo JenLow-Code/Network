@@ -101,7 +101,7 @@ const layoutRules=[
     'Discovery masonry must use the shared device class rather than local container width'],
   ['src/components/publication/PublicationGallery.tsx',/const columns = screen.desktop \? 4 : screen.tablet \? 3 : 2;/,
     'Discovery masonry must remain 4 columns desktop, 3 tablet, 2 phone'],
-  ['src/components/detail/DetailLayout.tsx',/const relatedWidth=Math.max\(0,Math.min\(/,
+  ['src/components/detail/DetailLayout.tsx',/const relatedWidth=width;/,
     'Related inspiration must use the full workspace reading width'],
   ['src/components/detail/DetailLayout.tsx',/layout="masonry"\s*flushEdges\s*contentWidth=\{relatedWidth\}/,
     'Related inspiration must reuse the same full-width masonry grid'],
@@ -356,7 +356,7 @@ const aspirationBranding=[
   ['src/i18n/locale.tsx', "dreamsNav: 'Aspirations'"],
   ['src/i18n/uiCopy.ts', "'Créer une aspiration'"],
   ['src/components/detail/PublicationPrimaryAction.tsx','Créer une aspiration inspirée'],
-  ['src/components/dream/PublicationSearchPicker.tsx', "'ASPIRATION'"],
+  ['src/components/dream/PublicationSearchPicker.tsx', '<PublicationTile'],
   ['src/domain/publication.ts', "'Rêve' | 'Initiation' | 'Croissance' | 'Témoignage'"],
 ];
 for(const [path,text] of aspirationBranding){
@@ -604,7 +604,7 @@ shortcutAssert.equal(languageLabel('pt-BR'),'PT (Br)');
 shortcutAssert.equal(languageLabel('Portugais'),'PT');
 shortcutAssert.equal(languageLabel('Klingon'),'Klingon');
 shortcutAssert.ok(read('src/components/talent/TranslationPair.tsx').includes("bidirectional?'swap-horizontal':'arrow-forward'"));
-for(const path of ['src/components/publication/PublicationGallery.tsx','src/components/detail/DetailHero.tsx','src/components/profile/PublicMemberProfileScreen.tsx'])shortcutAssert.ok(read(path).includes('<TranslationPair'));
+for(const path of ['src/components/publication/PublicationCard.tsx','src/components/detail/DetailHero.tsx','src/components/profile/PublicMemberProfileScreen.tsx'])shortcutAssert.ok(read(path).includes('<TranslationPair'));
 
 // Recommendation is an inline selector and an attachment, not a second message service.
 const recommendationSource=read('src/domain/talentRecommendation.ts');
@@ -623,3 +623,15 @@ const recommendationPicker=read('src/components/talent/TalentActions.tsx');
 shortcutAssert.ok(recommendationPicker.includes('recommendExpanded')&&recommendationPicker.includes("visible={mode==='collaboration'}")&&!recommendationPicker.includes("setMode('recommend')"));
 const recommendationChat=read('app/chat/[id].tsx');
 shortcutAssert.ok(recommendationChat.includes('<TalentRecommendationCard id={shared.id}')&&recommendationChat.includes('<TalentRecommendationCard id={recommendationId}')&&recommendationChat.includes('composeTalentRecommendation(input,recommendationId)'));
+
+// Shared publication rendering: Semence selects or previews the same card as Discovery.
+const pickerSource=read('src/components/dream/PublicationSearchPicker.tsx');
+const referenceSource=read('src/components/dream/SemencePublicationCover.tsx');
+const publicationCardSource=read('src/components/publication/PublicationCard.tsx');
+const detailSource=read('src/components/detail/DetailLayout.tsx');
+for(const [ok,message] of [
+  [pickerSource.includes('<PublicationTile')&&pickerSource.includes("kind:'select'"),'Semence picker must select the canonical publication card'],
+  [referenceSource.includes('<PublicationTile')&&referenceSource.includes("kind: 'preview'"),'Saved references must use the canonical publication card in preview mode'],
+  [publicationCardSource.includes('<BibleVerseCard')&&publicationCardSource.includes('<CassetteArtwork')&&publicationCardSource.includes('<DreamPhaseCard'),'Shared renderer must delegate to canonical type-specific components'],
+  [!detailSource.includes('maxWidth:760')&&detailSource.includes('setMeasuredWidth(event.nativeEvent.layout.width)'),'Publication detail must follow the actual shared canvas width'],
+])if(!ok){console.error(message);process.exitCode=1;}

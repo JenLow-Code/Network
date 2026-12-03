@@ -18,6 +18,7 @@ type Props = {
   width: number;
   variant: 'tile' | 'detail';
   onOpen?: () => void;
+  openLabel?: string;
   /** Discovery-only talent-match indication. Never inferred for other contexts. */
   forYou?: boolean;
 };
@@ -136,7 +137,7 @@ function PersonResourceTiles({ resources, width, compact, dark, onInspect }: {
  * Identical Dream phases in Discovery and the detail hero. The detail accordion
  * and reaction rail remain owned by DreamReferenceLayout and DetailLayout.
  */
-export function DreamPhaseCard({ item, width, variant, onOpen, forYou = false }: Props) {
+export function DreamPhaseCard({ item, width, variant, onOpen, openLabel, forYou = false }: Props) {
   const theme = useAppTheme();
   const [inspectedTalent, setInspectedTalent] = React.useState<PersonNeed | null>(null);
   const [inspectedImage, setInspectedImage] = React.useState<string | null>(null);
@@ -162,7 +163,7 @@ export function DreamPhaseCard({ item, width, variant, onOpen, forYou = false }:
   const neutral = dark ? '#282A2E' : '#F0EBE4';
   const base = { width, borderRadius: 0, overflow: 'hidden' as const };
   const withOpen = (content: React.ReactNode) => onOpen ? (
-    <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={'Voir l’aspiration : ' + item.title}>
+    <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={openLabel ?? ('Voir l’aspiration : ' + item.title)}>
       {content}
     </Pressable>
   ) : <View>{content}</View>;
