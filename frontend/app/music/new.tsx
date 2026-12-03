@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {musicLanguageOptions} from '@/domain/musicLanguages';
+import {musicLanguageOptions,searchMusicLanguages} from '@/domain/musicLanguages';
 import {MusicTitleInput} from '@/components/music/MusicTitleInput';
 import {MusicBibleReference} from '@/components/music/MusicBibleReference';
 import type {BiblePassage} from '@/domain/bibleLibrary';
@@ -34,6 +34,8 @@ export default function NewMusic(){
   const [biblePassage,setBiblePassage]=useState<BiblePassage>();
   const [language,setLanguage]=useState('Français');
   const [showLanguages,setShowLanguages]=useState(false);
+  const [languageQuery,setLanguageQuery]=useState('');
+  const filteredLanguages=searchMusicLanguages(languages,languageQuery);
   const [otherLanguage,setOtherLanguage]=useState(false);
   const [mode,setMode]=useState<StartMode>(params.mode==='upload'?'upload':'blank');
   const [fileName,setFileName]=useState('');
@@ -137,20 +139,20 @@ export default function NewMusic(){
         </View>
         <Ionicons name="add-circle-outline" color={pink} size={22}/>
       </Pressable>
+      <MusicBibleReference passage={biblePassage} onChange={setBiblePassage}/>
       <MusicTitleInput compact={compact} value={title} onChangeText={setTitle} maxLength={120}
         placeholder="Titre" accessibilityLabel="Titre du morceau"/>
-      <MusicBibleReference passage={biblePassage} onChange={setBiblePassage}/>
       <View style={{gap:7}}>
         <Text style={{color:theme.foreground,fontSize:12,fontWeight:'700'}}>Langue originale</Text>
         <Pressable accessibilityRole="button" accessibilityState={{expanded:showLanguages}}
-          onPress={()=>setShowLanguages(!showLanguages)}
+          onPress={()=>{setLanguageQuery('');setShowLanguages(!showLanguages);}}
           style={{...field,minHeight:44,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
           <Text style={{color:theme.foreground,fontSize:13}}>{language||'Choisir une langue'}</Text>
           <Ionicons name={showLanguages?'chevron-up':'chevron-down'} color={theme.muted} size={18}/>
         </Pressable>
-        {showLanguages?<ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{maxHeight:280,
+        {showLanguages?<View style={{gap:7}}><TextInput autoFocus value={languageQuery} onChangeText={setLanguageQuery} placeholder="Rechercher une langue" accessibilityLabel="Rechercher une langue" placeholderTextColor={theme.muted} style={field}/><ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{maxHeight:280,
           backgroundColor:theme.surface,borderRadius:12,padding:10,borderWidth:1,borderColor:theme.border}}>
-          {languages.map(value=><Pressable key={value}
+          {filteredLanguages.map(value=><Pressable key={value}
             onPress={()=>{setLanguage(value);setOtherLanguage(false);setShowLanguages(false);}}
             accessibilityRole="radio" accessibilityState={{checked:language===value}} style={{paddingHorizontal:12,paddingVertical:12,borderBottomWidth:1,borderColor:theme.border}}>
             <Text style={{color:language===value?pink:theme.foreground,fontSize:12}}>{value}</Text>
@@ -159,7 +161,7 @@ export default function NewMusic(){
             style={{padding:10,borderRadius:9,borderWidth:1,borderColor:theme.border}}>
             <Text style={{color:theme.foreground,fontSize:12}}>Autre…</Text>
           </Pressable>
-        </ScrollView>:null}
+        </ScrollView></View>:null}
         {otherLanguage?<TextInput value={language} onChangeText={setLanguage}
           placeholder="Langue du chant" placeholderTextColor={theme.muted} style={field}/>:null}
       </View>
