@@ -40,6 +40,10 @@ type AppState = {
   fireIds: string[];
   fireFolders: FireFolder[];
   fireBibleVerses: FireBibleVerse[];
+  prayerBibleVerses:FireBibleVerse[];
+  prayerBibleError:string|null;
+  saveBibleVerseToPrayer:(verse:FireBibleVerse)=>Promise<boolean>;
+  removeBibleVerseFromPrayer:(id:string)=>Promise<boolean>;
   saveBibleVerseToFire: (verse: FireBibleVerse, folderId?: string) => Promise<boolean>;
   removeBibleVerseFromFire: (verseId: string) => void;
   toggleFireFolderVerse: (folderId: string, verseId: string) => void;
@@ -98,6 +102,8 @@ function AccountProvider({children}:{children:React.ReactNode}){
   const profileAlive=useRef(true);
   useEffect(()=>{profileAlive.current=true;return()=>{profileAlive.current=false;};},[]);
   const [profileError,setProfileError]=useState<string|null>(null);
+  const [prayerBibleVerses,setPrayerBibleVerses]=useState<FireBibleVerse[]>([]);
+  const [prayerBibleError,setPrayerBibleError]=useState<string|null>(null);
   const [fireBibleVerses,setFireBibleVerses]=useState<FireBibleVerse[]>([]);
   const [firePublications,setFirePublications]=useState<Publication[]>([]);
   const [fireFolders,setFireFolders]=useState<FireFolder[]>([]);
@@ -135,6 +141,7 @@ function AccountProvider({children}:{children:React.ReactNode}){
       }).catch(()=>{if(active&&avatarRevision.current===revision)setAvatarError('Photo du profil indisponible.');});
     }).catch(()=>{if(active)setProfileError('Profil serveur indisponible.');});
     void api<{items:FireBibleVerse[]}>('/api/me/bible-bookmarks',{auth:'required'}).then(r=>{if(active)setFireBibleVerses(r.items);}).catch(()=>{});
+    void api<{items:FireBibleVerse[]}>('/api/me/bible-prayer-verses',{auth:'required'}).then(r=>{if(active){setPrayerBibleVerses(r.items);setPrayerBibleError(null);}}).catch(()=>{if(active)setPrayerBibleError('Versets de prière indisponibles.');});
     void loadFire().catch(()=>setFireError('Liste Fire indisponible.'));
     void loadPrayers().catch(()=>setPrayerError('Liste de prière indisponible.'));
     return()=>{active=false;};
@@ -152,6 +159,17 @@ function AccountProvider({children}:{children:React.ReactNode}){
     catch{if(domain==='fire'){setFireError('Synchronisation Fire indisponible.');setFireReady(false);}else{setPrayerError('Synchronisation des prières indisponible.');setPrayersReady(false);}failure('La confirmation du serveur n’a pas pu être obtenue.');}
     finally{setBusy(false);}
   };
+  const versePath=(destination:'fire'|'prayer')=>destination==='fire'?'/api/me/bible-bookmarks':'/api/me/bible-prayer-verses';
+  const updateVerses=(destination:'fire'|'prayer',items:FireBibleVerse[])=>{if(destination==='fire')setFireBibleVerses(items);else{setPrayerBibleVerses(items);setPrayerBibleError(null);}};
+  const saveVerse=async(destination:'fire'|'prayer',verse:FireBibleVerse)=>{try{
+    const [,edition,bookCode,chapter,number]=verse.id.split(':');if(edition!=='LSG1910')return false;
+    const r=await api<{items:FireBibleVerse[]}>(versePath(destination),{auth:'required',method:'POST',body:{bookCode,chapter:Number(chapter),verse:Number(number)}});
+    if(!profileAlive.current)return false;updateVerses(destination,r.items);return r.items.some(x=>x.id===verse.id);
+  }catch{return false;}};
+  const removeVerse=async(destination:'fire'|'prayer',id:string)=>{try{
+    const r=await api<{items:FireBibleVerse[]}>(versePath(destination),{auth:'required',method:'DELETE',body:{id}});
+    if(!profileAlive.current)return false;updateVerses(destination,r.items);return true;
+  }catch{failure('Le retrait du verset n’a pas été confirmé.');return false;}};
   const folderPath=(id:string)=>'/api/me/fire/folders/'+encode(id);
   const publicationPath=(id:string)=>'/api/publications/'+encode(id);
   const value:AppState={
@@ -198,7 +216,12 @@ function AccountProvider({children}:{children:React.ReactNode}){
     },
     rejectedContacts:[],rejectContact:unavailable,messages:[],send:unavailable,
     fireIds,fireFolders,firePublications,fireError,fireBibleVerses,
-    saveBibleVerseToFire:async verse=>{try{const [,edition,bookCode,chapter,number]=verse.id.split(':');if(edition!=='LSG1910')return false;const r=await api<{items:FireBibleVerse[]}>('/api/me/bible-bookmarks',{auth:'required',method:'POST',body:{bookCode,chapter:Number(chapter),verse:Number(number)}});if(!profileAlive.current)return false;setFireBibleVerses(r.items);return r.items.some(x=>x.id===verse.id);}catch{return false;}},removeBibleVerseFromFire:verseId=>{void api<{items:FireBibleVerse[]}>('/api/me/bible-bookmarks',{auth:'required',method:'DELETE',body:{id:verseId}}).then(r=>{if(profileAlive.current)setFireBibleVerses(r.items);}).catch(()=>failure('Le retrait du verset n’a pas été confirmé.'));},toggleFireFolderVerse:unavailable,
+    saveBibleVerseToFire:verse=>saveVerse('fire',verse),
+    removeBibleVerseFromFire:verseId=>{void removeVerse('fire',verseId);},
+    prayerBibleVerses,prayerBibleError,
+    saveBibleVerseToPrayer:verse=>saveVerse('prayer',verse),
+    removeBibleVerseFromPrayer:id=>removeVerse('prayer',id),
+    toggleFireFolderVerse:unavailable,
     createFireFolder:name=>{void mutate('fire','/api/me/fire/folders','POST',{name});},
     renameFireFolder:(id,name)=>{void mutate('fire',folderPath(id),'PATCH',{name});},
     deleteFireFolder:id=>{void mutate('fire',folderPath(id),'DELETE');},

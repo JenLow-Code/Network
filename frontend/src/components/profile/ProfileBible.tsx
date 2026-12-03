@@ -11,6 +11,7 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { useApp } from '@/context/AppContext';
 import { workspaceCanvas } from '@/theme/workspaceLayout';
 import {ProfileMarkedVerses,markedVerseLocation} from './ProfileMarkedVerses';
+import {AspirationNavIcon} from '@/icons/AspirationNavIcon';
 import BiblePassagePicker from '@/components/bible/BiblePassagePicker';
 import BibleSaveDestinationModal from '@/components/bible/BibleSaveDestinationModal';
 import {
@@ -18,7 +19,7 @@ import {
   type BiblePassage,
 } from '@/domain/bibleLibrary';
 
-type SavedTarget = {kind:'fire'|'dream'|'publication';id?:string};
+type SavedTarget = {kind:'fire'|'prayer'|'dream'|'publication';id?:string};
 
 export function BibleLibraryScreen(){
   const theme=useAppTheme();
@@ -84,6 +85,7 @@ export function BibleLibraryScreen(){
   const openSaved=()=>{
     if(!savedTarget)return;
     if(savedTarget.kind==='fire')router.push('/fire');
+    else if(savedTarget.kind==='prayer')router.push({pathname:'/profile',params:{section:'prayers'}});
     else if(savedTarget.kind==='publication')router.push({
       pathname:'/bible/[reference]',
       params:{reference:'publication',id:savedTarget.id||''},
@@ -191,12 +193,12 @@ export function BibleLibraryScreen(){
             style={{alignSelf:'flex-start',paddingVertical:4}}>
             <Text style={{fontSize:11,fontWeight:'700',color:'#D71D77'}}>
               {savedTarget.kind==='fire'?'Ouvrir ma liste Fire':
-                savedTarget.kind==='publication'?'Voir ma publication':'Ouvrir cette aspiration'}
+                savedTarget.kind==='prayer'?'Ouvrir mes prières':savedTarget.kind==='publication'?'Voir ma publication':'Ouvrir cette aspiration'}
             </Text>
           </Pressable>:null}
         </View>
         <View style={{flexDirection:'row',gap:8,alignItems:'center',flexWrap:'wrap'}}>
-          {([{icon:marked?'bookmark':'bookmark-outline',label:'Marquer le verset',action:()=>void mark(),disabled:marked||marking},{icon:'share-outline',label:'Partager le verset',action:share},{icon:'globe-outline',label:'Publier le verset',action:()=>openAction('publication')},{icon:'leaf-outline',label:'Ajouter à une aspiration',action:()=>openAction('dream')},{icon:'add-outline',label:'Ajouter à…',action:()=>openAction('all')}] as {icon:keyof typeof Ionicons.glyphMap;label:string;action:()=>void;disabled?:boolean}[]).map((action,i)=><Pressable key={action.label} onPress={action.action} disabled={action.disabled} accessibilityRole="button" accessibilityLabel={action.label} style={{width:i===4?undefined:42,height:42,paddingHorizontal:i===4?12:0,borderRadius:9,borderWidth:1,borderColor:i===4?theme.accent:theme.border,backgroundColor:i===4?theme.accent:theme.surface,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:6}}><Ionicons name={action.icon} size={19} color={i===4?'#fff':i===0?theme.accent:theme.foreground}/>{i===4?<Text style={{fontSize:12,fontWeight:'700',color:'#fff'}}>Ajouter à…</Text>:null}</Pressable>)}
+          {([{icon:marked?'bookmark':'bookmark-outline',label:'Marquer le verset',action:()=>void mark(),disabled:marked||marking},{icon:'share-outline',label:'Partager le verset',action:share},{icon:'globe-outline',label:'Publier le verset',action:()=>openAction('publication')},{icon:'leaf-outline',label:'Ajouter à une aspiration',action:()=>openAction('dream')},{icon:'add-outline',label:'Ajouter à…',action:()=>openAction('all')}] as {icon:keyof typeof Ionicons.glyphMap;label:string;action:()=>void;disabled?:boolean}[]).map((action,i)=><Pressable key={action.label} onPress={action.action} disabled={action.disabled} accessibilityRole="button" accessibilityLabel={action.label} style={{width:i===4?undefined:42,height:42,paddingHorizontal:i===4?12:0,borderRadius:9,borderWidth:1,borderColor:i===4?theme.accent:theme.border,backgroundColor:i===4?theme.accent:theme.surface,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:6}}>{i===3?<AspirationNavIcon size={21} color={theme.foreground}/>:<Ionicons name={action.icon} size={19} color={i===4?'#fff':i===0?theme.accent:theme.foreground}/>}{i===4?<Text style={{fontSize:12,fontWeight:'700',color:'#fff'}}>Ajouter à…</Text>:null}</Pressable>)}
         </View>
       </View>
     </View>:null}

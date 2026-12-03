@@ -80,7 +80,7 @@ export function DetailLayout({
           paddingBottom:40,
         }}
       >
-        <View style={{maxWidth:760,width:'100%',alignSelf:'center'}}>
+        <View style={{maxWidth:760,width:'100%',alignSelf:'center',zIndex:1000,overflow:'visible'}}>
           <DetailAuthorHeader item={item} flushToImage={isFloraison} previewOnly={previewOnly} />
         </View>
 

@@ -20,6 +20,7 @@ import {MusicLibrary} from '@/components/profile/ProfileMusic';
 import {Prayers} from '@/components/profile/ProfilePrayers';
 import {ProfileMarkedVerses} from '@/components/profile/ProfileMarkedVerses';
 import {Settings} from '@/components/profile/ProfileSettings';
+import {PrayerIcon} from '@/icons/PrayerIcon';
 import {personalFeatures} from '@/domain/personalShortcuts';
 import {openPersonalFeature} from '@/components/navigation/openPersonalFeature';
 
@@ -76,7 +77,7 @@ export default function Profile(){
               {personal.map(item=>{const unread=item.id==='notifications'?app.communication.feed.unread:item.id==='messages'?app.communication.messages.unread:0;return <Pressable key={item.id} onPress={()=>openPersonalFeature(item.id)} accessibilityRole="button" accessibilityLabel={item.title}
                 style={{width:Math.floor((contentWidth-(contentWidth>=850?20:10))/(contentWidth>=850?3:2)),minHeight:108,padding:12,borderWidth:1.6,borderStyle:'dashed',borderColor:item.color,borderRadius:12,backgroundColor:theme.surface,gap:8}}>
                 <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
-                  <View style={{width:38,height:38,borderRadius:11,backgroundColor:theme.background,justifyContent:'center',alignItems:'center'}}><Ionicons name={item.icon} size={21} color={item.color}/></View>
+                  <View style={{width:38,height:38,borderRadius:11,backgroundColor:theme.background,justifyContent:'center',alignItems:'center'}}>{item.id==='prayers'?<PrayerIcon size={21} color={item.color}/>:<Ionicons name={item.icon} size={21} color={item.color}/>}</View>
                   {unread>0?<View style={{backgroundColor:'#CB245C',borderRadius:10,minWidth:20,height:20,paddingHorizontal:5,alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:10,fontWeight:'700',color:'#fff'}}>{unread>99?'99+':unread}</Text></View>:<Ionicons name="chevron-forward-outline" size={17} color={theme.muted}/>}
                 </View>
                 <View style={{gap:4}}><Text style={{fontSize:14,fontWeight:'700',color:theme.foreground}}>{item.title}</Text><Text style={{fontSize:11,color:theme.muted}}>{item.subtitle}</Text></View>

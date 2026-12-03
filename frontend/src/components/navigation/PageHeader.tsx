@@ -19,7 +19,7 @@ export function PageHeader({ title, center, onBack, showFire = true, centerOverl
  const desktop=Platform.OS==='web'&&workspaceLayout(width).desktop;
  return (
   <View style={{minHeight:desktop?48:44,flexDirection:'row',alignItems:'center',
-    width:'100%',zIndex:4,position:'relative'}}>
+    width:'100%',zIndex:1000,position:'relative',overflow:'visible'}}>
    <Pressable
     onPress={onBack || (()=>router.canGoBack()?router.back():router.replace('/discover'))}
     accessibilityRole="button" accessibilityLabel="Retour"
