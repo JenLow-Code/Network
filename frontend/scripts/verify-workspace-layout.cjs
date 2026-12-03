@@ -40,7 +40,7 @@ const pages=[
   'src/components/dream/DreamHub.tsx',
   'src/components/detail/DetailLayout.tsx',
 ];
-const missing=pages.filter(path=>!/(workspaceCanvas|workspaceLayout)\(/.test(
+const missing=pages.filter(path=>!/(workspaceCanvas|workspaceLayout)\(|<DetailLayout\b/.test(
   readFileSync(join(base,path),'utf8'),
 ));
 if(missing.length){

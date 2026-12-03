@@ -110,7 +110,7 @@ export function BibleLibraryScreen(){
           <View style={{height:15,width:1,backgroundColor:theme.border}}/>
           <Text numberOfLines={1}
             style={{flex:1,minWidth:0,fontSize:12,color:theme.muted}}>
-            {BIBLE_EDITION}{busy?' · '+(progress??0)+' %':''}
+            {BIBLE_EDITION.replace(' 1910','')}{busy?' · '+(progress??0)+' %':''}
           </Text>
           <Pressable onPress={()=>setShowMarked(v=>!v)} accessibilityRole="button" accessibilityLabel="Mes versets marqués" accessibilityState={{expanded:showMarked}} style={{width:36,height:36,borderRadius:9,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface,alignItems:'center',justifyContent:'center'}}><Ionicons name={showMarked?'bookmark':'bookmark-outline'} size={19} color={theme.accent}/></Pressable>
           <Pressable onPress={download} disabled={busy||complete||checkingDownload}
@@ -196,7 +196,7 @@ export function BibleLibraryScreen(){
           </Pressable>:null}
         </View>
         <View style={{flexDirection:'row',gap:8,alignItems:'center',flexWrap:'wrap'}}>
-          {([{icon:marked?'bookmark':'bookmark-outline',label:'Marquer le verset',action:()=>void mark(),disabled:marked||marking},{icon:'share-outline',label:'Partager le verset',action:share},{icon:'globe-outline',label:'Publier le verset',action:()=>openAction('publication')},{icon:'leaf-outline',label:'Ajouter à une aspiration',action:()=>openAction('dream')},{icon:'add-outline',label:'Ajouter à…',action:()=>openAction('all')}] as {icon:keyof typeof Ionicons.glyphMap;label:string;action:()=>void;disabled?:boolean}[]).map((action,i)=><Pressable key={action.label} onPress={action.action} disabled={action.disabled} accessibilityRole="button" accessibilityLabel={action.label} style={{width:42,height:42,borderRadius:9,borderWidth:1,borderColor:i===4?theme.accent:theme.border,backgroundColor:i===4?theme.accent:theme.surface,alignItems:'center',justifyContent:'center'}}><Ionicons name={action.icon} size={19} color={i===4?'#fff':i===0?theme.accent:theme.foreground}/></Pressable>)}
+          {([{icon:marked?'bookmark':'bookmark-outline',label:'Marquer le verset',action:()=>void mark(),disabled:marked||marking},{icon:'share-outline',label:'Partager le verset',action:share},{icon:'globe-outline',label:'Publier le verset',action:()=>openAction('publication')},{icon:'leaf-outline',label:'Ajouter à une aspiration',action:()=>openAction('dream')},{icon:'add-outline',label:'Ajouter à…',action:()=>openAction('all')}] as {icon:keyof typeof Ionicons.glyphMap;label:string;action:()=>void;disabled?:boolean}[]).map((action,i)=><Pressable key={action.label} onPress={action.action} disabled={action.disabled} accessibilityRole="button" accessibilityLabel={action.label} style={{width:i===4?undefined:42,height:42,paddingHorizontal:i===4?12:0,borderRadius:9,borderWidth:1,borderColor:i===4?theme.accent:theme.border,backgroundColor:i===4?theme.accent:theme.surface,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:6}}><Ionicons name={action.icon} size={19} color={i===4?'#fff':i===0?theme.accent:theme.foreground}/>{i===4?<Text style={{fontSize:12,fontWeight:'700',color:'#fff'}}>Ajouter à…</Text>:null}</Pressable>)}
         </View>
       </View>
     </View>:null}
