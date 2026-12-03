@@ -11,6 +11,8 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { useApp } from '@/context/AppContext';
 import { workspaceCanvas } from '@/theme/workspaceLayout';
 import {ProfileMarkedVerses,markedVerseLocation} from './ProfileMarkedVerses';
+import {PrayerIcon} from '@/icons/PrayerIcon';
+import {AspirationNavIcon} from '@/icons/AspirationNavIcon';
 import BiblePassagePicker from '@/components/bible/BiblePassagePicker';
 import BibleSaveDestinationModal from '@/components/bible/BibleSaveDestinationModal';
 import {
@@ -18,14 +20,14 @@ import {
   type BiblePassage,
 } from '@/domain/bibleLibrary';
 
-type SavedTarget = {kind:'fire'|'dream'|'publication';id?:string};
+type SavedTarget = {kind:'fire'|'prayer'|'dream'|'publication';id?:string};
 
 export function BibleLibraryScreen(){
   const theme=useAppTheme();
   const {width,height}=useWindowDimensions();
   const compact=width<720;
   const [complete,setComplete]=useState(false);
-  const {fireBibleVerses,saveBibleVerseToFire}=useApp();
+  const {markedBibleVerses,fireBibleVerses,prayerBibleVerses,saveBibleBookmark,saveBibleVerseToFire,saveBibleVerseToPrayer}=useApp();
   const params=useLocalSearchParams<{book?:string;chapter?:string;verse?:string}>();
   const book=BIBLE_BOOKS.find(([code])=>code===params.book)?.[0];
   const chapter=Number(params.chapter),verse=Number(params.verse);
@@ -37,9 +39,9 @@ export function BibleLibraryScreen(){
   const [selected,setSelected]=useState<BiblePassage|null>(null);
   const [notice,setNotice]=useState('');
   const [saveOpen,setSaveOpen]=useState(false);
-  const [saveMode,setSaveMode]=useState<'all'|'dream'|'publication'>('all');
+  const [saveMode,setSaveMode]=useState<'dream'|'publication'>('dream');
   const [showMarked,setShowMarked]=useState(false),[marking,setMarking]=useState(false);
-  const openAction=(mode:'all'|'dream'|'publication')=>{setSaveMode(mode);setSaveOpen(true);};
+  const openAction=(mode:'dream'|'publication')=>{setSaveMode(mode);setSaveOpen(true);};
   const [savedTarget,setSavedTarget]=useState<SavedTarget|null>(null);
 
   useEffect(()=>{
@@ -66,12 +68,14 @@ export function BibleLibraryScreen(){
     }finally{setBusy(false);setProgress(null);}
   };
   const selectedId=selected?'bible:'+BIBLE_EDITION_CODE+':'+selected.bookCode+':'+selected.chapter+':'+selected.verse:'';
-  const marked=fireBibleVerses.some(item=>item.id===selectedId);
-  const mark=async()=>{
-    if(!selected||marked||marking)return;
-    setMarking(true);const ok=await saveBibleVerseToFire({id:selectedId,reference:bibleReference(selected),edition:BIBLE_EDITION,text:selected.text,addedAt:new Date().toISOString()});
+  const marked=markedBibleVerses.some(item=>item.id===selectedId);
+  const onFire=fireBibleVerses.some(item=>item.id===selectedId);
+  const praying=prayerBibleVerses.some(item=>item.id===selectedId);
+  const savePersonal=async(kind:'bookmark'|'fire'|'prayer')=>{
+    if(!selected||marking||(kind==='bookmark'?marked:kind==='fire'?onFire:praying))return;
+    setMarking(true);const ok=await (kind==='bookmark'?saveBibleBookmark:kind==='fire'?saveBibleVerseToFire:saveBibleVerseToPrayer)({id:selectedId,reference:bibleReference(selected),edition:BIBLE_EDITION,text:selected.text,addedAt:new Date().toISOString()});
     setMarking(false);if(!ok){setNotice('Enregistrement non confirmé. Réessaie.');return;}
-    setNotice('Verset marqué : retrouve-le dans Ma Bible sur ton profil et dans ta liste Fire.');setSavedTarget(null);
+    setNotice(kind==='bookmark'?'Verset marqué.':kind==='fire'?'Verset ajouté à ma liste Fire.':'Verset ajouté à mes prières.');setSavedTarget(kind==='bookmark'?null:{kind});
   };
   const share=()=>{
     if(!selected)return;
@@ -84,6 +88,7 @@ export function BibleLibraryScreen(){
   const openSaved=()=>{
     if(!savedTarget)return;
     if(savedTarget.kind==='fire')router.push('/fire');
+    else if(savedTarget.kind==='prayer')router.push({pathname:'/profile',params:{section:'prayers'}});
     else if(savedTarget.kind==='publication')router.push({
       pathname:'/bible/[reference]',
       params:{reference:'publication',id:savedTarget.id||''},
@@ -191,12 +196,12 @@ export function BibleLibraryScreen(){
             style={{alignSelf:'flex-start',paddingVertical:4}}>
             <Text style={{fontSize:11,fontWeight:'700',color:'#D71D77'}}>
               {savedTarget.kind==='fire'?'Ouvrir ma liste Fire':
-                savedTarget.kind==='publication'?'Voir ma publication':'Ouvrir cette aspiration'}
+                savedTarget.kind==='prayer'?'Ouvrir mes prières':savedTarget.kind==='publication'?'Voir ma publication':'Ouvrir cette aspiration'}
             </Text>
           </Pressable>:null}
         </View>
         <View style={{flexDirection:'row',gap:8,alignItems:'center',flexWrap:'wrap'}}>
-          {([{icon:marked?'bookmark':'bookmark-outline',label:'Marquer le verset',action:()=>void mark(),disabled:marked||marking},{icon:'share-outline',label:'Partager le verset',action:share},{icon:'globe-outline',label:'Publier le verset',action:()=>openAction('publication')},{icon:'leaf-outline',label:'Ajouter à une aspiration',action:()=>openAction('dream')},{icon:'add-outline',label:'Ajouter à…',action:()=>openAction('all')}] as {icon:keyof typeof Ionicons.glyphMap;label:string;action:()=>void;disabled?:boolean}[]).map((action,i)=><Pressable key={action.label} onPress={action.action} disabled={action.disabled} accessibilityRole="button" accessibilityLabel={action.label} style={{width:i===4?undefined:42,height:42,paddingHorizontal:i===4?12:0,borderRadius:9,borderWidth:1,borderColor:i===4?theme.accent:theme.border,backgroundColor:i===4?theme.accent:theme.surface,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:6}}><Ionicons name={action.icon} size={19} color={i===4?'#fff':i===0?theme.accent:theme.foreground}/>{i===4?<Text style={{fontSize:12,fontWeight:'700',color:'#fff'}}>Ajouter à…</Text>:null}</Pressable>)}
+          {([{icon:marked?'bookmark':'bookmark-outline',label:'Marquer le verset',action:()=>void savePersonal('bookmark'),disabled:marked||marking},{icon:'share-outline',label:'Partager le verset',action:share},{icon:'globe-outline',label:'Publier le verset',action:()=>openAction('publication')},{icon:onFire?'flame':'flame-outline',label:'Ajouter à ma liste Fire',action:()=>void savePersonal('fire'),disabled:onFire||marking},{icon:'heart-outline',label:'Ajouter à mes prières',action:()=>void savePersonal('prayer'),disabled:praying||marking},{icon:'add-outline',label:'Ajouter à…',action:()=>openAction('dream')}] as {icon:keyof typeof Ionicons.glyphMap;label:string;action:()=>void;disabled?:boolean}[]).map((action,i)=><Pressable key={action.label} onPress={action.action} disabled={action.disabled} accessibilityRole="button" accessibilityLabel={action.label} style={{width:i===5?undefined:42,height:42,paddingHorizontal:i===5?12:0,borderRadius:9,borderWidth:1,borderColor:i===5?theme.accent:theme.border,backgroundColor:i===5?theme.accent:theme.surface,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:6}}>{i===4?<PrayerIcon size={21} color={theme.foreground} active={praying}/>:i===5?<AspirationNavIcon size={21} color='#fff'/>:<Ionicons name={action.icon} size={19} color={(i===0&&marked)||(i===3&&onFire)?theme.accent:theme.foreground}/>}{i===5?<Text style={{fontSize:12,fontWeight:'700',color:'#fff'}}>Ajouter à…</Text>:null}</Pressable>)}
         </View>
       </View>
     </View>:null}

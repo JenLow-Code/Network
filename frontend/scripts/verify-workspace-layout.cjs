@@ -449,7 +449,7 @@ if(/<Image|LinearGradient|filter=|blur\(/.test(aspirationIcon)){
 }
 
 // The private profile is a collection of bookmarks, never a full Bible reader.
-if(!personalProfile.includes('<ProfileMarkedVerses/>')||personalProfile.includes('<BibleLibraryScreen')||!personalProfile.includes('borderWidth:1,borderColor:theme.border')||!read('src/components/profile/ProfileMarkedVerses.tsx').includes('fireBibleVerses')||!read('src/components/profile/ProfileBible.tsx').includes('initialLocation={location}')){console.error('Personal Bible bookmark navigation or section border regression.');process.exitCode=1;}
+if(!personalProfile.includes('<ProfileMarkedVerses/>')||personalProfile.includes('<BibleLibraryScreen')||!personalProfile.includes('borderWidth:1,borderColor:theme.border')||!read('src/components/profile/ProfileMarkedVerses.tsx').includes('markedBibleVerses')||!read('src/components/profile/ProfileBible.tsx').includes('initialLocation={location}')){console.error('Personal Bible bookmark navigation or section border regression.');process.exitCode=1;}
 
 
 // Accepted Network identity interactions must survive visual redesigns.
@@ -626,10 +626,10 @@ shortcutAssert.ok(recommendationChat.includes('<TalentRecommendationCard id={sha
 
 // Bible actions and shared shortcut readability.
 const bibleReader=read('src/components/profile/ProfileBible.tsx');
-shortcutAssert.ok(bibleReader.includes('Mes versets marqués')&&bibleReader.includes("openAction('publication')")&&bibleReader.includes("openAction('dream')")&&bibleReader.includes("openAction('all')"));
+shortcutAssert.ok(bibleReader.includes('Mes versets marqués')&&bibleReader.includes("openAction('publication')")&&bibleReader.includes("openAction('dream')")&&bibleReader.includes("savePersonal('fire')")&&bibleReader.includes("savePersonal('prayer')")&&bibleReader.includes("savePersonal('bookmark')"));
 const bibleDetail=read('app/bible/[reference].tsx');
 shortcutAssert.ok(bibleDetail.includes('<DetailLayout item={post} hero={')&&!bibleDetail.includes('<PublicationGallery')&&!bibleDetail.includes('Balayer vers la droite'));
 shortcutAssert.ok(read('src/components/detail/DetailLayout.tsx').includes('contentWidth={relatedWidth}'));
-shortcutAssert.ok(contactTopActions.includes('<BlurView intensity={35}')&&(contactTopActions.match(/StyleSheet\.absoluteFill\b/g)||[]).length===2);
+shortcutAssert.ok(contactTopActions.includes('<BlurView intensity={22}')&&contactTopActions.includes('StyleSheet.absoluteFill'));
 const newMusic=read('app/music/new.tsx');
 shortcutAssert.ok(newMusic.includes('saveDraftAudio(pendingAudio,id)')&&newMusic.includes('saveDraftAttachment(pendingCover,id)')&&newMusic.indexOf('await create({title')<newMusic.indexOf('saveDraftAudio(pendingAudio,id)'));

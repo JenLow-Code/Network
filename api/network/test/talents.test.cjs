@@ -14,7 +14,7 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  INSERT INTO users VALUES('a','alice','Alice','active'),('b','bob','Bob','active');
  INSERT INTO product_profiles VALUES('na','a','network','active'),('nb','b','network','active');
  INSERT INTO net_identity_profiles(id,user_id,handle,display_name) VALUES('na','a','alice','Alice'),('nb','b','bob','Bob');
- `);raw.exec(migration);raw.exec(readFileSync(process.env.NETWORK_CONTACT_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_PUBLICATIONS_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_BIBLE_BOOKMARKS_SQL,'utf8'));
+ `);raw.exec(migration);raw.exec(readFileSync(process.env.NETWORK_CONTACT_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_PUBLICATIONS_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_BIBLE_BOOKMARKS_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_BIBLE_PRAYERS_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_BIBLE_FIRE_SQL,'utf8'));
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
   const token=r.headers.get('authorization');
@@ -76,6 +76,23 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
   await response('DELETE','/api/me/bible-bookmarks','b',{id:mark.items[0].id});
   assert.equal((await response('GET','/api/me/bible-bookmarks','a')).items.length,1);
   assert.equal((await response('DELETE','/api/me/bible-bookmarks','a',{id:mark.items[0].id})).items.length,0);
+  const fire=await response('POST','/api/me/bible-fire-verses','a',{bookCode:'Gen',chapter:1,verse:1});
+  assert.equal(fire.items[0].id,'bible:LSG1910:Gen:1:1');
+  assert.equal((await response('GET','/api/me/bible-bookmarks','a')).items.length,0);
+  assert.equal((await response('GET','/api/me/bible-fire-verses','b')).items.length,0);
+  assert.equal((await response('GET','/api/me/bible-prayer-verses','a')).items.length,0);
+  await response('DELETE','/api/me/bible-fire-verses','b',{id:fire.items[0].id});
+  assert.equal((await response('GET','/api/me/bible-fire-verses','a')).items.length,1);
+  await response('DELETE','/api/me/bible-fire-verses','a',{id:fire.items[0].id});
+  assert.equal((await response('GET','/api/me/bible-fire-verses','a')).items.length,0);
+  const prayer=await response('POST','/api/me/bible-prayer-verses','a',{bookCode:'Gen',chapter:1,verse:1});
+  assert.equal(prayer.items[0].id,'bible:LSG1910:Gen:1:1');
+  assert.equal((await response('GET','/api/me/bible-bookmarks','a')).items.length,0);
+  assert.equal((await response('GET','/api/me/bible-prayer-verses','b')).items.length,0);
+  await response('DELETE','/api/me/bible-prayer-verses','b',{id:prayer.items[0].id});
+  assert.equal((await response('GET','/api/me/bible-prayer-verses','a')).items.length,1);
+  await response('DELETE','/api/me/bible-prayer-verses','a',{id:prayer.items[0].id});
+  assert.equal((await response('GET','/api/me/bible-prayer-verses','a')).items.length,0);
   const b=await response('POST','/api/bible/posts','a',{editionCode:'LSG1910',bookCode:'Gen',chapter:1,startVerse:1,endVerse:1,visibility:'public'},201);
   assert.equal((await response('GET','/api/publications/'+b.item.id,'b')).chapter.verses[0].number,1);
   assert.equal((await discovery('b','?type=bible')).items[0].id,b.item.id);

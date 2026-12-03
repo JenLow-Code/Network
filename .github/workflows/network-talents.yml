@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: JenLow-Code/core
-          ref: 4541b6ef082f400ab10e579050e464f5d7004a7e
+          ref: e420cf1c157fcba130c360165c424b2ec8040104
           path: .core
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -35,3 +35,5 @@ jobs:
           NETWORK_TALENT_RECOMMENDATION_SQL: ${{ github.workspace }}/.core/database/network/0006_talent_recommendation_notifications.sql
           NETWORK_PUBLICATIONS_SQL: ${{ github.workspace }}/.core/database/network/0008_publication_catalog.sql
           NETWORK_BIBLE_BOOKMARKS_SQL: ${{ github.workspace }}/.core/database/network/0009_bible_bookmarks.sql
+          NETWORK_BIBLE_PRAYERS_SQL: ${{ github.workspace }}/.core/database/network/0010_bible_prayer_verses.sql
+          NETWORK_BIBLE_FIRE_SQL: ${{ github.workspace }}/.core/database/network/0011_bible_fire_verses.sql

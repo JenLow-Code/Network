@@ -62,6 +62,7 @@ export function DetailAuthorHeader({ item, flushToImage = false, previewOnly = f
 
 const styles = StyleSheet.create({
   header: {
+    position:'relative',zIndex:1000,overflow:'visible',
     minHeight: 66,
     flexDirection: 'row',
     alignItems: 'center',
