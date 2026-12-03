@@ -26,3 +26,10 @@ These rules apply to every human or AI contributor, every feature, correction an
 A person can find the responsible file quickly, understand what owns the behavior, change it once and see the expected effect everywhere. No new duplication or unapproved width/design divergence; no silent change of business rules, permissions or data. Relevant checks are green or the missing verification is stated. The code is easier to maintain than before. If a necessary exception exists, explain why and how it is contained.
 
 Apply these rules across JenLow products through their own repository instructions and shared Core contracts; do not assume authority to alter other products or deployment settings without scope.
+
+## User acceptance testing and task feedback
+- Every user-facing test task must have a stable ID, a concise objective, any necessary prerequisites, reproducible steps, and the expected result.
+- Present exactly four mutually exclusive test statuses: **Open** (not yet tested, default), **Failed** (actual behavior does not match the expected result), **Passed** (expected behavior verified by the tester), and **Blocked** (cannot execute or finish because of a dependency, access issue or other obstacle).
+- Provide an independent free-text **Feedback** field for every test, regardless of status. Preserve feedback and record actual results or blockers when supplied. Feedback is not a fifth status.
+- Prefer an interactive single-choice status selector with a feedback field per test in ChatGPT, and equivalent status and feedback properties when maintaining a Notion test tracker. Include a way to submit the results together. When interactive controls are unavailable, provide the same four choices and a copyable result format: Test ID | Status | Feedback.
+- Never mark an untested item Passed based solely on implementation or automated checks. Preserve user-reported statuses, update the existing test record rather than appending a duplicate report, and reopen only the affected cases for retesting after a fix while retaining their prior feedback/history.
