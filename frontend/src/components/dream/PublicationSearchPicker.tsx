@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Image, Pressable, Text, TextInput, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { Pressable, Text, TextInput, View } from 'react-native';
+import { PublicationTile } from '@/components/publication/PublicationCard';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDiscovery } from '@/lib/api/hooks';
@@ -15,6 +15,8 @@ export default function PublicationSearchPicker({selectedId,onSelect,onManual,on
 }){
  const theme=useAppTheme();
  const [search,setSearch]=useState('');
+ const [gridWidth,setGridWidth]=useState(0);
+ const tileWidth=Math.max(0,Math.floor((gridWidth-8)/2));
  const discovery=useDiscovery({q:search.trim(),includeMine:true});
  return <View style={{gap:11}}>
    <View style={{flexDirection:'row',alignItems:'center',gap:8,
@@ -31,38 +33,12 @@ export default function PublicationSearchPicker({selectedId,onSelect,onManual,on
    <Text style={{fontSize:11,lineHeight:18,color:theme.muted}}>
      Choisis une publication dans les résultats. Pour une personne, utilise le type « Profil ».
    </Text>
-   <View style={{flexDirection:'row',flexWrap:'wrap',
-     justifyContent:'space-between',alignItems:'flex-start',gap:8}}>
-     {(discovery.state==='ready'?discovery.items:[]).map((item,index)=>
-       <Pressable key={item.id} onPress={()=>onSelect(item)}
-         accessibilityRole="button" accessibilityLabel={'Sélectionner '+item.title}
-         style={{width:'48.5%',borderRadius:11,overflow:'hidden',
-           backgroundColor:item.type==='dream'?'#606260':'#68646A',
-           height:175,justifyContent:'flex-end'}}>
-         {item.image?<Image source={{uri:item.image}}
-           resizeMode="cover" style={{position:'absolute',left:0,right:0,
-             top:0,bottom:0,width:'100%',height:'100%'}}/>:null}
-         <Svg pointerEvents="none" width="100%" height="100%"
-           style={{position:'absolute',top:0,left:0,right:0,bottom:0}}>
-           <Defs>
-             <LinearGradient id={'pub-pick-'+index} x1="0%" y1="0%" x2="0%" y2="100%">
-               <Stop offset="0%" stopColor="#080808" stopOpacity={0.04}/>
-               <Stop offset="48%" stopColor="#080808" stopOpacity={0.30}/>
-               <Stop offset="100%" stopColor="#080808" stopOpacity={0.86}/>
-             </LinearGradient>
-           </Defs>
-           <Rect width="100%" height="100%" fill={'url(#pub-pick-'+index+')'}/>
-         </Svg>
-         <View style={{padding:12,gap:5}}>
-           <Text numberOfLines={1} style={{fontSize:9,fontWeight:'700',
-             letterSpacing:1,color:'#ECE5E3'}}>
-             {item.type==='dream'?'ASPIRATION':item.type==='music'?'MUSIQUE':
-               item.type==='bible'?'BIBLE':'TALENT'}
-           </Text>
-           <Text numberOfLines={3} style={{fontSize:14,fontWeight:'700',
-             lineHeight:19,color:'#FFFFFF'}}>{item.title}</Text>
-         </View>
-       </Pressable>)}
+   <View onLayout={event=>setGridWidth(event.nativeEvent.layout.width)}
+     style={{flexDirection:'row',flexWrap:'wrap',
+       justifyContent:'space-between',alignItems:'flex-start',gap:8}}>
+     {tileWidth>0&&(discovery.state==='ready'?discovery.items:[]).map(item=>
+       <PublicationTile key={item.id} item={item} width={tileWidth}
+         interaction={{kind:'select',onSelect}} />)}
    </View>
    {discovery.state==='loading'?<Text style={{fontSize:12,color:theme.muted}}>
      Recherche en cours…

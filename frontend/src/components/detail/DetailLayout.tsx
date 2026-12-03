@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -48,11 +48,12 @@ export function DetailLayout({
   const { width: screenWidth } = useWindowDimensions();
   const ws=workspaceLayout(screenWidth);
   const visibleWidth=Math.max(0,screenWidth-(ws.desktop?236:0));
-  const width=Math.min(760,Math.max(0,visibleWidth-2*ws.gutter));
-  // Related inspiration belongs to Discovery's grid language, not the
-  // narrower publication reading column.
-  const relatedWidth=Math.max(0,Math.min(
+  const [measuredWidth,setMeasuredWidth]=useState(0);
+  // All detail content shares the page canvas, including the related grid.
+  const fallbackWidth=Math.max(0,Math.min(
     ws.maxWidth??visibleWidth,visibleWidth)-ws.contentGutter-ws.gutter);
+  const width=measuredWidth||fallbackWidth;
+  const relatedWidth=width;
   useEffect(()=>{
     // A publication must open at its beginning, not inherit Discovery scroll.
     if(Platform.OS==='web'&&typeof window!=='undefined')window.scrollTo(0,0);
@@ -77,11 +78,12 @@ export function DetailLayout({
           paddingBottom:40,
         }}
       >
-        <View style={{maxWidth:760,width:'100%',alignSelf:'center'}}>
+        <View onLayout={event=>setMeasuredWidth(event.nativeEvent.layout.width)}
+          style={{width:'100%',alignSelf:'center'}}>
           <DetailAuthorHeader item={item} flushToImage={isFloraison} previewOnly={previewOnly} />
         </View>
 
-        <View style={{maxWidth:760,width:'100%',alignSelf:'center',
+        <View style={{width:'100%',alignSelf:'center',
           paddingHorizontal:16}}>
           <View style={{ position: 'relative', marginHorizontal: isFloraison ? -16 : 0 }}>
           <DetailHero item={item} width={coverWidth} height={heroHeight} onMusicPress={onCoverPress} musicPlaying={musicPlaying} />
