@@ -38,7 +38,9 @@ export default function Notifications(){
        else if(n.type==='talent_collaboration_accepted'&&n.talentPublicationId)router.push({pathname:'/person/[name]',params:{name:n.talentPublicationId}});
        else if(n.type==='talent_recommended'&&n.conversationId)router.push({pathname:'/chat/[id]',params:{id:n.conversationId}});
        else if(n.type==='music_invited')router.push('/music-hub');
+       else if(n.type==='aspiration_need_recommended'&&n.recommendedProfileHandle)router.push({pathname:'/member/[name]',params:{name:n.recommendedProfileHandle}});
        else if(n.category==='aspirations'&&n.aspirationId)router.push({pathname:'/my-dream/[id]',params:{id:n.aspirationId}});
+       else if(n.category==='aspirations'&&n.aspirationPublicationId)router.push({pathname:'/dream/[id]',params:{id:n.aspirationPublicationId}});
      }
    }catch{setError('Action non confirmée. Réessaie.');void refreshFeed();}
    finally{lock.current=false;setBusy(null);}

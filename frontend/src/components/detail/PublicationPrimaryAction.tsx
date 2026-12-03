@@ -8,7 +8,8 @@ import { useDreams } from '@/domain/dreamRepository';
 import { api } from '@/lib/api/client';
 import { TalentActions } from '@/components/talent/TalentActions';
 
-type Need = { id:string; title: string; description?: string };
+type Need = { id:string; title: string; description?: string; category?:string };
+type Candidate={id:string;handle:string;displayName:string};
 
 /** One purposeful action per publication, separate from Fire / Prayer / Share. */
 export function PublicationPrimaryAction({ item }: { item: Publication }) {
@@ -16,12 +17,15 @@ export function PublicationPrimaryAction({ item }: { item: Publication }) {
   const [choosingNeed, setChoosingNeed] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [selectedNeed,setSelectedNeed]=useState<Need|null>(null);
+  const [mode,setMode]=useState<'help'|'recommend'>('help');
+  const [candidates,setCandidates]=useState<Candidate[]>([]);
+  const [candidate,setCandidate]=useState<Candidate|null>(null);
   const [message,setMessage]=useState('');
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState('');
   const [encouraged,setEncouraged]=useState(false);
   const needs:Need[]=item.type==='dream'?(item.resources||[]).flatMap(r=>
-    !r.confirmed&&r.category!=='financial'&&r.id?[{id:r.id,title:r.title,description:r.description}]:[]):[];
+    !r.confirmed&&r.category!=='financial'&&r.id?[{id:r.id,title:r.title,description:r.description,category:r.category}]:[]):[];
   useEffect(()=>{
     let live=true;setNotice('');setEncouraged(false);
     if(item.type==='dream'&&item.phase==='Croissance'&&!item.isOwner)
@@ -29,11 +33,20 @@ export function PublicationPrimaryAction({ item }: { item: Publication }) {
         .then(r=>{if(live)setEncouraged(r.encouraged);}).catch(()=>{});
     return()=>{live=false;};
   },[item.id,item.type,item.type==='dream'?item.phase:null]);
+  const openContribution=async(next:'help'|'recommend')=>{
+    setMode(next);setSelectedNeed(null);setCandidate(null);setCandidates([]);setMessage('');setNotice('');setChoosingNeed(true);
+    if(next==='recommend'){
+      setBusy(true);
+      try{const r=await api<{items:Candidate[]}>('/api/publications/'+encodeURIComponent(item.id)+'/recommendation-candidates',{auth:'required'});setCandidates(r.items);}
+      catch{setNotice('Impossible de charger les contacts disponibles.');}
+      finally{setBusy(false);}
+    }
+  };
   const sendHelp=async()=>{
-    if(!selectedNeed||busy)return;setBusy(true);setNotice('');
+    if(!selectedNeed||busy||(mode==='recommend'&&!candidate))return;setBusy(true);setNotice('');
     try{
-      await api('/api/publications/'+encodeURIComponent(item.id)+'/help',{auth:'required',method:'POST',body:{needId:selectedNeed.id,message:message.trim()}});
-      setChoosingNeed(false);setSelectedNeed(null);setMessage('');setNotice('Proposition envoyée.');
+      await api('/api/publications/'+encodeURIComponent(item.id)+(mode==='recommend'?'/recommendation':'/help'),{auth:'required',method:'POST',body:{needId:selectedNeed.id,message:message.trim(),...(mode==='recommend'?{handle:candidate!.handle}:{})}});
+      setChoosingNeed(false);setSelectedNeed(null);setCandidate(null);setMessage('');setNotice(mode==='recommend'?'Recommandation envoyée.':'Proposition envoyée.');
     }catch{setNotice('La proposition n’a pas été confirmée. Réessaie.');}
     finally{setBusy(false);}
   };
@@ -66,19 +79,19 @@ export function PublicationPrimaryAction({ item }: { item: Publication }) {
         <View style={styles.overlay}>
           <View style={[styles.dialog, { backgroundColor: theme.surface }]}>
             <View style={styles.dialogHeader}>
-              <Text style={[styles.heading, { color: theme.foreground }]}>Comment peux-tu contribuer ?</Text>
+              <Text style={[styles.heading, { color: theme.foreground }]}>{mode==='recommend'?'Recommander un talent':'Comment peux-tu contribuer ?'}</Text>
               <Pressable onPress={() => setChoosingNeed(false)} accessibilityLabel="Fermer">
                 <Ionicons name="close" size={22} color={theme.foreground} />
               </Pressable>
             </View>
             <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 20 }}>
-              Choisis un besoin pour proposer ton aide.
+              {mode==='recommend'?'Choisis un besoin et une personne de ton cercle.':'Choisis un besoin pour proposer ton aide.'}
             </Text>
-            {needs.map((need, index) => (
+            {needs.filter(need=>mode==='help'||need.category==='person').map((need, index) => (
               <Pressable
                 key={need.title + '-' + index}
                 accessibilityRole="button"
-                disabled={busy} onPress={() => {setSelectedNeed(need);setNotice('');}}
+                disabled={busy} onPress={() => {setSelectedNeed(need);setCandidate(null);setNotice('');}}
                 style={[styles.need, { borderColor: theme.border }]}
               >
                 <View style={{ flex: 1, gap: 4 }}>
@@ -90,9 +103,15 @@ export function PublicationPrimaryAction({ item }: { item: Publication }) {
             ))}
             {selectedNeed?<View style={{gap:10}}>
               <Text style={{color:theme.foreground,fontWeight:'600'}}>{selectedNeed.title}</Text>
+              {mode==='recommend'?<View style={{gap:6}}>
+                {candidates.map(person=><Pressable key={person.id} disabled={busy} accessibilityRole="button" accessibilityState={{selected:candidate?.id===person.id}} onPress={()=>setCandidate(person)} style={{padding:11,borderWidth:1,borderRadius:8,borderColor:candidate?.id===person.id?'#CB245C':theme.border}}>
+                  <Text style={{color:theme.foreground,fontWeight:'600'}}>{person.displayName}</Text>
+                </Pressable>)}
+                {!busy&&!candidates.length?<Text style={{color:theme.muted,fontSize:12}}>Aucun contact visible à recommander.</Text>:null}
+              </View>:null}
               <TextInput value={message} onChangeText={setMessage} maxLength={500} multiline editable={!busy} placeholder="Message facultatif" placeholderTextColor={theme.muted} style={{color:theme.foreground,minHeight:65,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:10}}/>
-              <Pressable disabled={busy} accessibilityRole="button" onPress={()=>void sendHelp()} style={{backgroundColor:'#CB245C',borderRadius:9,padding:13,alignItems:'center'}}>
-                <Text style={{color:'#FFFFFF',fontWeight:'700'}}>Envoyer la proposition</Text>
+              <Pressable disabled={busy||(mode==='recommend'&&!candidate)} accessibilityRole="button" onPress={()=>void sendHelp()} style={{backgroundColor:'#CB245C',borderRadius:9,padding:13,alignItems:'center'}}>
+                <Text style={{color:'#FFFFFF',fontWeight:'700'}}>{mode==='recommend'?'Envoyer la recommandation':'Envoyer la proposition'}</Text>
               </Pressable>
             </View>:null}
             {!!notice?<Text accessibilityRole="alert" style={{color:theme.accent,fontSize:12}}>{notice}</Text>:null}
@@ -123,7 +142,7 @@ export function PublicationPrimaryAction({ item }: { item: Publication }) {
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
-      onPress={['Ajouter à mon aspiration','Partager ce verset','Créer une aspiration inspirée','Collaborer sur ce morceau','Je peux aider','Encourager cette aspiration'].includes(label) ? onPress : () => setUnavailable(true)}
+      onPress={['Ajouter à mon aspiration','Partager ce verset','Créer une aspiration inspirée','Collaborer sur ce morceau','Je peux aider','Je connais quelqu’un qui pourrait aider','Encourager cette aspiration'].includes(label) ? onPress : () => setUnavailable(true)}
       style={[
         styles.action,
         styles.fullAction,
@@ -147,8 +166,8 @@ export function PublicationPrimaryAction({ item }: { item: Publication }) {
 
   if (item.type === 'dream') {
     if (item.phase === 'Initiation') return controls(
-      button('Je peux aider', () => {setSelectedNeed(null);setMessage('');setNotice('');setChoosingNeed(true);},false,undefined,busy||!needs.length||item.isOwner===true),
-      button('Je connais quelqu’un qui pourrait aider', () => contact(undefined, true), true, 'people-outline'),
+      button('Je peux aider', () => void openContribution('help'),false,undefined,busy||!needs.length||item.isOwner===true),
+      button('Je connais quelqu’un qui pourrait aider', () => void openContribution('recommend'), true, 'people-outline',busy||!needs.some(n=>n.category==='person')||item.isOwner===true),
     );
 
     if (item.phase === 'Croissance') return controls(

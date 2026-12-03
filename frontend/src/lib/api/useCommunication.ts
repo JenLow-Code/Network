@@ -3,7 +3,7 @@ import {AppState,Platform} from 'react-native';
 import {api} from '@/lib/api/client';
 import {isRetiredFixture} from '@/lib/api/realRecords';
 import {defaultShortcuts,isShortcutPair,type ShortcutPair,type NotificationCategory} from '@/domain/personalShortcuts';
-export type NetworkNotification={id:string;type:string;category:NotificationCategory;sourceId:string;title:string;body:string;createdAt:string;read:boolean;actionable:boolean;relationStatus?:string|null;message?:string|null;talentPublicationId?:string|null;conversationId?:string|null;aspirationId?:string|null;actor?:{name:string;handle?:string|null;avatarUrl?:string|null}};
+export type NetworkNotification={id:string;type:string;category:NotificationCategory;sourceId:string;title:string;body:string;createdAt:string;read:boolean;actionable:boolean;relationStatus?:string|null;message?:string|null;talentPublicationId?:string|null;conversationId?:string|null;aspirationId?:string|null;aspirationPublicationId?:string|null;recommendedProfileHandle?:string|null;actor?:{name:string;handle?:string|null;avatarUrl?:string|null}};
 type Preferences={shortcuts:ShortcutPair;alerts:Record<NotificationCategory,boolean>};
 type Feed={items:NetworkNotification[];unread:number};
 export type NetworkConversation={id:string;type:string;title?:string|null;members?:{id:string;displayName?:string;avatarUrl?:string|null;isDemo?:boolean}[];lastMessage?:{preview?:string|null;sentAt?:string|null}|null;lastActivityAt?:string|null;unread:number};

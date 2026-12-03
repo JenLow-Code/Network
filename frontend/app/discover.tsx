@@ -46,7 +46,7 @@ export default function Discover() {
   // Android browser chrome can change the visual viewport independently of
   // useWindowDimensions. Measure the actual gallery container instead.
   const [galleryWidth,setGalleryWidth]=useState(0);
-  const params = useLocalSearchParams<{ filter?: string }>();
+  const params = useLocalSearchParams<{ filter?: string;q?:string }>();
   // A new page visit gets its own order; filtering and pagination keep it stable.
   const [shuffleSeed] = useState(() => Math.floor(Math.random() * 0x100000000));
 
@@ -62,7 +62,8 @@ export default function Discover() {
     f==='Aspirations'?tr('dreamsFilter'):
     f==='Musique'?tr('musicFilter'):
     f==='Bible'?tr('bibleFilter'):'Talents';
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(typeof params.q==='string'?params.q:'');
+  useEffect(()=>{if(typeof params.q==='string')setQuery(params.q);},[params.q]);
   const { email } = useApp();
   const [savedTalents, setSavedTalents] = useState<SavedTalent[]>([]);
   const [talentsLoaded, setTalentsLoaded] = useState(false);

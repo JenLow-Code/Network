@@ -418,7 +418,7 @@ export default function DreamExperience({
           <Ionicons name="add" size={26} color={category==='person'?'#D71D77':category==='financial'?'#86A73B':'#387D9F'}/>
         </Pressable>:null}
       </View>
-      {category==='person' ? <Pressable onPress={()=>router.push('/discover?filter=Talents')}>
+      {category==='person' ? <Pressable onPress={()=>{const missing=resources.filter(r=>r.category==='person'&&!isNeedFound(r));router.push({pathname:'/discover',params:{filter:'Talents',...(missing.length===1?{q:missing[0].title}:{})}});}}>
        <Text style={{color:pink,fontSize:12,marginTop:5}}>Trouver des talents sur JenLow ↗</Text>
      </Pressable> : category==='practical' ?
      <Pressable accessibilityRole="link" onPress={()=>void Linking.openURL('https://jenlow-tools.patatas-bravas.chatgpt.site/')}>
