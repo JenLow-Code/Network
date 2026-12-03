@@ -16,7 +16,7 @@ import {isRetiredFixture} from './realRecords';
 
 type Media = { url: string | null } | null;
 type Author = { id: string; handle: string; displayName: string; avatarUrl: string | null; church: string | null; isDemo: boolean };
-type Need = { label: string; category: string; requiredLevelLabel: string | null; confirmed: boolean; illustration: string | null; description: string | null; isRequired: boolean };
+type Need = { id?:string|null; sourceLanguage?:string|null; targetLanguage?:string|null; amount?:number|null; label: string; category: string; requiredLevelLabel: string | null; confirmed: boolean; illustration: string | null; description: string | null; isRequired: boolean };
 
 export type ApiFeedItem = {
   id: string;
@@ -98,6 +98,7 @@ export function toPublication(item: ApiFeedItem): Publication | null {
         ...base(item),
         type: 'dream',
         dreamId: item.dreamId,
+        isOwner: item.viewer?.isOwner === true,
         title: item.title ?? '',
         phase: PHASE[item.phase],
         phaseDate: (item.phase === 'germination' ? item.startedAt :
@@ -112,6 +113,7 @@ export function toPublication(item: ApiFeedItem): Publication | null {
         goalDate: item.goalDate ?? undefined,
         galleryImages: (item.gallery ?? []).map(g => g.url).filter((u): u is string => !!u),
         resources: needs.map(n => ({
+          id:n.id??undefined,sourceLanguage:n.sourceLanguage??undefined,targetLanguage:n.targetLanguage??undefined,amount:n.amount??undefined,
           title: n.label,
           confirmed: n.confirmed,
           category: n.category === 'financial' ? 'financial' : n.category === 'person' ? 'person' : 'practical',

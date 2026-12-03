@@ -1,26 +1,48 @@
-import React, { useState } from 'react';
-import { Modal, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Modal, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import type { Publication } from '@/domain/publication';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDreams } from '@/domain/dreamRepository';
+import { api } from '@/lib/api/client';
 import { TalentActions } from '@/components/talent/TalentActions';
 
-type Need = { title: string; description?: string };
+type Need = { id:string; title: string; description?: string };
 
 /** One purposeful action per publication, separate from Fire / Prayer / Share. */
 export function PublicationPrimaryAction({ item }: { item: Publication }) {
   const theme = useAppTheme();
   const [choosingNeed, setChoosingNeed] = useState(false);
-  const needs: Need[] = item.type !== 'dream' ? [] : item.resources?.length
-    ? item.resources
-      .filter(resource => !resource.confirmed && resource.category !== 'financial')
-      .map(resource => ({ title: resource.title, description: resource.description }))
-    : item.needs
-      .filter(title => !(item.resolvedNeeds || []).includes(title))
-      .map(title => ({ title }));
-
+  const [unavailable, setUnavailable] = useState(false);
+  const [selectedNeed,setSelectedNeed]=useState<Need|null>(null);
+  const [message,setMessage]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState('');
+  const [encouraged,setEncouraged]=useState(false);
+  const needs:Need[]=item.type==='dream'?(item.resources||[]).flatMap(r=>
+    !r.confirmed&&r.category!=='financial'&&r.id?[{id:r.id,title:r.title,description:r.description}]:[]):[];
+  useEffect(()=>{
+    let live=true;setNotice('');setEncouraged(false);
+    if(item.type==='dream'&&item.phase==='Croissance'&&!item.isOwner)
+      void api<{encouraged:boolean}>('/api/publications/'+encodeURIComponent(item.id)+'/encouragement',{auth:'required'})
+        .then(r=>{if(live)setEncouraged(r.encouraged);}).catch(()=>{});
+    return()=>{live=false;};
+  },[item.id,item.type,item.type==='dream'?item.phase:null]);
+  const sendHelp=async()=>{
+    if(!selectedNeed||busy)return;setBusy(true);setNotice('');
+    try{
+      await api('/api/publications/'+encodeURIComponent(item.id)+'/help',{auth:'required',method:'POST',body:{needId:selectedNeed.id,message:message.trim()}});
+      setChoosingNeed(false);setSelectedNeed(null);setMessage('');setNotice('Proposition envoyée.');
+    }catch{setNotice('La proposition n’a pas été confirmée. Réessaie.');}
+    finally{setBusy(false);}
+  };
+  const encourage=async()=>{
+    if(busy||encouraged)return;setBusy(true);setNotice('');
+    try{const r=await api<{encouraged:boolean}>('/api/publications/'+encodeURIComponent(item.id)+'/encouragement',{auth:'required',method:'POST'});if(!r.encouraged)throw Error();setEncouraged(true);}
+    catch{setNotice('L’encouragement n’a pas été confirmé. Réessaie.');}
+    finally{setBusy(false);}
+  };
   // Semence's intentional-link interaction is integrated into its cover.
   if (item.type === 'dream' && item.phase === 'Rêve') return null;
 
@@ -50,13 +72,13 @@ export function PublicationPrimaryAction({ item }: { item: Publication }) {
               </Pressable>
             </View>
             <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 20 }}>
-              Choisis un besoin pour préparer un message au porteur de l’aspiration.
+              Choisis un besoin pour proposer ton aide.
             </Text>
             {needs.map((need, index) => (
               <Pressable
                 key={need.title + '-' + index}
                 accessibilityRole="button"
-                onPress={() => contact(need.title)}
+                disabled={busy} onPress={() => {setSelectedNeed(need);setNotice('');}}
                 style={[styles.need, { borderColor: theme.border }]}
               >
                 <View style={{ flex: 1, gap: 4 }}>
@@ -66,15 +88,19 @@ export function PublicationPrimaryAction({ item }: { item: Publication }) {
                 <Ionicons name="arrow-forward" size={18} color={theme.foreground} />
               </Pressable>
             ))}
-            <Text style={{ color: theme.muted, fontSize: 11, lineHeight: 17, marginTop: 8 }}>
-              Les messages entre membres sont encore en mode démo ; aucune proposition n’est envoyée à une autre personne.
-            </Text>
+            {selectedNeed?<View style={{gap:10}}>
+              <Text style={{color:theme.foreground,fontWeight:'600'}}>{selectedNeed.title}</Text>
+              <TextInput value={message} onChangeText={setMessage} maxLength={500} multiline editable={!busy} placeholder="Message facultatif" placeholderTextColor={theme.muted} style={{color:theme.foreground,minHeight:65,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:10}}/>
+              <Pressable disabled={busy} accessibilityRole="button" onPress={()=>void sendHelp()} style={{backgroundColor:'#CB245C',borderRadius:9,padding:13,alignItems:'center'}}>
+                <Text style={{color:'#FFFFFF',fontWeight:'700'}}>Envoyer la proposition</Text>
+              </Pressable>
+            </View>:null}
+            {!!notice?<Text accessibilityRole="alert" style={{color:theme.accent,fontSize:12}}>{notice}</Text>:null}
           </View>
         </View>
       </Modal>
   );
 
-  const [unavailable, setUnavailable] = useState(false);
   const unavailablePopup = (
     <Modal transparent animationType="fade" visible={unavailable} onRequestClose={() => setUnavailable(false)}>
       <View style={styles.overlay}>
@@ -92,13 +118,12 @@ export function PublicationPrimaryAction({ item }: { item: Publication }) {
       </View>
     </Modal>
   );
-  const button = (label: string, onPress: () => void, secondary = false, glyph?: keyof typeof Ionicons.glyphMap) => (
+  const button = (label: string, onPress: () => void, secondary = false, glyph?: keyof typeof Ionicons.glyphMap, disabled=false) => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      // Only native sharing and local dream creation are functional in beta;
-      // other actions must never imply a real message or collaboration was sent.
-      onPress={label === 'Ajouter à mon aspiration' || label === 'Partager ce verset' || label === 'Créer une aspiration inspirée' || label === 'Collaborer sur ce morceau' ? onPress : () => setUnavailable(true)}
+      disabled={disabled}
+      onPress={['Ajouter à mon aspiration','Partager ce verset','Créer une aspiration inspirée','Collaborer sur ce morceau','Je peux aider','Encourager cette aspiration'].includes(label) ? onPress : () => setUnavailable(true)}
       style={[
         styles.action,
         styles.fullAction,
@@ -114,6 +139,7 @@ export function PublicationPrimaryAction({ item }: { item: Publication }) {
   const controls = (...buttons: React.ReactNode[]) => (
     <View style={{ paddingTop: 7, gap: 8 }}>
       {buttons}
+      {!choosingNeed&&!!notice?<Text accessibilityRole="alert" style={{color:theme.accent,fontSize:12}}>{notice}</Text>:null}
       {needDialog}
       {unavailablePopup}
     </View>
@@ -121,13 +147,12 @@ export function PublicationPrimaryAction({ item }: { item: Publication }) {
 
   if (item.type === 'dream') {
     if (item.phase === 'Initiation') return controls(
-      button('Je peux aider', () => needs.length ? setChoosingNeed(true) : contact()),
+      button('Je peux aider', () => {setSelectedNeed(null);setMessage('');setNotice('');setChoosingNeed(true);},false,undefined,busy||!needs.length||item.isOwner===true),
       button('Je connais quelqu’un qui pourrait aider', () => contact(undefined, true), true, 'people-outline'),
     );
 
     if (item.phase === 'Croissance') return controls(
-      button('Encourager cette aspiration', () => contact(undefined, false,
-        'Bonjour ' + item.author + ', je voulais vous encourager dans la croissance de votre aspiration « ' + item.title + ' » !')),
+      button(encouraged?'Encouragement envoyé':'Encourager cette aspiration', () => void encourage(),false,undefined,busy||encouraged||item.isOwner===true),
     );
 
     if (item.phase === 'Témoignage') return controls(

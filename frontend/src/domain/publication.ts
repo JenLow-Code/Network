@@ -31,6 +31,7 @@ export type DreamPublication = PublicationBase & {
   phaseDate?: string;
   /** Dream aggregate id (the publication id is `id`). */
   dreamId?: string;
+  isOwner?: boolean;
   summary: string;
   needs: string[];
   motivation?: string;
@@ -38,7 +39,11 @@ export type DreamPublication = PublicationBase & {
   logs?: string[];
   galleryImages?: string[];
   resources?: {
+    id?: string;
     title: string;
+    sourceLanguage?: string;
+    targetLanguage?: string;
+    amount?: number;
     confirmed: boolean;
     /** Distinguishes actual people from equipment/venues and future financial resources. */
     category?: 'person' | 'practical' | 'financial';
