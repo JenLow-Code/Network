@@ -630,6 +630,6 @@ shortcutAssert.ok(bibleReader.includes('Mes versets marqués')&&bibleReader.incl
 const bibleDetail=read('app/bible/[reference].tsx');
 shortcutAssert.ok(bibleDetail.includes('<DetailLayout item={post} hero={')&&!bibleDetail.includes('<PublicationGallery')&&!bibleDetail.includes('Balayer vers la droite'));
 shortcutAssert.ok(read('src/components/detail/DetailLayout.tsx').includes('contentWidth={relatedWidth}'));
-shortcutAssert.ok(contactTopActions.includes('<BlurView intensity={35}')&&contactTopActions.includes('StyleSheet.absoluteFillObject'));
+shortcutAssert.ok(contactTopActions.includes('<BlurView intensity={35}')&&(contactTopActions.match(/StyleSheet\.absoluteFill\b/g)||[]).length===2);
 const newMusic=read('app/music/new.tsx');
 shortcutAssert.ok(newMusic.includes('saveDraftAudio(pendingAudio,id)')&&newMusic.includes('saveDraftAttachment(pendingCover,id)')&&newMusic.indexOf('await create({title')<newMusic.indexOf('saveDraftAudio(pendingAudio,id)'));
