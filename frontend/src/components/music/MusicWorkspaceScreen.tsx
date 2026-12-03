@@ -10,7 +10,7 @@ import { MusicCreateExperience } from '@/components/music/MusicCreateExperience'
 import { MusicCollaborateExperience } from '@/components/music/MusicCollaborateExperience';
 import { MusicWorkspaceTabs } from '@/components/music/MusicWorkspaceTabs';
 import { musicNextState, makeWorkingVersion, makeWorkingTrack, changeWorkingVersion } from '@/domain/musicNext';
-import {isPublishableMusicRecording} from '@/domain/musicPublishing';
+import {hasArrangedRecording} from '@/domain/musicPublishing';
 import {isMidiSource,renderMidiSource} from '@/domain/musicMidiAudio';
 import { useAppTheme } from '@/theme/AppTheme';
 import { workspaceLayout } from '@/theme/workspaceLayout';
@@ -54,7 +54,7 @@ export function MusicWorkspaceScreen({project,update,tab,intent,error,showEditor
     ? musicWorkspaceRoleLabel(shared.viewerRole)
     : 'Rôle non vérifié';
   const music=musicNextState(project);
-  const canPublish=music.versions.some(v=>v.tracks.some(t=>project.files.some(f=>f.id===t.sourceFileId&&isPublishableMusicRecording(f))));
+  const canPublish=hasArrangedRecording(music.versions,project.files);
   const version=music.versions.find(v=>v.id===music.activeVersionId)||music.versions[0];
   const addFromCapture=async(file:MusicProjectFile,forceNew=false)=>{
     if(shared||addingRef.current)return;

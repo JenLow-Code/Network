@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {musicLanguageOptions} from '@/domain/musicLanguages';
+import {musicLanguageOptions,searchMusicLanguages} from '@/domain/musicLanguages';
 import {MusicTitleInput} from '@/components/music/MusicTitleInput';
 import {MusicBibleReference} from '@/components/music/MusicBibleReference';
 import type {BiblePassage} from '@/domain/bibleLibrary';
@@ -35,8 +35,7 @@ export default function NewMusic(){
   const [language,setLanguage]=useState('Français');
   const [showLanguages,setShowLanguages]=useState(false);
   const [languageQuery,setLanguageQuery]=useState('');
-  const normalize=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr');
-  const filteredLanguages=languages.filter(value=>normalize(value).includes(normalize(languageQuery.trim())));
+  const filteredLanguages=searchMusicLanguages(languages,languageQuery);
   const [otherLanguage,setOtherLanguage]=useState(false);
   const [mode,setMode]=useState<StartMode>(params.mode==='upload'?'upload':'blank');
   const [fileName,setFileName]=useState('');

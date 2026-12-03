@@ -20,3 +20,11 @@ export function musicLanguageOptions():string[]{
     !FEATURED.some(f=>f.toLocaleLowerCase('fr')===label.toLocaleLowerCase('fr')))
     .sort((a,b)=>a.localeCompare(b,'fr'))];
 }
+
+/** Accent-insensitive type-ahead search, prioritizing the first letters. */
+export function searchMusicLanguages(options:string[],query:string):string[]{
+ const norm=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr');
+ const q=norm(query.trim());if(!q)return options;
+ const prefix=options.filter(value=>norm(value).startsWith(q));
+ return [...prefix,...options.filter(value=>!norm(value).startsWith(q)&&norm(value).includes(q))];
+}
