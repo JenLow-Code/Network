@@ -1,4 +1,4 @@
-import { musicLanguageOptions,searchMusicLanguages } from '@/domain/musicLanguages';
+import {MusicLanguageField} from '@/components/music/MusicLanguageField';
 import React, { useEffect, useState } from 'react';
 import {MusicTitleInput} from '@/components/music/MusicTitleInput';
 import {MusicBibleReference} from '@/components/music/MusicBibleReference';
@@ -19,7 +19,6 @@ import type { MusicAudioMarker } from '@/domain/musicWorkspace';
 
 type StartMode='blank'|'upload'|'record'|'link';
 const pink='#CB245C';
-const languages=musicLanguageOptions();
 
 export default function NewMusic(){
   const theme=useAppTheme();
@@ -33,10 +32,6 @@ export default function NewMusic(){
   const [title,setTitle]=useState('');
   const [biblePassage,setBiblePassage]=useState<BiblePassage>();
   const [language,setLanguage]=useState('Français');
-  const [showLanguages,setShowLanguages]=useState(false);
-  const [languageQuery,setLanguageQuery]=useState('');
-  const filteredLanguages=searchMusicLanguages(languages,languageQuery);
-  const [otherLanguage,setOtherLanguage]=useState(false);
   const [mode,setMode]=useState<StartMode>(params.mode==='upload'?'upload':params.mode==='link'?'link':'blank');
   const [fileName,setFileName]=useState('');
   const [audioId,setAudioId]=useState('');
@@ -120,50 +115,22 @@ export default function NewMusic(){
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{
       ...workspaceCanvas(width),paddingTop:12,paddingBottom:95,gap:17}}>
       <PageHeader onBack={()=>router.replace('/music-hub')} title="Un nouveau morceau"/>
-      <Pressable onPress={selectCover} disabled={busy||coverBusy} accessibilityRole="button" accessibilityState={{disabled:busy||coverBusy}}
-        accessibilityLabel={coverPreview?'Changer la pochette':'Ajouter une pochette'}
-        style={{flexDirection:'row',gap:13,alignItems:'center',paddingVertical:4}}>
-        <View style={{width:92,height:92,borderRadius:16,overflow:'hidden',
-          backgroundColor:theme.dark?'#3D3039':'#F5E8ED',justifyContent:'center',alignItems:'center'}}>
-          {coverPreview?<Image source={{uri:coverPreview}} style={{width:'100%',height:'100%'}}
-            resizeMode="cover"/>:<Ionicons name="image-outline" color={pink} size={28}/>}
+      <View style={{flexDirection:'row',gap:13,alignItems:'center',paddingVertical:4}}>
+        <Pressable onPress={selectCover} disabled={busy||coverBusy} accessibilityRole="button" accessibilityLabel={coverPreview?'Changer la pochette':'Ajouter une pochette'}
+          style={{width:92,height:92,borderRadius:16,overflow:'hidden',backgroundColor:theme.dark?'#3D3039':'#F5E8ED',justifyContent:'center',alignItems:'center'}}>
+          {coverPreview?<Image source={{uri:coverPreview}} style={{width:'100%',height:'100%'}} resizeMode="cover"/>:<Ionicons name="image-outline" color={pink} size={28}/>}
+        </Pressable>
+        <View style={{flex:1,minWidth:0,gap:5,alignSelf:'stretch',justifyContent:'center'}}>
+          <Pressable onPress={selectCover} disabled={busy||coverBusy} accessibilityRole="button" style={{minHeight:38,flexDirection:'row',alignItems:'center',gap:8}}>
+            <Text style={{flex:1,color:theme.foreground,fontSize:13,fontWeight:'700'}}>{coverBusy?'Enregistrement de l’image…':coverPreview?'Changer la pochette':'Ajouter une pochette'}</Text>
+            <Ionicons name="add-circle-outline" color={pink} size={22}/>
+          </Pressable>
+          <MusicBibleReference compactAction passage={biblePassage} onChange={setBiblePassage}/>
         </View>
-        <View style={{flex:1,gap:5}}>
-          <Text style={{color:theme.foreground,fontSize:13,fontWeight:'700'}}>
-            {coverPreview?'Changer la pochette':'Ajouter une pochette'}
-          </Text>
-          <Text style={{color:theme.muted,fontSize:11,lineHeight:18}}>
-            {coverBusy?'Enregistrement de l’image…':'Choisir une image'}
-          </Text>
-        </View>
-        <Ionicons name="add-circle-outline" color={pink} size={22}/>
-      </Pressable>
-      <MusicBibleReference passage={biblePassage} onChange={setBiblePassage}/>
+      </View>
       <MusicTitleInput compact={compact} value={title} onChangeText={setTitle} maxLength={120}
         placeholder="Titre" accessibilityLabel="Titre du morceau"/>
-      <View style={{gap:7}}>
-        <Text style={{color:theme.foreground,fontSize:12,fontWeight:'700'}}>Langue originale</Text>
-        <Pressable accessibilityRole="button" accessibilityState={{expanded:showLanguages}}
-          onPress={()=>{setLanguageQuery('');setShowLanguages(!showLanguages);}}
-          style={{...field,minHeight:44,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
-          <Text style={{color:theme.foreground,fontSize:13}}>{language||'Choisir une langue'}</Text>
-          <Ionicons name={showLanguages?'chevron-up':'chevron-down'} color={theme.muted} size={18}/>
-        </Pressable>
-        {showLanguages?<View style={{gap:7}}><TextInput autoFocus value={languageQuery} onChangeText={setLanguageQuery} placeholder="Rechercher une langue" accessibilityLabel="Rechercher une langue" placeholderTextColor={theme.muted} style={field}/><ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{maxHeight:280,
-          backgroundColor:theme.surface,borderRadius:12,padding:10,borderWidth:1,borderColor:theme.border}}>
-          {filteredLanguages.map(value=><Pressable key={value}
-            onPress={()=>{setLanguage(value);setOtherLanguage(false);setShowLanguages(false);}}
-            accessibilityRole="radio" accessibilityState={{checked:language===value}} style={{paddingHorizontal:12,paddingVertical:12,borderBottomWidth:1,borderColor:theme.border}}>
-            <Text style={{color:language===value?pink:theme.foreground,fontSize:12}}>{value}</Text>
-          </Pressable>)}
-          <Pressable onPress={()=>{setLanguage('');setOtherLanguage(true);setShowLanguages(false);}}
-            style={{padding:10,borderRadius:9,borderWidth:1,borderColor:theme.border}}>
-            <Text style={{color:theme.foreground,fontSize:12}}>Autre…</Text>
-          </Pressable>
-        </ScrollView></View>:null}
-        {otherLanguage?<TextInput value={language} onChangeText={setLanguage}
-          placeholder="Langue du chant" placeholderTextColor={theme.muted} style={field}/>:null}
-      </View>
+      <MusicLanguageField value={language} onChange={setLanguage} disabled={busy}/>
       <View style={{gap:8}}>
         <Text style={{color:theme.foreground,fontSize:12,fontWeight:'700'}}>Commencer avec</Text>
         <View style={{gap:9}}>

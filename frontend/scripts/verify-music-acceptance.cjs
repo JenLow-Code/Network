@@ -5,9 +5,16 @@ function load(name){
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  const m={exports:{}};new Function('module','exports','require',js)(m,m.exports,require);return m.exports;
 }
-const {musicLanguageOptions,searchMusicLanguages}=load('musicLanguages');
+const {musicLanguageOptions,searchMusicLanguages,uniqueMusicLanguage,musicLanguageDisplay}=load('musicLanguages');
 const languages=musicLanguageOptions();
-assert.ok(languages.length>180);
+assert.equal(languages.length,184);
+assert.ok(languages.every(label=>!/^[a-z]{2}$/i.test(label)));
+assert.equal(musicLanguageDisplay('ve'),'venda');
+assert.equal(musicLanguageDisplay('vo'),'volapük');
+assert.equal(uniqueMusicLanguage(languages,'vietnam'),'vietnamien');
+assert.equal(uniqueMusicLanguage(languages,'v'),undefined);
+assert.equal(uniqueMusicLanguage(languages,'anglais'),'English');
+assert.equal(uniqueMusicLanguage(languages,'français'),'Français');
 assert.ok(searchMusicLanguages(languages,'jap').some(v=>v==='japonais'));
 assert.ok(searchMusicLanguages(languages,'esp').includes('Español'));
 assert.deepEqual(searchMusicLanguages(['Français','Anglais','Éwé','Japonais'],'e'),['Éwé','Français'].filter(v=>v==='Éwé'));
