@@ -183,8 +183,8 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
   }
   if(segments[4]==='members'){
     if(method==='GET'&&segments.length===5){
-      const members=await db.prepare("SELECT n.id AS profileId,n.display_name AS displayName,n.handle,'owner' AS role,'accepted' AS status,'' AS id FROM net_music_workspaces w JOIN net_identity_profiles n ON n.id=w.owner_profile_id WHERE w.id=? UNION ALL SELECT n.id AS profileId,n.display_name AS displayName,n.handle,m.role,m.status,m.id FROM net_music_memberships m JOIN net_identity_profiles n ON n.id=m.profile_id WHERE m.workspace_id=? AND (m.status='accepted' OR (?=1 AND m.status='pending')) ORDER BY role").bind(id,id,canManage(row.role)?1:0).all<Obj>();
-      return Response.json({members:members.results,role:row.role});
+      const members=await db.prepare("SELECT n.id AS profileId,n.display_name AS displayName,n.handle,CASE WHEN n.id=? OR n.profile_visibility<>'private' THEN a.image ELSE NULL END AS avatarUrl,'owner' AS role,'accepted' AS status,'' AS id FROM net_music_workspaces w JOIN net_identity_profiles n ON n.id=w.owner_profile_id LEFT JOIN net_profile_avatars a ON a.profile_id=n.id WHERE w.id=? UNION ALL SELECT n.id AS profileId,n.display_name AS displayName,n.handle,CASE WHEN n.id=? OR n.profile_visibility<>'private' THEN a.image ELSE NULL END AS avatarUrl,m.role,m.status,m.id FROM net_music_memberships m JOIN net_identity_profiles n ON n.id=m.profile_id LEFT JOIN net_profile_avatars a ON a.profile_id=n.id WHERE m.workspace_id=? AND (m.status='accepted' OR (?=1 AND m.status='pending')) ORDER BY role").bind(viewer,id,viewer,id,canManage(row.role)?1:0).all<Obj>();
+      return Response.json({members:members.results.map(m=>({...m,self:m.profileId===viewer})),role:row.role});
     }
     if(!canManage(row.role))return fail(403,'music_manage_forbidden');
     if(method==='POST'&&segments.length===5){

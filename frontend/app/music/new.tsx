@@ -1,3 +1,4 @@
+import { musicLanguageOptions } from '@/domain/musicLanguages';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,7 +16,7 @@ import type { MusicAudioMarker } from '@/domain/musicWorkspace';
 
 type StartMode='blank'|'upload'|'record';
 const pink='#CB245C';
-const languages=['Français','Português','English','Deutsch','Español','Italiano'];
+const languages=musicLanguageOptions();
 
 export default function NewMusic(){
   const theme=useAppTheme();
@@ -151,19 +152,18 @@ export default function NewMusic(){
           <Text style={{color:theme.foreground,fontSize:13}}>{language||'Choisir une langue'}</Text>
           <Ionicons name={showLanguages?'chevron-up':'chevron-down'} color={theme.muted} size={18}/>
         </Pressable>
-        {showLanguages?<View style={{flexDirection:'row',flexWrap:'wrap',gap:7,
+        {showLanguages?<ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{maxHeight:280,
           backgroundColor:theme.surface,borderRadius:12,padding:10,borderWidth:1,borderColor:theme.border}}>
           {languages.map(value=><Pressable key={value}
             onPress={()=>{setLanguage(value);setOtherLanguage(false);setShowLanguages(false);}}
-            style={{paddingHorizontal:12,paddingVertical:10,borderRadius:9,borderWidth:1,
-              borderColor:language===value?pink:theme.border}}>
+            accessibilityRole="radio" accessibilityState={{checked:language===value}} style={{paddingHorizontal:12,paddingVertical:12,borderBottomWidth:1,borderColor:theme.border}}>
             <Text style={{color:language===value?pink:theme.foreground,fontSize:12}}>{value}</Text>
           </Pressable>)}
           <Pressable onPress={()=>{setLanguage('');setOtherLanguage(true);setShowLanguages(false);}}
             style={{padding:10,borderRadius:9,borderWidth:1,borderColor:theme.border}}>
             <Text style={{color:theme.foreground,fontSize:12}}>Autre…</Text>
           </Pressable>
-        </View>:null}
+        </ScrollView>:null}
         {otherLanguage?<TextInput value={language} onChangeText={setLanguage}
           placeholder="Langue du chant" placeholderTextColor={theme.muted} style={field}/>:null}
       </View>

@@ -59,8 +59,14 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  assert.equal(saved.project.files[0].editedBy,'Alice');
  assert.equal((await call('DELETE',item,'b',{revision:2})).status,404);
  const members=item+'/members',invitations=base+'/invitations';
+ raw.exec("ALTER TABLE net_identity_profiles ADD COLUMN profile_visibility TEXT DEFAULT 'public'; CREATE TABLE net_profile_avatars(profile_id TEXT PRIMARY KEY,image TEXT); INSERT INTO net_profile_avatars VALUES('na','avatar-a'),('nb','avatar-b'); UPDATE net_identity_profiles SET profile_visibility='private' WHERE id='nb';");
+ const roster=await ok('GET',members,'a');
+ assert.equal(roster.members[0].self,true);
+ assert.equal(roster.members[0].avatarUrl,'avatar-a');
  assert.equal((await call('POST',members,'a',{profileId:'ne',role:'active'})).status,409);
  const invite=await ok('POST',members,'a',{profileId:'nb',role:'co-owner'},201);
+ const pendingBob=(await ok('GET',members,'a')).members.find(m=>m.profileId==='nb');
+ assert.equal(pendingBob.status,'pending');assert.equal(pendingBob.avatarUrl,null);assert.equal(pendingBob.self,false);
  assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM net_notifications WHERE recipient_id='nb' AND event_type='music_invited'").get().count,1);
  assert.deepEqual((await ok('GET',base,'b')).items,[]);
  assert.equal((await call('GET',assetUrl,'b')).status,404);
