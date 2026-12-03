@@ -1,36 +1,33 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from 'react-native';
-import {PrayerIcon} from '@/icons/PrayerIcon';
 import {AspirationNavIcon} from '@/icons/AspirationNavIcon';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/theme/AppTheme';
 import { BIBLE_EDITION, BIBLE_EDITION_CODE, bibleReference, type BiblePassage } from '@/domain/bibleLibrary';
 import {useDreams} from '@/domain/dreamRepository';
-import {useApp} from '@/context/AppContext';
 import { api, ApiRequestError } from '@/lib/api/client';
 
-type Destination = {kind:'fire'|'prayer'|'dream'|'publication';id?:string};
+type Destination = {kind:'dream'|'publication';id?:string};
 type ApiBook = {code:string;name:string};
 const norm=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/gi,'').toLowerCase();
 type Props = {
   visible:boolean;
-  mode?:'all'|'publication'|'dream';
+  mode:'publication'|'dream';
   passage:BiblePassage|null;
   onClose:()=>void;
   onSaved:(message:string,target:Destination)=>void;
 };
 
 /** Personal saving requires a dedicated authenticated persistence API. */
-export default function BibleSaveDestinationModal({visible,passage,onClose,onSaved,mode='all'}:Props){
+export default function BibleSaveDestinationModal({visible,passage,onClose,onSaved,mode}:Props){
   const theme=useAppTheme();
-  const dreams=useDreams();const app=useApp();
+  const dreams=useDreams();
   const [confirmPublish,setConfirmPublish]=useState(false);
   const [publishing,setPublishing]=useState(false);
   const [publishError,setPublishError]=useState('');
   const reference=passage?bibleReference(passage):'';
   useEffect(()=>{if(visible){setConfirmPublish(mode==='publication');setPublishError('');}},[visible,mode]);
   const saveDream=async(id:string)=>{if(!passage||publishing)return;setPublishing(true);setPublishError('');try{const d=dreams.items.find(x=>x.id===id);if(!d||d.phase==='Témoignage')throw Error('Aspiration indisponible.');if(!(d.blocks||[]).some(b=>b.kind==='bible-verse'&&b.title===reference&&b.content===passage.text))dreams.appendBlock(id,{id:'bible-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),kind:'bible-verse',title:reference,content:passage.text,size:'wide',tone:'neutral',font:'serif'});if(!await dreams.flush())throw Error('Enregistrement non confirmé.');onSaved('Verset ajouté à ton aspiration.',{kind:'dream',id});}catch{setPublishError('Le verset n’a pas pu être enregistré. Réessaie.');}finally{setPublishing(false);}};
-  const savePersonal=async(kind:'fire'|'prayer')=>{if(!passage||publishing)return;setPublishing(true);setPublishError('');try{const ok=await (kind==='fire'?app.saveBibleVerseToFire:app.saveBibleVerseToPrayer)({id:'bible:'+BIBLE_EDITION_CODE+':'+passage.bookCode+':'+passage.chapter+':'+passage.verse,reference,edition:BIBLE_EDITION,text:passage.text,addedAt:new Date().toISOString()});if(!ok)throw Error();onSaved(kind==='fire'?'Verset ajouté à ma liste Fire.':'Verset ajouté à mes prières.',{kind});}catch{setPublishError('Enregistrement non confirmé.');}finally{setPublishing(false);}};
   const publish=async()=>{
     if(!passage||publishing)return;
     setPublishing(true);setPublishError('');
@@ -91,7 +88,7 @@ export default function BibleSaveDestinationModal({visible,passage,onClose,onSav
         borderRadius:17,padding:19,gap:13}}>
         <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
           <Text style={{fontFamily:'serif',fontSize:25,color:theme.foreground}}>
-            {mode==='publication'?'Publier ce verset':mode==='dream'?'Ajouter à une aspiration':'Ajouter à…'}
+            {mode==='publication'?'Publier ce verset':'Ajouter à…'}
           </Text>
           <Pressable onPress={close} disabled={publishing} accessibilityRole="button" accessibilityLabel="Fermer"
             style={{padding:6}}>
@@ -139,10 +136,6 @@ export default function BibleSaveDestinationModal({visible,passage,onClose,onSav
           {mode==='dream'?<>
           {dreams.items.filter(d=>d.phase!=='Témoignage').map(d=>destination(<AspirationNavIcon color={theme.muted} size={20}/>,d.title,()=>void saveDream(d.id),d.id))}
           {!dreams.items.some(d=>d.phase!=='Témoignage')?<Text style={{color:theme.muted,fontSize:12}}>Aucune aspiration modifiable.</Text>:null}
-          </>:null}
-          {mode==='all'?<>
-          {destination(<Ionicons name="flame-outline" size={21} color={theme.muted}/>,'Ma liste Fire',()=>void savePersonal('fire'))}
-          {destination(<PrayerIcon size={21} color={theme.muted}/>,'Mes prières',()=>void savePersonal('prayer'))}
           </>:null}
           {mode!=='publication'&&publishError?<Text accessibilityRole="alert" style={{color:theme.accent}}>{publishError}</Text>:null}
         </ScrollView>

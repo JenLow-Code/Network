@@ -480,8 +480,8 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    if(!result.success)throw error(503,'publication_unavailable');
    return Response.json({item:await resolveFeatured(db,viewer,viewer)});
   }
-  if(path==='/api/me/bible-bookmarks'||path==='/api/me/bible-prayer-verses'){
-   const table=path==='/api/me/bible-bookmarks'?'net_bible_bookmarks':'net_bible_prayer_verses';
+  if(path==='/api/me/bible-bookmarks'||path==='/api/me/bible-prayer-verses'||path==='/api/me/bible-fire-verses'){
+   const table=path==='/api/me/bible-bookmarks'?'net_bible_bookmarks':path==='/api/me/bible-fire-verses'?'net_bible_fire_verses':'net_bible_prayer_verses';
    const projection=(r:{id:string;reference:string;edition:string;text:string;added_at:string})=>({id:r.id,reference:r.reference,edition:r.edition,text:r.text,addedAt:r.added_at.replace(' ','T')+'Z'});
    const list=async()=>{const r=await db.prepare(`SELECT id,reference,edition,text,added_at FROM ${table} WHERE profile_id=? ORDER BY added_at DESC,id LIMIT 1000`).bind(viewer).all<{id:string;reference:string;edition:string;text:string;added_at:string}>();return Response.json({items:r.results.map(projection)});};
    if(method==='GET')return list();
