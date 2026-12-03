@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import {router} from 'expo-router';
 import { useAppTheme } from '@/theme/AppTheme';
 import { MusicAudioCapture } from './MusicAudioCapture';
+import {MusicBibleReference} from './MusicBibleReference';
 import {deleteLocalMusicFile} from '@/domain/musicLocalStorage';
 import {workspaceLayout} from '@/theme/workspaceLayout';
 import { MusicAudioTake } from './MusicAudioTake';
@@ -417,6 +418,7 @@ export function MusicCaptureExperience({project,patch,onStartVersion,onUseFile,
           <Ionicons name={actionsOpen?'close':'add'} size={25} color="#fff"/>
         </Pressable>:null}
       </View>
+      {project.biblePassage?<MusicBibleReference passage={project.biblePassage}/>:null}
       {!readOnly&&actionsOpen?<View style={{flexDirection:'row',flexWrap:'wrap',gap:7,
         alignItems:'stretch',paddingBottom:5,width:'100%',
         maxWidth:compact?undefined:650,alignSelf:'flex-end'}}>
