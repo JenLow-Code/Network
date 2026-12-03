@@ -342,13 +342,11 @@ function StoryCover({
           ]}
         >
           {isTalent ? (
-            <View style={[styles.talentImage, { paddingBottom: small ? 47 : 72 }]}>
-              <View style={{ transform: [{ translateY: small ? 9 : 11 }] }}>
-                <TalentArt
-                  kind={item.instrument}
-                  size={Math.min(155, width * 0.54, height * 0.52)}
-                />
-              </View>
+            <View style={[styles.talentImage, { paddingBottom: small ? 55 : 80 }]}>
+              <TalentArt
+                kind={item.instrument}
+                size={Math.min(155, width * 0.54, height * 0.52)}
+              />
               <View
                 style={styles.talentLevels}
                 accessibilityLabel={'Niveau : ' + item.level}
@@ -836,7 +834,7 @@ const styles = StyleSheet.create({
   talentImage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   topMeta: { position: 'absolute', zIndex: 3, alignItems: 'flex-end' },
   bottomTitle: { position: 'absolute', zIndex: 2 },
-  talentLevels: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 18 },
+  talentLevels: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10 },
   kicker: { fontWeight: '600', letterSpacing: 1.2, lineHeight: 14 },
   storyTitle: { fontFamily: 'serif', fontWeight: '400', letterSpacing: -0.5 },
   handwritten: { fontFamily: HANDWRITING_FAMILY, lineHeight: 30 },
