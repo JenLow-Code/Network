@@ -1,3 +1,4 @@
+import { validateAspirationLifecycle, publicGrowthPreview } from './aspirationLifecycle';
 /** Network-owned profile presentation. Shared identity is verified by Core first. */
 type Value=string|number|null;
 type Statement={bind(...values:Value[]):Statement;first<T>():Promise<T|null>;all<T>():Promise<{results:T[]}>;run():Promise<{success:boolean;meta?:{changes?:number}}>};
@@ -439,7 +440,7 @@ async function buildAspirationPublication(db:ProfileDatabase,r:AspirationRecord,
  const date=(target:string)=>{const found=history.results.find(x=>x.phase===target)?.entered_at;return found?found.replace(' ','T')+'Z':phase===target?new Date().toISOString():null;};
  const summary=str(d.summary??'',4000);
  const cover=safeImage(d.image);
- const payload={dreamId:r.id,phase:['semence','germination','croissance','floraison'][phases.indexOf(phase)],summary,cover:cover?{url:cover}:null,needs,motivation:typeof d.motivation==='string'?str(d.motivation,4000):null,goalDate:validDay(d.goalDate)?d.goalDate:null,startedAt:date('Initiation'),growingAt:date('Croissance'),completedAt:phase==='Témoignage'&&testimony?testimony.date:null,...(testimony?{result:{text:str(testimony.comment??'',12000),media:{url:safeImage(d.resultImage)}}}: {})};
+ const payload={dreamId:r.id,phase:['semence','germination','croissance','floraison'][phases.indexOf(phase)],summary,cover:cover?{url:cover}:null,needs,motivation:typeof d.motivation==='string'?str(d.motivation,4000):null,goalDate:validDay(d.goalDate)?d.goalDate:null,startedAt:date('Initiation'),growingAt:date('Croissance'),completedAt:phase==='Témoignage'&&testimony?testimony.date:null,journalPreview:publicGrowthPreview(d),...(testimony?{result:{text:str(testimony.comment??'',12000),media:{url:safeImage(d.resultImage)}}}: {})};
  const visibility=d.visibility==='public'?'public':'private';
  return {payload:JSON.stringify(payload),visibility,searchText:summary};
 }
@@ -598,6 +599,8 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    if(next.id!==id||next.title!==previous.title||next.createdAt!==previous.createdAt||!phases.includes(String(next.phase)))throw error(400,'invalid_aspiration');
    const before=phases.indexOf(String(previous.phase)),after=phases.indexOf(String(next.phase));
    if(after<before||after>before+1)throw error(409,'invalid_aspiration_phase');
+   const lifecycleIssue=validateAspirationLifecycle(previous,next);
+   if(lifecycleIssue)throw error(lifecycleIssue.status,lifecycleIssue.code);
    if(after===2&&before===1&&!validDay(next.goalDate))throw error(400,'invalid_goal_date');
    if(after===3&&before===2&&(!next.flowerDraft||!validDay(obj(next.flowerDraft).achievedOn)||String(obj(next.flowerDraft).achievedOn)>new Date().toISOString().slice(0,10)))throw error(400,'invalid_achievement_date');
    if(next.visibility!=='public'&&next.visibility!=='private')throw error(400,'invalid_visibility');

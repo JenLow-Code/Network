@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { lostFoundNeeds, isNeedFound } from '@/domain/dreamResourceRecovery';
-import { api } from '@/lib/api/client';
 import { Alert, Image, Linking, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useGlobalSearchParams } from 'expo-router';
@@ -66,7 +65,7 @@ export default function DreamExperience({
  recoveryCategory?:DreamResource['category']|'all'|null;
  onRecoverResource?:(category:DreamResource['category']|'all')=>void;
 }) {
- const { patch, appendBlock, setResources, setHabits, detachHabit, setGoalAndGrow, advance, remove, addGrowthLog, setGrowthLogPublication } = useDreams();
+ const { patch, appendBlock, setResources, setHabits, detachHabit, setGoalAndGrow, advance, remove, saveGrowthLog, freeze, resume } = useDreams();
  const theme = useAppTheme();
  const {focus}=useGlobalSearchParams<{focus?:string}>();
  const {width:viewportWidth}=useWindowDimensions();
@@ -110,6 +109,8 @@ export default function DreamExperience({
  const [milestone, setMilestone] = useState('');
  const [shareLogAsPost,setShareLogAsPost]=useState(false);
  const [editingLogId,setEditingLogId]=useState<string|null>(null);
+ const [savingLog,setSavingLog]=useState(false);
+ const [savingPause,setSavingPause]=useState(false);
 
  const blocks = dream.blocks || [];
  const resources: DreamResource[] = dream.resources || (dream.needs || []).map((n,i)=>({id:'legacy-'+i,title:n,category:'practical' as const,confirmed:(dream.resolvedNeeds||[]).includes(n)}));
@@ -199,39 +200,14 @@ export default function DreamExperience({
    person:'Talents',practical:'Ressources',financial:'Financement',
  };
 
- /** An opt-in publication stays reversible within the note's edit window.
-  * Participants-only visibility is used when a public post is unchecked.
-  */
+ // The aspiration's authenticated revision write owns both the private leaf
+ // and the public preview; retired /api/dreams and /api/entries routes are not used.
  const syncLog=async(log:DreamMilestone)=>{
-   if(!dream.serverDreamId)return;
-
-   try{
-     if(log.serverEntryId){
-       await api('/api/entries/'+encodeURIComponent(log.serverEntryId),
-         {method:'PATCH',auth:'required',body:{
-           body:log.title,visibility:log.shareRequested?'public':'participants',
-         }});
-       setGrowthLogPublication(dream.id,log.id,'published',log.serverEntryId);
-       return;
-     }
-     const response=await api<{id:string}>(
-       '/api/dreams/'+encodeURIComponent(dream.serverDreamId)+'/entries',
-       {method:'POST',auth:'required',idempotencyKey:'growth-log-'+log.id,
-         body:{type:'progress',body:log.title,entryDate:log.date,
-           visibility:log.shareRequested?'public':'participants'}});
-     setGrowthLogPublication(dream.id,log.id,'published',response.id);
-   }catch{
-     const wasPublic=(dream.milestones||[]).find(item=>item.id===log.id)?.shareRequested===true;
-     setGrowthLogPublication(dream.id,log.id,'failed',log.serverEntryId,
-       !log.shareRequested&&wasPublic?true:undefined);
-     if(log.serverEntryId){
-       const message=!log.shareRequested&&wasPublic
-         ?'La publication n’a pas pu être retirée du public. Réessaie avant de considérer cette note comme privée.'
-         :'Le changement n’a pas pu être synchronisé. Réessaie depuis cette feuille.';
-       if(Platform.OS==='web'&&typeof window!=='undefined')window.alert(message);
-       else Alert.alert('Synchronisation impossible',message);
-     }
-   }
+   if(savingLog)return;
+   setSavingLog(true);
+   try{await saveGrowthLog(dream.id,log);}
+   catch{/* The repository reports the server error. */}
+   finally{setSavingLog(false);}
  };
  const openHabitEditor=(habit?:DreamHabit)=>{
    if(!growthActive)return;
@@ -272,8 +248,8 @@ export default function DreamExperience({
    setEditingHabitId(null);
    setGrowthDialog(null);
  };
- const saveLog=()=>{
-   if(!growthActive)return;
+ const saveLog=async()=>{
+   if(!growthActive||savingLog)return;
    const content=milestone.trim();
    if(!content)return;
    const now=new Date();
@@ -290,38 +266,31 @@ export default function DreamExperience({
      Alert.alert('Feuille définitive','Cette feuille ne peut plus être modifiée après 24 heures.');
      return;
    }
-   if(existing){
-     const updated:DreamMilestone={
-       ...existing,title:content,shareRequested:shareLogAsPost,
-       publicationState:dream.serverDreamId?'pending':undefined,
-     };
-     patch(dream.id,{milestones:logs.map(log=>
-       log.id===existing.id?updated:log)});
-     void syncLog(updated);
-   }else{
-     const log:DreamMilestone={
-       id:uid(),title:content,date:today,createdAt:now.toISOString(),
-       shareRequested:shareLogAsPost,
-       publicationState:dream.serverDreamId?'pending':undefined,
-     };
-     addGrowthLog(dream.id,log);
-     void syncLog(log);
-   }
-   setMilestone('');
-   setShareLogAsPost(false);
-   setEditingLogId(null);
-   setGrowthDialog(null);
+   const log:DreamMilestone=existing?{...existing,title:content,shareRequested:shareLogAsPost}:{
+     id:uid(),title:content,date:today,createdAt:now.toISOString(),shareRequested:shareLogAsPost,
+   };
+   setSavingLog(true);
+   try{
+     await saveGrowthLog(dream.id,log);
+     setMilestone('');
+     setShareLogAsPost(false);
+     setEditingLogId(null);
+     setGrowthDialog(null);
+   }catch{/* Keep the editor open for retry. */}
+   finally{setSavingLog(false);}
  };
- const freezeAt=(date:string)=>{
-   if(historical || (dream.phase!=='Initiation' && dream.phase!=='Croissance') || frozen)return;
+ const freezeAt=async(date:string)=>{
+   if(savingPause||historical || (dream.phase!=='Initiation' && dream.phase!=='Croissance') || frozen)return;
    if((dream.pauseCount||0)>=3){
      Alert.alert('Limite atteinte','Cette aspiration a déjà été congelée trois fois.');return;
    }
    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<=day()||Number.isNaN(Date.parse(date))){
      Alert.alert('Date requise','Sélectionne une date future dans le calendrier.');return;
    }
-   patch(dream.id,{paused:true,pauseUntil:date,pauseCount:(dream.pauseCount||0)+1});
-   setFreezeDialog(false);
+   setSavingPause(true);
+   try{await freeze(dream.id,date);setFreezeDialog(false);}
+   catch{/* Keep the date dialog open. */}
+   finally{setSavingPause(false);}
  };
  return <View style={{flex:1,backgroundColor:theme.background}}>
   <ScrollView showsVerticalScrollIndicator={false} style={{flex:1,backgroundColor:'transparent'}}
@@ -376,7 +345,7 @@ export default function DreamExperience({
       <Text style={{color:theme.foreground,fontWeight:'700'}}>
         {frozen?'Germination congelée jusqu’au '+dream.pauseUntil:'La pause est terminée'}
       </Text>
-      <Pressable onPress={()=>patch(dream.id,{paused:false,pauseUntil:undefined})} accessibilityRole="button">
+      <Pressable onPress={()=>void resume(dream.id).catch(()=>{})} accessibilityRole="button">
         <Text style={{color:'#9B772E',fontWeight:'700',fontSize:12}}>Reprendre cette germination</Text>
       </Pressable>
     </View> : null}
@@ -689,7 +658,7 @@ export default function DreamExperience({
           <Pressable accessibilityRole="button"
             onPress={()=>confirm('Reprendre la croissance ?',
               'Tu peux reprendre avant la date choisie. Cette congélation compte toujours parmi les trois pauses.',()=>{
-                patch(dream.id,{paused:false,pauseUntil:undefined});
+                void resume(dream.id).catch(()=>{});
               })}
             style={{paddingVertical:8,alignSelf:'flex-start'}}>
             <Text style={{color:'#397F9E',fontWeight:'700',fontSize:12}}>
@@ -1076,8 +1045,8 @@ export default function DreamExperience({
            </Text>
          </View>
          <Pressable accessibilityRole="button"
-           accessibilityState={{disabled:!milestone.trim()}}
-           disabled={!milestone.trim()} onPress={saveLog}
+           accessibilityState={{disabled:!milestone.trim()||savingLog}}
+           disabled={!milestone.trim()||savingLog} onPress={()=>{void saveLog();}}
            style={{flexDirection:'row',alignItems:'center',
              justifyContent:'center',gap:9,minHeight:51,
              borderRadius:12,marginTop:3,
@@ -1244,7 +1213,7 @@ export default function DreamExperience({
      const d=new Date();d.setDate(d.getDate()+1);
      return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
    })()}
-   onConfirm={freezeAt}
+   onConfirm={date=>{void freezeAt(date);}}
  />
  </ScrollView>
  </View>;

@@ -3,6 +3,7 @@ import {Alert,Platform} from 'react-native';
 import {useAuth} from '@/context/AuthProvider';
 import {api} from '@/lib/api/client';
 import {growthResourceEvents} from './growthTimeline';
+import {rememberFoundNeeds} from './dreamResourceRecovery';
 import {habitDayKey} from './habitProgress';
 import {flowerPublicationSnapshot} from './flowerMoments';
 import type { DreamEntry, DreamBlock, DreamResource, DreamHabit, DreamMilestone, FlowerDraft } from './dreamWorkspace';
@@ -44,8 +45,9 @@ type Repo = {
   saveInspiration: (id: string, block: DreamBlock) => Promise<void>;
   setResources: (id: string, resources: DreamResource[]) => void;
   setHabits: (id: string, habits: DreamHabit[]) => void;
-  addGrowthLog: (dreamId: string, log: DreamMilestone) => void;
-  setGrowthLogPublication: (dreamId: string, logId: string, state: NonNullable<DreamMilestone['publicationState']>, serverEntryId?: string, shareRequestedOverride?: boolean) => void;
+  saveGrowthLog: (dreamId: string, log: DreamMilestone) => Promise<void>;
+  freeze: (dreamId: string, until: string) => Promise<void>;
+  resume: (dreamId: string) => Promise<void>;
   transitionToGrowth: (id: string) => void;
   /** Explicit calendar confirmation records the date and starts Growth atomically. */
   setGoalAndGrow: (id: string, date: string) => Promise<void>;
@@ -55,7 +57,7 @@ const Context = createContext<Repo | null>(null);
 // The server owns every aspiration; private documents never enter the publication feed.
 type Saved={dream:DreamEntry;revision:number};
 const endpoint='/api/aspirations';
-const message=(e:unknown)=>{const code=(e as {code?:string})?.code;return code==='revision_conflict'?'Cette aspiration a changé sur un autre appareil. Recharge avant de modifier.':code==='profile_private'?'Rends ton profil visible avant de publier.':code==='aspiration_too_large'?'Cette aspiration contient trop de données ou de médias.':code==='invalid_publication_link'||code==='invalid_publication'?'Le contenu ou le média ne peut pas être enregistré.':'Enregistrement non confirmé. Réessaie avant de quitter.';};
+const message=(e:unknown)=>{const code=(e as {code?:string})?.code;return code==='revision_conflict'?'Cette aspiration a changé sur un autre appareil. Recharge avant de modifier.':code==='profile_private'?'Rends ton profil visible avant de publier.':code==='aspiration_frozen'?'Cette aspiration est congelée. Reprends-la avant de la modifier.':code==='growth_log_locked'?'Cette feuille ne peut plus être modifiée après 24 heures.':code==='pause_limit'?'Cette aspiration a déjà été congelée trois fois.':code==='invalid_pause'?'Cette date de congélation n’est pas valide.':code==='body_too_large'||code==='aspiration_too_large'?'Cette aspiration contient trop de données ou de médias.':code==='invalid_publication_link'||code==='invalid_publication'?'Le contenu ou le média ne peut pas être enregistré.':'Enregistrement non confirmé. Réessaie avant de quitter.';};
 export const dreamStorageKey = (email: string) => 'jenlow.network.demo.dream.workspace.v1.' + (email || 'guest').toLowerCase();
 export function DreamProvider({children}:{children:React.ReactNode}){
  const {user}=useAuth();
@@ -92,7 +94,7 @@ function AccountDreams({children,enabled}:{children:React.ReactNode;enabled:bool
   catch(e){throw notify(e);}
  };
  const createPersisted:Repo['createPersisted']=async data=>{try{const r=await api<Saved>(endpoint,{method:'POST',auth:'required',body:data});if(!live.current)throw Error('Compte modifié.');revisions.current.set(r.dream.id,r.revision);sync([r.dream,...current.current]);setError(null);return r.dream.id;}catch(e){throw new Error(message(e));}};
- const setResources:Repo['setResources']=(id,resources)=>{const d=get(id);const now=new Date().toISOString();const next=resources.map(r=>({...r,addedAt:r.addedAt||now,...(r.category==='person'?{confirmed:false,acceptedPersonName:undefined,personId:undefined}:{})}));const events=d.phase==='Croissance'?growthResourceEvents(d.resources||[],next).map((e,i)=>({...e,id:'event-'+now+'-'+i})):[];patch(id,{resources:next,needs:next.filter(r=>!r.confirmed).map(r=>r.title),growthEvents:[...(d.growthEvents||[]),...events]});};
+ const setResources:Repo['setResources']=(id,resources)=>{const d=get(id);const now=new Date().toISOString();const next=resources.map(r=>({...r,addedAt:r.addedAt||now,...(r.category==='person'?{confirmed:false,acceptedPersonName:undefined,personId:undefined}:{})}));const events=d.phase==='Croissance'?growthResourceEvents(d.resources||[],next).map((e,i)=>({...e,id:'event-'+now+'-'+i})):[];patch(id,{resources:next,needs:next.filter(r=>!r.confirmed).map(r=>r.title),foundNeedHistory:rememberFoundNeeds(d.foundNeedHistory,next),growthEvents:[...(d.growthEvents||[]),...events]});};
  const store:Repo={
   items,ready,storageError,flush,personalHabits:[],
   createPersisted,create:()=>{throw Error('Utilise createPersisted pour créer une aspiration.');},
@@ -112,8 +114,10 @@ function AccountDreams({children,enabled}:{children:React.ReactNode;enabled:bool
   }),
   saveInspiration:(id,block)=>critical(id,d=>{const blocks=d.blocks||[];return {blocks:blocks.some(b=>b.id===block.id)?blocks.map(b=>b.id===block.id?block:b):[...blocks,block]};}),
   patch,appendBlock:(id,block)=>patch(id,{blocks:[...(get(id).blocks||[]),block]}),setResources,
-  setHabits:(id,habits)=>patch(id,{habits}),addGrowthLog:(id,log)=>patch(id,{milestones:[...(get(id).milestones||[]),log]}),
-  setGrowthLogPublication:(id,logId,state,serverEntryId,shareRequestedOverride)=>patch(id,{milestones:(get(id).milestones||[]).map(l=>l.id===logId?{...l,publicationState:state,serverEntryId:serverEntryId??l.serverEntryId,shareRequested:shareRequestedOverride??l.shareRequested}:l)}),
+  setHabits:(id,habits)=>patch(id,{habits}),
+  saveGrowthLog:(id,log)=>critical(id,d=>{const logs=d.milestones||[];const saved={...log,shareRequested:!!log.shareRequested,publicationState:log.shareRequested?'published' as const:undefined};return {milestones:logs.some(l=>l.id===log.id)?logs.map(l=>l.id===log.id?saved:l):[...logs,saved]};}),
+  freeze:(id,until)=>critical(id,d=>({paused:true,pauseUntil:until,pauseCount:(d.pauseCount||0)+1})),
+  resume:(id)=>critical(id,()=>({paused:false,pauseUntil:undefined})),
   transitionToGrowth:(id)=>{const date=get(id).goalDate;if(date)void store.setGoalAndGrow(id,date).catch(()=>{});},
   setGoalAndGrow:(id,date)=>critical(id,d=>{if(d.phase!=='Initiation')throw Error('Phase invalide');return {phase:'Croissance',goalDate:date,growthStartedAt:habitDayKey(new Date()),visibility:'public'};}),
   remove:async id=>{if(!await flush())throw notify(new Error('save_failed'));try{const revision=revisions.current.get(id);await api(endpoint+'/'+encodeURIComponent(id),{method:'DELETE',auth:'required',body:{revision}});if(live.current){revisions.current.delete(id);sync(current.current.filter(d=>d.id!==id));setError(null);}}catch(e){throw notify(e);}}

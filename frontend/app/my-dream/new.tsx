@@ -46,8 +46,7 @@ export default function NewDream() {
       });
       router.replace({ pathname: '/my-dream/[id]', params: { id, compose: '1' } });
     } catch (error) {
-      setSaveError(error instanceof Error && error.message.includes('chargés')
-        ? error.message
+      setSaveError(error instanceof Error ? error.message
         : "L’aspiration et son image n’ont pas pu être enregistrées. Réessaie lorsque le service sera disponible.");
     } finally {
       setSaving(false);

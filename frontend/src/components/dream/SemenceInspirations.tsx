@@ -437,8 +437,8 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
   };
   const pickMedia=()=>{
     if(!draft)return;
-    if(draft.kind==='image'){
-      pickDreamImage(content=>patchBlock({content,media:[content]}),showError,setProcessingImage);
+    if(draft.kind==='image'||draft.kind==='gallery'){
+      pickDreamImage(content=>patchBlock({content,media:[]}),showError,setProcessingImage);
       return;
     }
     if(draft.kind==='document'||draft.kind==='pdf'){pickDocument();return;}
