@@ -46,16 +46,17 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   const talentCatalogue=url.pathname==='/api/talents';
   const talentRoute=talentCollection||talentDetail||talentCatalogue;
   const contactMethod=url.pathname==='/api/me/contact-code'||url.pathname==='/api/contacts/requests'?'POST':url.pathname==='/api/contacts'?'GET':/^\/api\/contacts\/requests\/[0-9a-f-]{36}$/.test(url.pathname)?'PATCH':null;
-  const memberRoute=/^\/api\/users\/[^/]+$/.test(url.pathname);
+  const memberRoute=url.pathname==='/api/users'||/^\/api\/users\/[^/]+$/.test(url.pathname);
   const communicationMethods=url.pathname==='/api/me/preferences'?['GET','PATCH']:url.pathname==='/api/notifications'?['GET']:/^\/api\/notifications\/[^/]+\/read$/.test(url.pathname)?['POST']:null;
   const conversationMethods=url.pathname==='/api/conversations'?['GET','POST']:/^\/api\/conversations\/[0-9a-f-]{36}\/messages$/.test(url.pathname)?['GET','POST']:/^\/api\/conversations\/[0-9a-f-]{36}\/read$/.test(url.pathname)?['POST']:/^\/api\/conversations\/[0-9a-f-]{36}$/.test(url.pathname)?['GET']:null;
   const collaborationMethods=/^\/api\/publications\/talent-[a-f0-9-]{36}\/collaboration$/i.test(url.pathname)?['GET','POST']:/^\/api\/talent-collaborations\/[a-f0-9-]{36}$/i.test(url.pathname)?['PATCH']:null;
   const discoveryRoute=!!env.PROFILE_DB&&(url.pathname==='/api/discovery'||/^\/api\/publications\/talent-[a-f0-9-]{36}$/i.test(url.pathname));
   const publicationRoute=/^\/api\/(?:bible\/(?:books|posts)|music\/posts|me\/(?:publications(?:\/[^/]+)?|featured-post|semence-shares|bible-bookmarks|bible-prayer-verses|bible-fire-verses)|users\/[^/]+\/(?:publications|semence-shares)|semence-shares(?:\/[^/]+)?|aspirations(?:\/[^/]+)?|publications\/(?:bible|music|dream)-[a-f0-9-]{36}(?:\/audio)?)$/.test(url.pathname);
+  const aspirationParticipationRoute=/^\/api\/(?:aspirations\/aspiration-[a-f0-9-]{36}\/(?:need-invitations|participants|needs\/[A-Za-z0-9_-]{1,120}\/invitations)|aspiration-invitations\/[a-f0-9-]{36}|publications\/dream-[a-f0-9-]{36}\/(?:help|encouragement))$/.test(url.pathname);
   const workspaceRoute=/^\/api\/music-workspaces(?:\/music-[a-z0-9-]{1,80}(?:\/(?:members|assets)(?:\/[a-f0-9-]{36})?)?|\/invitations(?:\/[a-f0-9-]{36})?)?$/.test(url.pathname);
   const route=routes.get(url.pathname);
   if(request.method==='OPTIONS'){
-    if(!route&&!profileRoute&&!avatarRoute&&!talentRoute&&!contactMethod&&!memberRoute&&!communicationMethods&&!conversationMethods&&!discoveryRoute&&!workspaceRoute&&!collaborationMethods&&!publicationRoute)return error('route_not_found',404);
+    if(!route&&!profileRoute&&!avatarRoute&&!talentRoute&&!contactMethod&&!memberRoute&&!communicationMethods&&!conversationMethods&&!discoveryRoute&&!workspaceRoute&&!collaborationMethods&&!publicationRoute&&!aspirationParticipationRoute)return error('route_not_found',404);
     return finish(new Response(null,{status:204}));
   }
   if(url.pathname==='/health'&&request.method==='GET')return json({status:'ok',product:'network',security:env.SECURITY?'bound':'not_configured',functionalBackend:'not_connected'});
@@ -68,7 +69,7 @@ export async function handle(request:Request,env:Env):Promise<Response>{
     if(!env.SECURITY||!env.PROFILE_DB)return error('collaboration_unavailable',503);
     return finish(await handleTalentCollaboration(request,env.PROFILE_DB,env.SECURITY,requestId));
   }
-  if(publicationRoute){
+  if(publicationRoute||aspirationParticipationRoute){
     if(!env.SECURITY||!env.PROFILE_DB)return error('publication_unavailable',503);
     return finish(await handlePublications(request,env.PROFILE_DB,env.SECURITY,requestId,env.MUSIC_MEDIA));
   }

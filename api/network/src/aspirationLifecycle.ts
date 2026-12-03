@@ -79,9 +79,9 @@ export function validateAspirationLifecycle(previous:Document,next:Document,now=
   if(resources!==undefined&&!Array.isArray(resources))return invalid('unresolved_resources',409);
   if(Array.isArray(resources)&&resources.some(r=>!object(r)||
     !['person','practical','financial'].includes(String(r.category))||
-    r.confirmed!==true||r.category==='person'))return invalid('unresolved_resources',409);
-  // Until the consent service is connected, human needs cannot be confirmed
-  // by a client-provided serverNeedId. Legacy needs are conservatively checked.
+    r.confirmed!==true||(r.category==='person'&&(r.serverNeedId!==r.id||typeof r.personId!=='string'))))return invalid('unresolved_resources',409);
+  // Human confirmations have already been normalized from server consent.
+  // Legacy needs are conservatively checked.
   if(!Array.isArray(resources)&&Array.isArray(previous.needs)&&previous.needs.some(
     need=>!Array.isArray(previous.resolvedNeeds)||!previous.resolvedNeeds.includes(need)))
     return invalid('unresolved_resources',409);
