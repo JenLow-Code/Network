@@ -114,7 +114,22 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  const publicDream=await response('GET','/api/publications/'+publicId,'b');assert.equal(publicDream.item.phase,'germination');assert.ok(!JSON.stringify(publicDream).includes('KEEP PRIVATE'));assert.ok(!JSON.stringify(publicDream).includes('HIDDEN BLOCK'));
  assert.equal((await discovery('b','?type=dream')).items[0].id,publicId);
  assert.equal((await call('PATCH','/api/aspirations/'+draftId,'a',{revision:germ.revision,dream:{...germ.dream,phase:'Témoignage'}})).status,409);
- const grown=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:germ.revision,dream:{...germ.dream,phase:'Croissance',goalDate:'2027-01-01'}});
+ // Public visibility and readiness are enforced by the gateway on every mutation.
+ assert.equal((await call('PATCH','/api/aspirations/'+draftId,'a',{revision:germ.revision,dream:{...germ.dream,visibility:'private'}})).status,400);
+ assert.equal((await response('GET','/api/publications/'+publicId,'b')).item.phase,'germination');
+ const goal=new Date(Date.now()+30*86400000).toISOString().slice(0,10);
+ const openNeeds=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:germ.revision,dream:{...germ.dream,resources:[{id:'room',title:'Room',category:'practical',confirmed:false}]}});
+ const attempt=(dream)=>call('PATCH','/api/aspirations/'+draftId,'a',{revision:openNeeds.revision,dream:{...dream,phase:'Croissance',goalDate:goal}});
+ assert.equal((await attempt(openNeeds.dream)).status,409);
+ assert.equal((await attempt({...openNeeds.dream,resources:[]})).status,409);
+ assert.equal((await attempt({...openNeeds.dream,resources:[{...openNeeds.dream.resources[0],confirmed:true}]})).status,409);
+ const person=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:openNeeds.revision,dream:{...openNeeds.dream,resources:[{id:'talent',title:'Traducteur',category:'person',confirmed:true,serverNeedId:'forged',personId:'forged'}]}});
+ assert.equal(person.dream.resources[0].confirmed,false);
+ assert.equal((await call('PATCH','/api/aspirations/'+draftId,'a',{revision:person.revision,dream:{...person.dream,phase:'Croissance',goalDate:goal}})).status,409);
+ const fulfilled=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:person.revision,dream:{...person.dream,resources:[{id:'room',title:'Room',category:'practical',confirmed:true},{id:'budget',title:'Budget',category:'financial',amount:200,confirmed:true}]}});
+ assert.equal((await call('PATCH','/api/aspirations/'+draftId,'a',{revision:fulfilled.revision,dream:{...fulfilled.dream,phase:'Croissance',goalDate:'2000-01-01'}})).status,400);
+ const grown=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:fulfilled.revision,dream:{...fulfilled.dream,phase:'Croissance',goalDate:goal}});
+ assert.equal((await call('PATCH','/api/aspirations/'+draftId,'a',{revision:grown.revision,dream:{...grown.dream,visibility:'private'}})).status,400);
  const today=new Date().toISOString().slice(0,10),tomorrow=new Date(Date.now()+86400000).toISOString().slice(0,10);
  const freeze=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:grown.revision,dream:{...grown.dream,paused:true,pauseUntil:tomorrow,pauseCount:1}});
  assert.equal((await call('PATCH','/api/aspirations/'+draftId,'a',{revision:freeze.revision,dream:{...freeze.dream,phase:'Témoignage',visibility:'private',flowerDraft:{achievedOn:'2026-11-01'}}})).status,409);

@@ -68,10 +68,26 @@ export function validateAspirationLifecycle(previous:Document,next:Document,now=
    if(!equal(previous[field],next[field]))return invalid('aspiration_frozen',409);
   }
  }
+ // Public phases remain public on every write, not just at phase entry.
+ if((next.phase==='Initiation'||next.phase==='Croissance')&&next.visibility!=='public')
+  return invalid('invalid_visibility');
+ if(previous.phase==='Initiation'&&next.phase==='Croissance'){
+  // A transition must not silently delete, replace or confirm a need.
+  if(!equal(previous.resources,next.resources)||!equal(previous.needs,next.needs)||
+     !equal(previous.resolvedNeeds,next.resolvedNeeds))return invalid('unresolved_resources',409);
+  const resources=previous.resources;
+  if(resources!==undefined&&!Array.isArray(resources))return invalid('unresolved_resources',409);
+  if(Array.isArray(resources)&&resources.some(r=>!object(r)||
+    !['person','practical','financial'].includes(String(r.category))||
+    r.confirmed!==true||r.category==='person'))return invalid('unresolved_resources',409);
+  // Until the consent service is connected, human needs cannot be confirmed
+  // by a client-provided serverNeedId. Legacy needs are conservatively checked.
+  if(!Array.isArray(resources)&&Array.isArray(previous.needs)&&previous.needs.some(
+    need=>!Array.isArray(previous.resolvedNeeds)||!previous.resolvedNeeds.includes(need)))
+    return invalid('unresolved_resources',409);
+  if(!validDay(next.goalDate)||next.goalDate<=today)return invalid('invalid_goal_date');
+ }
  if(next.phase!==previous.phase){
-  if(next.phase==='Initiation'||next.phase==='Croissance'){
-   if(next.visibility!=='public')return invalid('invalid_visibility');
-  }
   next.paused=false;delete next.pauseUntil;
  }
  if(previous.phase!=='Rêve'&&next.summary!==previous.summary)return invalid('invalid_aspiration',409);

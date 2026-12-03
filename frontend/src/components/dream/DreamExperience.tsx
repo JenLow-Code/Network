@@ -470,7 +470,7 @@ export default function DreamExperience({
      <DreamMilestoneActions
        nextStage="Croissance"
        primaryLabel="Faire pousser" primaryColor="#225D42"
-       onPrimary={()=>setGoalDateDialog(true)}
+       onPrimary={()=>{if(resources.some(resource=>!isNeedFound(resource))){Alert.alert('Ressources à trouver','Confirme toutes les ressources nécessaires avant de passer à la Croissance.');return;}setGoalDateDialog(true);}}
        secondaryLabel="Geler" secondaryColor="#397F9E"
        onSecondary={()=>{
          if((dream.pauseCount||0)>=3){
