@@ -653,7 +653,7 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
   if(deletion){
    if(method!=='DELETE')throw error(405,'method_not_allowed');
    const r=await findPublication(db,viewer,deletion[1]);if(!r||r.owner_profile_id!==viewer||r.kind==='dream')throw error(404,'publication_not_found');
-   const result=await db.prepare("DELETE FROM net_publications WHERE (id=? AND owner_profile_id=?) OR (kind='music' AND source_key=? AND EXISTS(SELECT 1 FROM net_publications original WHERE original.id=? AND original.owner_profile_id=?))").bind(r.id,viewer,'repost:'+r.id,r.id,viewer).run();
+   const result=await db.prepare("DELETE FROM net_publications WHERE (id=? AND owner_profile_id=?) OR (kind='music' AND source_key=?)").bind(r.id,viewer,'repost:'+r.id).run();
    if(!result.success||!result.meta?.changes)throw error(404,'publication_not_found');
    if(r.audio_object_key)await bucket?.delete(r.audio_object_key).catch(()=>{});
    return Response.json({deleted:true});

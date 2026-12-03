@@ -86,9 +86,9 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await call('POST','/api/music/posts','b',{title:'Original recording',creator:'Bob',workspaceId,assetId:asset.split(':')[2],rights:'Creator authorized'})).status,404);
  const repost=await response('POST','/api/music/reposts','b',{publicationId:music.item.id},201);
  assert.equal((await response('POST','/api/music/reposts','b',{publicationId:repost.id})).id,repost.id);
- const shared=(await response('GET','/api/publications/'+repost.id,'a')).item;
- assert.equal(shared.author.handle,'alice');assert.equal(shared.repostedBy.handle,'bob');assert.equal(shared.originalPublicationId,music.item.id);assert.equal(shared.credits,'Alice');
- assert.equal(shared.playback.url,music.item.playback.url);
+ const reposted=(await response('GET','/api/publications/'+repost.id,'a')).item;
+ assert.equal(reposted.author.handle,'alice');assert.equal(reposted.repostedBy.handle,'bob');assert.equal(reposted.originalPublicationId,music.item.id);assert.equal(reposted.credits,'Alice');
+ assert.equal(reposted.playback.url,music.item.playback.url);
  assert.equal(raw.prepare('SELECT audio_object_key AS audio FROM net_publications WHERE id=?').get(repost.id).audio,null);
  assert.ok((await discovery('a','?type=music')).items.some(i=>i.id===repost.id));
  assert.ok((await response('GET','/api/users/bob/publications','a')).items.some(i=>i.id===repost.id));
@@ -163,6 +163,7 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  await response('DELETE','/api/aspirations/'+draftId,'a',{revision:flower.revision});
  assert.equal((await call('GET','/api/publications/'+publicId,'b')).status,404);assert.equal((await call('GET','/api/semence-shares/'+shared.item.id,'b')).status,404);
  await response('DELETE','/api/me/publications/'+music.item.id,'a');
+ assert.equal(raw.prepare('SELECT count(*) AS n FROM net_publications WHERE source_key=?').get('repost:'+music.item.id).n,0);
  assert.equal((await response('GET','/api/users/bob/publications','a')).items.filter(i=>i.type==='music').length,0);
  assert.equal((await response('GET','/api/me/featured-post','a')).item,null);
  const updated=await call('PATCH','/api/me/talents/'+id,'a',{...payload,level:4,description:'Piano avancé'});assert.equal(updated.status,200,await updated.clone().text());
