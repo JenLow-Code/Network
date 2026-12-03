@@ -114,6 +114,8 @@ export async function handleAspirationParticipation(request:Request,db:ProfileDa
   if(!(current!.status==='pending'||(status==='removed'&&current!.status==='accepted')))h.fail(409,'invitation_closed');
   if(status==='accepted'){
    const w=await workspace(db,current!.aspiration_id);if(!w||!active(JSON.parse(w.document)))h.fail(409,'aspiration_frozen');
+   const enabled=await db.prepare("SELECT COUNT(*) AS n FROM net_identity_profiles n JOIN product_profiles p ON p.id=n.id AND p.user_id=n.user_id JOIN users u ON u.id=p.user_id WHERE n.id IN (?,?) AND p.product='network' AND p.status='active' AND u.account_status='active'").bind(current!.owner_id,current!.member_id).first<{n:number}>();
+   if(enabled?.n!==2)h.fail(409,'invitation_unavailable');
   }
   const result=await db.prepare('UPDATE net_aspiration_need_invitations SET status=?,last_actor_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status=?').bind(status,viewer,current!.id,current!.status).run();
   const saved=await byId(db,current!.id);if(!result.success||saved?.status!==status)h.fail(409,'invitation_closed');

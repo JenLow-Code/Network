@@ -67,6 +67,8 @@ export function DreamReferenceLayout({item}:{item:DreamPublication}) {
                         r.category==='financial'?'Financement nécessaire':'Ressource recherchée'}
                       {r.requiredLevel?' · '+r.requiredLevel:''}
                     </Text>
+                    {r.sourceLanguage&&r.targetLanguage?<Text style={{color:theme.foreground,fontSize:12}}>{r.sourceLanguage} → {r.targetLanguage}</Text>:null}
+                    {r.category==='financial'&&typeof r.amount==='number'?<Text style={{color:theme.foreground,fontSize:12}}>{r.amount.toLocaleString('fr-FR')} €</Text>:null}
                     {r.description?.trim()?<Text style={{color:theme.foreground,fontSize:12,lineHeight:19}}>
                       {r.description}
                     </Text>:null}

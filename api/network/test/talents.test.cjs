@@ -14,7 +14,7 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  INSERT INTO users VALUES('a','alice','Alice','active'),('b','bob','Bob','active');
  INSERT INTO product_profiles VALUES('na','a','network','active'),('nb','b','network','active');
  INSERT INTO net_identity_profiles(id,user_id,handle,display_name) VALUES('na','a','alice','Alice'),('nb','b','bob','Bob');
- `);raw.exec(migration);raw.exec(readFileSync(process.env.NETWORK_CONTACT_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_PUBLICATIONS_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_BIBLE_BOOKMARKS_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_BIBLE_PRAYERS_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_BIBLE_FIRE_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_PREFERENCES_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_ASPIRATION_PARTICIPATION_SQL,'utf8'));
+ `);raw.exec(migration);raw.exec(readFileSync(process.env.NETWORK_CONTACT_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_PUBLICATIONS_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_BIBLE_BOOKMARKS_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_BIBLE_PRAYERS_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_BIBLE_FIRE_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_PREFERENCES_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_CONVERSATIONS_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_TALENT_COLLABORATION_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_TALENT_RECOMMENDATION_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_ASPIRATION_PARTICIPATION_SQL,'utf8'));
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
   const token=r.headers.get('authorization');
@@ -129,7 +129,14 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await response('GET','/api/users?q=Bob','a')).items.length,0);
  await response('PATCH','/api/me','b',{profileVisibility:'public',discoverable:true});
  assert.equal((await response('GET','/api/users?q=Bob','a')).items[0].handle,'bob');
+ const firstInvite=await response('POST','/api/aspirations/'+draftId+'/needs/talent/invitations','a',{handle:'bob',message:'Join this need'},201);
+ const incoming=(await response('GET','/api/notifications','b')).items.find(n=>n.sourceId===firstInvite.request.id);
+ assert.equal(incoming.type,'aspiration_need_requested');assert.equal(incoming.actionable,true);assert.equal(incoming.message,'Join this need');
+ await response('PATCH','/api/aspiration-invitations/'+firstInvite.request.id,'b',{decision:'decline'});
+ assert.equal((await response('GET','/api/aspirations/'+draftId,'a')).dream.resources[0].confirmed,false);
+ assert.equal((await response('GET','/api/notifications','a')).items.find(n=>n.sourceId===firstInvite.request.id).type,'aspiration_need_declined');
  const invitation=await response('POST','/api/aspirations/'+draftId+'/needs/talent/invitations','a',{handle:'bob',message:'Join this need'},201);
+ assert.notEqual(invitation.request.id,firstInvite.request.id);
  assert.equal((await call('PATCH','/api/aspiration-invitations/'+invitation.request.id,'a',{decision:'accept'})).status,403);
  assert.equal((await call('GET','/api/aspirations/'+draftId+'/need-invitations','b')).status,404);
  await response('PATCH','/api/aspiration-invitations/'+invitation.request.id,'b',{decision:'accept'});
@@ -138,7 +145,15 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await response('GET','/api/publications/'+publicId,'b')).item.needs[0].confirmed,true);
  assert.equal((await response('GET','/api/aspirations/'+draftId+'/participants','a')).sameDreamCount,1);
  assert.equal((await call('PATCH','/api/aspirations/'+draftId,'a',{revision:accepted.revision,dream:{...accepted.dream,resources:[]}})).status,409);
- const fulfilled=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:accepted.revision,dream:{...accepted.dream,resources:[...accepted.dream.resources,{id:'room',title:'Room',category:'practical',confirmed:true},{id:'budget',title:'Budget',category:'financial',amount:200,confirmed:true}]}});
+ const withPractical=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:accepted.revision,dream:{...accepted.dream,resources:[...accepted.dream.resources,{id:'room',title:'Room',category:'practical',confirmed:false},{id:'budget',title:'Budget',category:'financial',amount:200,confirmed:true}]}});
+ const offer=await response('POST','/api/publications/'+publicId+'/help','b',{needId:'room',message:'I can help'},201);
+ assert.equal((await response('GET','/api/notifications','a')).items.find(n=>n.sourceId===offer.request.id).actionable,true);
+ assert.equal((await call('PATCH','/api/aspiration-invitations/'+offer.request.id,'b',{decision:'accept'})).status,403);
+ await response('PATCH','/api/aspiration-invitations/'+offer.request.id,'a',{decision:'accept'});
+ const afterOffer=await response('GET','/api/aspirations/'+draftId,'a');
+ assert.equal(afterOffer.dream.resources.find(r=>r.id==='room').confirmed,false);
+ assert.equal((await call('POST','/api/publications/'+publicId+'/help','b',{needId:'budget',message:'Money'})).status,409);
+ const fulfilled=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:afterOffer.revision,dream:{...afterOffer.dream,resources:afterOffer.dream.resources.map(r=>r.id==='room'?{...r,confirmed:true}:r)}});
  assert.equal((await call('PATCH','/api/aspirations/'+draftId,'a',{revision:fulfilled.revision,dream:{...fulfilled.dream,phase:'Croissance',goalDate:'2000-01-01'}})).status,400);
  const grown=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:fulfilled.revision,dream:{...fulfilled.dream,phase:'Croissance',goalDate:goal}});
  assert.equal((await call('PATCH','/api/aspirations/'+draftId,'a',{revision:grown.revision,dream:{...grown.dream,visibility:'private'}})).status,400);
@@ -146,6 +161,10 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  await response('POST','/api/publications/'+publicId+'/encouragement','b');
  assert.equal((await response('GET','/api/aspirations/'+draftId,'a')).dream.encouragementCount,1);
  assert.equal(raw.prepare("SELECT count(*) AS n FROM net_notifications WHERE event_type='aspiration_encouraged'").get().n,1);
+ assert.equal((await response('GET','/api/notifications','a')).items.find(n=>n.type==='aspiration_encouraged').aspirationId,draftId);
+ assert.equal((await response('GET','/api/aspirations/'+draftId,'a')).dream.socialDailyActivity[0].encouragements,1);
+ assert.equal((await call('GET','/api/aspirations/'+draftId,'b')).status,404);
+ assert.ok(!JSON.stringify(await response('GET','/api/publications/'+publicId,'b')).includes('encouragementCount'));
  assert.equal((await call('POST','/api/publications/'+publicId+'/encouragement','a')).status,404);
  const today=new Date().toISOString().slice(0,10),tomorrow=new Date(Date.now()+86400000).toISOString().slice(0,10);
  const freeze=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:grown.revision,dream:{...grown.dream,paused:true,pauseUntil:tomorrow,pauseCount:1}});
