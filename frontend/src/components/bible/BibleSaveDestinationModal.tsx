@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/theme/AppTheme';
 import { BIBLE_EDITION, BIBLE_EDITION_CODE, bibleReference, type BiblePassage } from '@/domain/bibleLibrary';
+import {useDreams} from '@/domain/dreamRepository';
+import {useApp} from '@/context/AppContext';
 import { api, ApiRequestError } from '@/lib/api/client';
 
 type Destination = {kind:'fire'|'dream'|'publication';id?:string};
@@ -10,18 +12,23 @@ type ApiBook = {code:string;name:string};
 const norm=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/gi,'').toLowerCase();
 type Props = {
   visible:boolean;
+  mode?:'all'|'publication'|'dream';
   passage:BiblePassage|null;
   onClose:()=>void;
   onSaved:(message:string,target:Destination)=>void;
 };
 
 /** Personal saving requires a dedicated authenticated persistence API. */
-export default function BibleSaveDestinationModal({visible,passage,onClose,onSaved}:Props){
+export default function BibleSaveDestinationModal({visible,passage,onClose,onSaved,mode='all'}:Props){
   const theme=useAppTheme();
+  const dreams=useDreams();const app=useApp();
   const [confirmPublish,setConfirmPublish]=useState(false);
   const [publishing,setPublishing]=useState(false);
   const [publishError,setPublishError]=useState('');
   const reference=passage?bibleReference(passage):'';
+  useEffect(()=>{if(visible){setConfirmPublish(mode==='publication');setPublishError('');}},[visible,mode]);
+  const saveDream=async(id:string)=>{if(!passage||publishing)return;setPublishing(true);setPublishError('');try{const d=dreams.items.find(x=>x.id===id);if(!d||d.phase==='Témoignage')throw Error('Aspiration indisponible.');if(!(d.blocks||[]).some(b=>b.kind==='bible-verse'&&b.title===reference&&b.content===passage.text))dreams.appendBlock(id,{id:'bible-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),kind:'bible-verse',title:reference,content:passage.text,size:'wide',tone:'neutral',font:'serif'});if(!await dreams.flush())throw Error('Enregistrement non confirmé.');onSaved('Verset ajouté à ton aspiration.',{kind:'dream',id});}catch{setPublishError('Le verset n’a pas pu être enregistré. Réessaie.');}finally{setPublishing(false);}};
+  const saveFire=async()=>{if(!passage||publishing)return;setPublishing(true);setPublishError('');try{const ok=await app.saveBibleVerseToFire({id:'bible:'+BIBLE_EDITION_CODE+':'+passage.bookCode+':'+passage.chapter+':'+passage.verse,reference,edition:BIBLE_EDITION,text:passage.text,addedAt:new Date().toISOString()});if(!ok)throw Error();onSaved('Verset marqué.',{kind:'fire'});}catch{setPublishError('Enregistrement non confirmé.');}finally{setPublishing(false);}};
   const publish=async()=>{
     if(!passage||publishing)return;
     setPublishing(true);setPublishError('');
@@ -82,7 +89,7 @@ export default function BibleSaveDestinationModal({visible,passage,onClose,onSav
         borderRadius:17,padding:19,gap:13}}>
         <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
           <Text style={{fontFamily:'serif',fontSize:25,color:theme.foreground}}>
-            Ajouter à…
+            {mode==='publication'?'Publier ce verset':mode==='dream'?'Ajouter à une aspiration':'Ajouter à…'}
           </Text>
           <Pressable onPress={close} disabled={publishing} accessibilityRole="button" accessibilityLabel="Fermer"
             style={{padding:6}}>
@@ -100,12 +107,13 @@ export default function BibleSaveDestinationModal({visible,passage,onClose,onSav
         </View>:null}
         <ScrollView keyboardShouldPersistTaps="handled"
           style={{maxHeight:430}} contentContainerStyle={{gap:9,paddingBottom:4}}>
-          <Text style={{color:theme.muted,fontWeight:'700',fontSize:11,
-            letterSpacing:1,marginTop:5}}>MES PUBLICATIONS</Text>
-          {destination('globe-outline','Publier sur JenLow',
+          {mode!=='dream'?<>
+          {mode==='all'?<Text style={{color:theme.muted,fontWeight:'700',fontSize:11,
+            letterSpacing:1,marginTop:5}}>MES PUBLICATIONS</Text>:null}
+          {mode==='all'?destination('globe-outline','Publier sur JenLow',
             'Rendre ce verset public sur JenLow',()=>{
               setConfirmPublish(true);setPublishError('');
-            })}
+            }):null}
           {confirmPublish?<View style={{borderWidth:1,borderColor:theme.border,
             backgroundColor:theme.surface,borderRadius:11,padding:13,gap:11}}>
             <Text style={{fontSize:12,color:theme.foreground,lineHeight:19}}>
@@ -116,7 +124,7 @@ export default function BibleSaveDestinationModal({visible,passage,onClose,onSav
               {publishError}
             </Text>:null}
             <View style={{flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:8}}>
-              <Pressable onPress={()=>{setConfirmPublish(false);setPublishError('');}}
+              <Pressable onPress={()=>{if(mode==='publication')close();else{setConfirmPublish(false);setPublishError('');}}}
                 disabled={publishing} accessibilityRole="button"
                 style={{paddingHorizontal:12,paddingVertical:11}}>
                 <Text style={{color:theme.muted,fontSize:12}}>Annuler</Text>
@@ -131,12 +139,13 @@ export default function BibleSaveDestinationModal({visible,passage,onClose,onSav
                 </Text>
               </Pressable>
             </View>
-          </View>:null}
-          <Text style={{color:theme.muted,fontWeight:'700',fontSize:11,
-            letterSpacing:1,marginTop:10}}>MES ASPIRATIONS</Text>
-          <Text style={{color:theme.muted,fontSize:12}}>Enregistrement dans les aspirations indisponible.</Text>
-          <Text style={{color:theme.muted,fontWeight:'700',fontSize:11,marginTop:10}}>MA LISTE FIRE</Text>
-          <Text style={{color:theme.muted,fontSize:12}}>Enregistrement personnel indisponible.</Text>
+          </View>:null}</>:null}
+          {mode!=='publication'?<>
+          {mode==='all'?<Text style={{color:theme.muted,fontWeight:'700',fontSize:11,letterSpacing:1,marginTop:10}}>MES ASPIRATIONS</Text>:null}
+          {dreams.items.filter(d=>d.phase!=='Témoignage').map(d=>destination('leaf-outline',d.title,'Ajouter ce verset',()=>void saveDream(d.id),d.id))}
+          {!dreams.items.some(d=>d.phase!=='Témoignage')?<Text style={{color:theme.muted,fontSize:12}}>Aucune aspiration modifiable.</Text>:null}
+          {mode==='all'?destination('bookmark-outline','Ma liste Fire','Marquer le verset',()=>void saveFire()):null}
+          {!confirmPublish&&publishError?<Text accessibilityRole="alert" style={{color:theme.accent}}>{publishError}</Text>:null}</>:null}
         </ScrollView>
       </View>
     </View>

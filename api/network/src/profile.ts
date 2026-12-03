@@ -480,6 +480,22 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    if(!result.success)throw error(503,'publication_unavailable');
    return Response.json({item:await resolveFeatured(db,viewer,viewer)});
   }
+  if(path==='/api/me/bible-bookmarks'){
+   const projection=(r:{id:string;reference:string;edition:string;text:string;added_at:string})=>({id:r.id,reference:r.reference,edition:r.edition,text:r.text,addedAt:r.added_at.replace(' ','T')+'Z'});
+   const list=async()=>{const r=await db.prepare("SELECT id,reference,edition,text,added_at FROM net_bible_bookmarks WHERE profile_id=? ORDER BY added_at DESC,id LIMIT 1000").bind(viewer).all<{id:string;reference:string;edition:string;text:string;added_at:string}>();return Response.json({items:r.results.map(projection)});};
+   if(method==='GET')return list();
+   const b=obj(await readJson(request,1024));
+   if(method==='DELETE'){keys(b,['id']);const id=str(b.id,100,1);await db.prepare("DELETE FROM net_bible_bookmarks WHERE profile_id=? AND id=?").bind(viewer,id).run();return list();}
+   if(method!=='POST')throw error(405,'method_not_allowed');
+   keys(b,['bookCode','chapter','verse']);const code=str(b.bookCode,20,1),chapter=b.chapter,verse=b.verse;
+   if(typeof chapter!=='number'||typeof verse!=='number'||!Number.isInteger(verse)||verse<1||verse>200)throw error(400,'invalid_bible_reference');
+   const id='bible:LSG1910:'+code+':'+chapter+':'+verse;
+   const existing=await db.prepare("SELECT id FROM net_bible_bookmarks WHERE profile_id=? AND id=?").bind(viewer,id).first<{id:string}>();
+   if(existing)return list();
+   const {entry,verses}=await canonicalChapter(code,chapter);const v=verses.find(x=>x.number===verse);if(!v)throw error(404,'verses_not_available');
+   const result=await db.prepare("INSERT INTO net_bible_bookmarks(profile_id,id,reference,edition,text) SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM net_bible_bookmarks WHERE profile_id=?)<1000 ON CONFLICT(profile_id,id) DO NOTHING").bind(viewer,id,entry.name+' '+chapter+':'+verse,'Louis Segond 1910',v.text,viewer).run();
+   if(!result.success)throw error(503,'bookmark_unavailable');if(result.meta?.changes!==1)throw error(409,'bookmark_limit');return list();
+  }
   if(path==='/api/bible/posts'){
    if(method!=='POST')throw error(405,'method_not_allowed');requireVisibleProfile();
    const b=obj(await readJson(request,4096));keys(b,['editionCode','bookCode','chapter','startVerse','endVerse','visibility']);

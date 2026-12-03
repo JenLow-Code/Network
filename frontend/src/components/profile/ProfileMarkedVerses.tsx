@@ -17,12 +17,12 @@ export function markedVerseLocation(verse:FireBibleVerse){
   return fallback&&match?{book:fallback,chapter:match[2],verse:match[3]}:{};
 }
 
-export function ProfileMarkedVerses(){
+export function ProfileMarkedVerses({onOpen}:{onOpen?:(verse:FireBibleVerse)=>void}={}){
   const theme=useAppTheme();
   const {fireBibleVerses}=useApp();
   const [all,setAll]=useState(false);
   const verses=[...fireBibleVerses].sort((a,b)=>b.addedAt.localeCompare(a.addedAt));
-  const open=(verse:FireBibleVerse)=>router.push({pathname:'/bible-library',params:markedVerseLocation(verse)});
+  const open=(verse:FireBibleVerse)=>onOpen?onOpen(verse):router.push({pathname:'/bible-library',params:markedVerseLocation(verse)});
   return <View style={{gap:12}}>
     {!verses.length?<Pressable onPress={()=>router.push('/bible-library')} accessibilityRole="button" style={{flexDirection:'row',alignItems:'center',gap:13,paddingVertical:12}}>
       <View style={{width:42,height:50,borderWidth:1,borderColor:theme.border,borderRadius:6,alignItems:'center',justifyContent:'center',backgroundColor:theme.surface}}><Ionicons name="bookmark-outline" size={23} color={theme.dark?theme.muted:'#A47B54'}/></View>

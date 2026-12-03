@@ -5,7 +5,6 @@ import { router } from 'expo-router';
 import type { Publication } from '@/domain/publication';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDreams } from '@/domain/dreamRepository';
-import { useApp } from '@/context/AppContext';
 import { TalentActions } from '@/components/talent/TalentActions';
 
 type Need = { title: string; description?: string };
@@ -99,7 +98,7 @@ export function PublicationPrimaryAction({ item }: { item: Publication }) {
       accessibilityLabel={label}
       // Only native sharing and local dream creation are functional in beta;
       // other actions must never imply a real message or collaboration was sent.
-      onPress={label === 'Partager ce verset' || label === 'Créer une aspiration inspirée' || label === 'Collaborer sur ce morceau' ? onPress : () => setUnavailable(true)}
+      onPress={label === 'Ajouter à mon aspiration' || label === 'Partager ce verset' || label === 'Créer une aspiration inspirée' || label === 'Collaborer sur ce morceau' ? onPress : () => setUnavailable(true)}
       style={[
         styles.action,
         styles.fullAction,
@@ -158,11 +157,11 @@ function BibleDreamPicker({
   button: (label: string, onPress: () => void, secondary?: boolean, glyph?: keyof typeof Ionicons.glyphMap) => React.ReactNode;
 }) {
   const theme = useAppTheme();
-  const { items: dreams } = useDreams();
-  const app = useApp();
+  const { items: dreams,appendBlock,flush } = useDreams();
+  const [saving,setSaving]=useState(false),[error,setError]=useState('');
   const [open, setOpen] = useState(false);
   const share = () => {
-    const url = 'https://network.jenlow.net/bible/' + encodeURIComponent(item.referenceId) + '?verse=' + item.highlightedVerse;
+    const url = 'https://network.jenlow.net/bible/publication?id=' + encodeURIComponent(item.id);
     void Share.share({ message: item.reference + ' — JenLow Network\n' + url });
   };
   return (
@@ -174,17 +173,18 @@ function BibleDreamPicker({
           <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Annuler" onPress={() => setOpen(false)} />
           <View style={[styles.dialog, { backgroundColor: theme.surface }]}>
             <Text style={[styles.heading, { color: theme.foreground }]}>Ajouter ce verset à une aspiration</Text>
-            {dreams.length ? dreams.map(dream => (
+            {dreams.some(d=>d.phase!=='Témoignage') ? dreams.filter(d=>d.phase!=='Témoignage').map(dream => (
               <Pressable
                 key={dream.id}
                 accessibilityRole="button"
-                onPress={() => { app.addToDream(dream.id, item.id); setOpen(false); }}
+                disabled={saving} onPress={async()=>{setSaving(true);setError('');try{if(!(dream.blocks||[]).some(b=>b.kind==='publication-ref'&&b.content===item.id))appendBlock(dream.id,{id:'pub-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),kind:'publication-ref',content:item.id,title:item.reference,size:'wide',tone:'neutral',icon:'publication-bible'});if(!await flush())throw Error();setOpen(false);}catch{setError('Enregistrement non confirmé.');}finally{setSaving(false);}}}
                 style={[styles.need, { borderColor: theme.border }]}
               >
                 <Text style={{ color: theme.foreground, fontSize: 14 }}>{dream.title}</Text>
               </Pressable>
             )) : <Text style={{ color: theme.muted, fontSize: 13 }}>Crée d’abord une aspiration pour y ajouter ce verset.</Text>}
-            <Pressable onPress={() => setOpen(false)} style={{ paddingVertical: 10 }} accessibilityRole="button">
+            {!!error?<Text accessibilityRole="alert" style={{color:theme.accent}}>{error}</Text>:null}
+            <Pressable disabled={saving} onPress={() => setOpen(false)} style={{ paddingVertical: 10 }} accessibilityRole="button">
               <Text style={{ color: theme.muted, fontSize: 13 }}>Fermer</Text>
             </Pressable>
           </View>

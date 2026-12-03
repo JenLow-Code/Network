@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router,useLocalSearchParams } from 'expo-router';
 import { PageHeader } from '@/components/navigation/PageHeader';
 import { Nav } from '@/components/navigation/Nav';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -11,7 +11,6 @@ import { useMusicWorkspaces, newMusicId } from '@/domain/musicWorkspace';
 import { chooseMusicFile } from '@/domain/musicMedia';
 import { saveDraftAudio, saveDraftAttachment } from '@/domain/musicLocalStorage';
 import { fileAudioDuration } from '@/domain/musicProjectSelectors';
-import { MusicAudioCapture } from '@/components/music/MusicAudioCapture';
 import type { MusicAudioMarker } from '@/domain/musicWorkspace';
 
 type StartMode='blank'|'upload'|'record';
@@ -20,6 +19,10 @@ const languages=['Français','Português','English','Deutsch','Español','Italia
 
 export default function NewMusic(){
   const theme=useAppTheme();
+  const params=useLocalSearchParams<{mode?:string;publish?:string}>();
+  const [pendingAudio,setPendingAudio]=useState<File|null>(null),[pendingCover,setPendingCover]=useState<File|null>(null);
+  const [savedProjectId,setSavedProjectId]=useState<string|null>(null);
+  const [initialFileId]=useState(newMusicId);
   const {create,patch,flush,ready,error:storageError}=useMusicWorkspaces();
   const {width}=useWindowDimensions();
   const compact=width<580;
@@ -28,7 +31,7 @@ export default function NewMusic(){
   const [language,setLanguage]=useState('Français');
   const [showLanguages,setShowLanguages]=useState(false);
   const [otherLanguage,setOtherLanguage]=useState(false);
-  const [mode,setMode]=useState<StartMode>('blank');
+  const [mode,setMode]=useState<StartMode>(params.mode==='upload'?'upload':'blank');
   const [fileName,setFileName]=useState('');
   const [audioId,setAudioId]=useState('');
   const [audioTitle,setAudioTitle]=useState('');
@@ -51,10 +54,7 @@ export default function NewMusic(){
         setError('Choisis une image JPG, PNG ou WebP de 8 Mo maximum.');return;
       }
       setCoverBusy(true);setError('');
-      void saveDraftAttachment(file).then(id=>{
-        setCoverLocalId(id);setCoverPreview(URL.createObjectURL(file));
-      }).catch(e=>setError(e instanceof Error?e.message:'Impossible de conserver la pochette.'))
-        .finally(()=>setCoverBusy(false));
+      setCoverLocalId('');setPendingCover(file);setCoverPreview(URL.createObjectURL(file));setCoverBusy(false);
     };
     input.click();
   };
@@ -64,30 +64,37 @@ export default function NewMusic(){
     if(Platform.OS!=='web'){setError('L’import nécessite actuellement le navigateur web.');return;}
     chooseMusicFile(file=>{
       setBusy(true);setError('');
-      void Promise.all([saveDraftAudio(file),fileAudioDuration(file)]).then(([localId,duration])=>{
-        setAudioId(localId);setFileName(file.name);setAudioDuration(duration);setAudioMarkers([]);
+      if(!file.size||file.size>16*1024*1024){setError('Choisis un fichier audio de 16 Mio maximum.');setBusy(false);return;}
+      void fileAudioDuration(file).then(duration=>{
+        setPendingAudio(file);setAudioId('');setFileName(file.name);setAudioDuration(duration);setAudioMarkers([]);
          setAudioTitle(file.name.replace(/\.[^.]+$/,''));})
         .catch(e=>setError(e instanceof Error?e.message:'Import audio impossible.'))
         .finally(()=>setBusy(false));
     });
   };
   const save=async()=>{
-    if(!ready||storageError||busy||!title.trim()||!language.trim())return;
+    if(!ready||storageError||busy||!title.trim()||!language.trim()||(mode==='upload'&&!pendingAudio&&!audioId))return;
     setBusy(true);
-    const id=await create({title,description,originalLanguage:language});
+    const id=savedProjectId||await create({title,description,originalLanguage:language});
     if(!id){setError('Création non confirmée par le serveur.');setBusy(false);return;}
+    setSavedProjectId(id);
+    try{
+    const cover=coverLocalId||(pendingCover?await saveDraftAttachment(pendingCover,id):'');if(cover)setCoverLocalId(cover);
+    const audio=mode==='upload'?(audioId||(pendingAudio?await saveDraftAudio(pendingAudio,id):'')):'';if(audio)setAudioId(audio);
     patch(id,{
-      ...(coverLocalId?{coverLocalId}:{}),
-      ...(audioId?{files:[{
-        id:newMusicId(),title:audioTitle.trim()||fileName.replace(/\.[^.]+$/,'')||'Première prise',
-        kind:'audio' as const,localFileId:audioId,originalFilename:fileName,
-        mimeType:/\.wav$/i.test(fileName)?'audio/wav':/\.m4a$/i.test(fileName)?'audio/mp4':/\.ogg$/i.test(fileName)?'audio/ogg':'audio/webm',
+      ...(cover?{coverLocalId:cover}:{}),
+      ...(audio?{files:[{
+        id:initialFileId,title:audioTitle.trim()||fileName.replace(/\.[^.]+$/,'')||'Première prise',
+        kind:'audio' as const,localFileId:audio,originalFilename:fileName,
+        mimeType:/\.mp3$/i.test(fileName)?'audio/mpeg':/\.wav$/i.test(fileName)?'audio/wav':/\.m4a$/i.test(fileName)?'audio/mp4':/\.aac$/i.test(fileName)?'audio/aac':/\.ogg$/i.test(fileName)?'audio/ogg':'audio/webm',
         sectionIds:[],durationSeconds:audioDuration,markers:audioMarkers,createdAt:new Date().toISOString(),
       }]}:{}),
     });
     if(!await flush()){setBusy(false);setError('Le serveur n’a pas confirmé les modifications.');return;}
     setBusy(false);
-    router.replace({pathname:'/music-workspace/[id]',params:{id}});
+    if(params.publish==='1'&&audio)router.replace({pathname:'/publish/music',params:{workspaceId:id,assetId:audio.split(':').pop()!}});
+    else router.replace({pathname:'/music-workspace/[id]',params:{id,...(mode==='record'?{intent:'record'}:{})}});
+    }catch(e){setError(e instanceof Error?e.message:'Import non confirmé.');setBusy(false);}
   };
   const modes:{id:StartMode;icon:keyof typeof Ionicons.glyphMap;label:string;detail:string}[]=[
     {id:'blank',icon:'create-outline',label:"Partir d'une idée",
@@ -107,8 +114,8 @@ export default function NewMusic(){
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{
       ...workspaceCanvas(width),paddingTop:12,paddingBottom:95,gap:17}}>
       <PageHeader onBack={()=>router.replace('/music-hub')} title="Un nouveau morceau"/>
-      <Pressable onPress={selectCover} disabled accessibilityRole="button" accessibilityState={{disabled:true}}
-        accessibilityLabel={coverLocalId?'Changer la pochette':'Ajouter une pochette'}
+      <Pressable onPress={selectCover} disabled={busy||coverBusy} accessibilityRole="button" accessibilityState={{disabled:busy||coverBusy}}
+        accessibilityLabel={coverPreview?'Changer la pochette':'Ajouter une pochette'}
         style={{flexDirection:'row',gap:13,alignItems:'center',paddingVertical:4}}>
         <View style={{width:92,height:92,borderRadius:16,overflow:'hidden',
           backgroundColor:theme.dark?'#3D3039':'#F5E8ED',justifyContent:'center',alignItems:'center'}}>
@@ -117,10 +124,10 @@ export default function NewMusic(){
         </View>
         <View style={{flex:1,gap:5}}>
           <Text style={{color:theme.foreground,fontSize:13,fontWeight:'700'}}>
-            {coverLocalId?'Changer la pochette':'Ajouter une pochette'}
+            {coverPreview?'Changer la pochette':'Ajouter une pochette'}
           </Text>
           <Text style={{color:theme.muted,fontSize:11,lineHeight:18}}>
-            {coverBusy?'Enregistrement de l’image…':'Import de pochette indisponible pour le moment'}
+            {coverBusy?'Enregistrement de l’image…':'Choisir une image'}
           </Text>
         </View>
         <Ionicons name="add-circle-outline" color={pink} size={22}/>
@@ -163,8 +170,8 @@ export default function NewMusic(){
       <View style={{gap:8}}>
         <Text style={{color:theme.foreground,fontSize:12,fontWeight:'700'}}>Commencer avec</Text>
         <View style={{gap:9}}>
-          {modes.map(item=><Pressable key={item.id} onPress={()=>{setMode(item.id);setError('');}} disabled={item.id!=='blank'}
-            accessibilityRole="radio" accessibilityState={{checked:mode===item.id,disabled:item.id!=='blank'}}
+          {modes.map(item=><Pressable key={item.id} onPress={()=>{setMode(item.id);setError('');}} disabled={false}
+            accessibilityRole="radio" accessibilityState={{checked:mode===item.id,disabled:false}}
             style={{borderWidth:1,borderColor:mode===item.id?pink:theme.border,
               borderRadius:16,minHeight:105,paddingVertical:14,paddingHorizontal:15,
               backgroundColor:mode===item.id?theme.surface:theme.surface,gap:8}}>
@@ -174,7 +181,7 @@ export default function NewMusic(){
                 color={mode===item.id?pink:theme.muted}/>
             </View>
             <Text style={{color:theme.foreground,fontSize:14,fontWeight:'700'}}>{item.label}</Text>
-            <Text style={{color:theme.muted,fontSize:11,lineHeight:17}}>{item.id==='blank'?item.detail:'Indisponible · stockage audio non connecté.'}</Text>
+            <Text style={{color:theme.muted,fontSize:11,lineHeight:17}}>{item.detail}</Text>
           </Pressable>)}
         </View>
         {mode==='upload'?<View style={{gap:9}}>
@@ -185,17 +192,15 @@ export default function NewMusic(){
               {busy?'Import en cours…':'Choisir un fichier audio'}
             </Text>
           </Pressable>
-          {audioId?<Text style={{fontSize:11,color:theme.foreground}} numberOfLines={1}>
+          {audioId||pendingAudio?<Text style={{fontSize:11,color:theme.foreground}} numberOfLines={1}>
             <Ionicons name="checkmark-circle" size={15} color="#237B56"/> {fileName}
           </Text>:null}
         </View>:null}
-        {mode==='record'?<MusicAudioCapture onSaved={(id,filename,duration,_offset,markers,name)=>{
-          setAudioId(id);setFileName(filename);setAudioDuration(duration);
-          setAudioMarkers(markers||[]);setAudioTitle(name?.trim()||'Première prise');}}/>:null}
+        {mode==='record'?<Text style={{color:theme.muted,fontSize:12}}>Crée le morceau pour ouvrir directement son espace d’enregistrement.</Text>:null}
       </View>
       {storageError?<Text style={{fontSize:12,color:'#B34D67'}}>{storageError}</Text>:null}
       {error?<Text style={{fontSize:12,color:'#B34D67'}}>{error}</Text>:null}
-      <Pressable onPress={save} disabled={!ready||busy||!title.trim()||!language.trim()}
+      <Pressable onPress={save} disabled={!ready||busy||!title.trim()||!language.trim()||(mode==='upload'&&!pendingAudio&&!audioId)}
         style={{borderRadius:11,minHeight:48,alignItems:'center',justifyContent:'center',
           backgroundColor:ready&&!busy&&title.trim()&&language.trim()?pink:theme.border,
           flexDirection:'row',gap:8}}>

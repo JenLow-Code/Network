@@ -13,10 +13,10 @@ import {workspaceCanvas} from '@/theme/workspaceLayout';
 export default function MusicSubmission() {
   const {width}=useWindowDimensions();
   const theme=useAppTheme();
-  const {workspaceId}=useLocalSearchParams<{workspaceId?:string}>();
+  const {workspaceId,assetId}=useLocalSearchParams<{workspaceId?:string;assetId?:string}>();
   const workspaces=useMusicWorkspaces();
   const project=workspaces.items.find(x=>x.id===workspaceId&&workspaces.roles[x.id]==='owner');
-  const [asset,setAsset]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [asset,setAsset]=useState(assetId||''),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const files=(project?.files||[]).filter(f=>(f.kind==='audio'||f.kind==='track')&&/^r2:music-[a-z0-9-]+:[a-f0-9-]{36}$/.test(f.localFileId||'')&&(!f.mimeType||/^audio\/(wav|mpeg|mp4|ogg|webm|aac)$/.test(f.mimeType)));
   const [title, setTitle] = useState(project?.title||''),
     [creator, setCreator] = useState(project?.ownerName||''),
@@ -27,14 +27,15 @@ export default function MusicSubmission() {
   function field(label: string, value: string, set: (x: string) => void, placeholder: string) {
     return (
       <View style={{ marginBottom: 15 }}>
-        <Text style={{ fontSize: 12, fontWeight: '600', marginBottom: 6 }}>{label}</Text>
+        <Text style={{ fontSize: 12, fontWeight: '600', marginBottom: 6,color:theme.foreground }}>{label}</Text>
         <TextInput
           value={value}
           onChangeText={set}
           placeholder={placeholder}
           style={{
             borderWidth: 1,
-            borderColor: '#ddd',
+            borderColor: theme.border,
+            color:theme.foreground,backgroundColor:theme.surface,
             borderRadius: 8,
             padding: 12,
             fontSize: 13,
@@ -44,7 +45,7 @@ export default function MusicSubmission() {
     );
   }
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{...workspaceCanvas(width),paddingTop:12,paddingBottom:65}}>
         <PageHeader title="Partager une musique" />
         <Text style={{ fontSize: 13, color: '#666', lineHeight: 20, marginBottom: 24 }}>

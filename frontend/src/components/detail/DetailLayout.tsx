@@ -21,6 +21,7 @@ export function DetailLayout({
   item,
   children,
   featured,
+  hero,
   headerIcon,
   onCoverPress,
   musicPlaying = false,
@@ -29,6 +30,8 @@ export function DetailLayout({
   item: Publication;
   children: React.ReactNode;
   featured?: React.ReactNode;
+  /** Optional editorial content within the canonical detail canvas (Bible reading). */
+  hero?: React.ReactNode;
   headerIcon?: React.ReactNode;
   onCoverPress?: () => void;
   musicPlaying?: boolean;
@@ -84,7 +87,7 @@ export function DetailLayout({
         <View style={{maxWidth:760,width:'100%',alignSelf:'center',
           paddingHorizontal:16}}>
           <View style={{ position: 'relative', marginHorizontal: isFloraison ? -16 : 0 }}>
-          <DetailHero item={item} width={coverWidth} height={heroHeight} onMusicPress={onCoverPress} musicPlaying={musicPlaying} />
+          {hero??<DetailHero item={item} width={coverWidth} height={heroHeight} onMusicPress={onCoverPress} musicPlaying={musicPlaying} />}
 
           <View style={{
             paddingTop: item.type === 'music' ? 4 : item.type === 'dream' ? 0 : 22,

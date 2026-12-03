@@ -623,3 +623,13 @@ const recommendationPicker=read('src/components/talent/TalentActions.tsx');
 shortcutAssert.ok(recommendationPicker.includes('recommendExpanded')&&recommendationPicker.includes("visible={mode==='collaboration'}")&&!recommendationPicker.includes("setMode('recommend')"));
 const recommendationChat=read('app/chat/[id].tsx');
 shortcutAssert.ok(recommendationChat.includes('<TalentRecommendationCard id={shared.id}')&&recommendationChat.includes('<TalentRecommendationCard id={recommendationId}')&&recommendationChat.includes('composeTalentRecommendation(input,recommendationId)'));
+
+// Bible actions and shared shortcut readability.
+const bibleReader=read('src/components/profile/ProfileBible.tsx');
+shortcutAssert.ok(bibleReader.includes('Mes versets marqués')&&bibleReader.includes("openAction('publication')")&&bibleReader.includes("openAction('dream')")&&bibleReader.includes("openAction('all')"));
+const bibleDetail=read('app/bible/[reference].tsx');
+shortcutAssert.ok(bibleDetail.includes('<DetailLayout item={post} hero={')&&!bibleDetail.includes('<PublicationGallery')&&!bibleDetail.includes('Balayer vers la droite'));
+shortcutAssert.ok(read('src/components/detail/DetailLayout.tsx').includes('contentWidth={relatedWidth}'));
+shortcutAssert.ok(contactTopActions.includes('<BlurView intensity={35}')&&contactTopActions.includes('StyleSheet.absoluteFillObject'));
+const newMusic=read('app/music/new.tsx');
+shortcutAssert.ok(newMusic.includes('saveDraftAudio(pendingAudio,id)')&&newMusic.includes('saveDraftAttachment(pendingCover,id)')&&newMusic.indexOf('await create({title')<newMusic.indexOf('saveDraftAudio(pendingAudio,id)'));

@@ -5,14 +5,10 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { DetailAuthorHeader } from '@/components/detail/DetailAuthorHeader';
-import { DreamReactionRail } from '@/components/detail/DreamReactionRail';
-import { PublicationPrimaryAction } from '@/components/detail/PublicationPrimaryAction';
+import { DetailLayout } from '@/components/detail/DetailLayout';
 import { Nav } from '@/components/navigation/Nav';
-import { PublicationGallery } from '@/components/publication/PublicationGallery';
 import { useAppTheme } from '@/theme/AppTheme';
-import {workspaceCanvas,workspaceLayout} from '@/theme/workspaceLayout';
-import { usePublication, useDiscovery } from '@/lib/api/hooks';
+import { usePublication } from '@/lib/api/hooks';
 import type { BiblePublication } from '@/domain/publication';
 
 /**
@@ -23,7 +19,6 @@ import type { BiblePublication } from '@/domain/publication';
 export default function Bible() {
   const { verse, id } = useLocalSearchParams<{ reference: string; verse?: string; id?: string }>();
   const remote = usePublication(id);
-  const discovery = useDiscovery();
   const chapterTexts: string[] = [];
   for(const v of remote.detail?.chapter?.verses??[])if(Number.isInteger(v.number)&&v.number>0&&v.number<=200)chapterTexts[v.number-1]=v.text;
   const selected = Math.max(1, Math.min(chapterTexts.length || 1, Number(verse || 6) || 6));
@@ -31,8 +26,6 @@ export default function Bible() {
   const shared = post?.highlightedVerse || selected;
   const theme = useAppTheme();
   const { width: viewportWidth } = useWindowDimensions();
-  const ws=workspaceLayout(viewportWidth);
-  const readerWidth=Math.min(760,Math.max(0,viewportWidth-(ws.desktop?212:0)-2*ws.gutter));
   const compact = viewportWidth < 530;
   const [open, setOpen] = useState(false);
   const panelX = useRef(new Animated.Value(440)).current;
@@ -53,56 +46,21 @@ export default function Bible() {
   const verseReference = post?.reference || '';
   if (!post) return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}><View style={{padding:24}}><Text style={{color:theme.muted}}>{remote.state==='loading'&&id?'Chargement…':'Cette publication biblique est indisponible.'}</Text></View><Nav/></SafeAreaView>;
 
-  return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
-      <ScrollView contentContainerStyle={{...workspaceCanvas(viewportWidth),paddingBottom:42}}>
-        <DetailAuthorHeader item={post} />
-        <View style={{maxWidth:760,width:'100%'}}>
-        <View style={{ paddingHorizontal: compact ? 23 : 32, paddingTop: 28 }}>
-          <View {...gesture.panHandlers} style={{ paddingTop: 15, paddingBottom: 30, minHeight: compact ? 230 : 290, justifyContent: 'center', gap: 20 }}>
-            <Text style={{ color: muted, letterSpacing: 1.3, fontSize: 10 }}>LOUIS SEGOND 1910</Text>
-            <Text accessibilityRole="header" style={{ color: ink, fontFamily: 'serif', fontSize: compact ? 27 : 32 }}>
-              {verseReference}
-            </Text>
-            <Text selectable style={{ color: theme.dark ? '#FF86AE' : '#CB245C', fontFamily: 'serif', fontSize: compact ? 26 : 34, lineHeight: compact ? 39 : 49 }}>
-              {verseText}
-            </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-              <Ionicons name="arrow-forward" size={15} color={muted} />
-              <Text style={{ color: muted, fontSize: 11 }}>Balayer vers la droite pour lire le chapitre</Text>
-            </View>
-          </View>
-
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingRight: 50, minHeight: 42 }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Lire le chapitre complet"
-              onPress={() => setOpen(true)}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 11 }}
-            >
-              <Text style={{ color: ink, fontSize: 12, fontWeight: '600' }}>Voir le chapitre</Text>
-              <Ionicons name="arrow-forward" size={14} color={ink} />
-            </Pressable>
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <PublicationPrimaryAction item={post} />
-            </View>
-            <DreamReactionRail item={post} />
-          </View>
-        </View>
-
-        <View style={{ marginTop: 30, paddingTop: 21, paddingHorizontal: compact ? 23 : 32 }}>
-          <Text style={{ color: ink, fontFamily: 'serif', fontSize: 25, marginBottom: 20 }}>Continuer l’inspiration</Text>
-          <PublicationGallery
-            layout="masonry"
-            contentWidth={Math.max(0,readerWidth-(compact?46:64))}
-            items={discovery.items.filter(p => p.id !== post.id)}
-          />
-        </View>
-        </View>
-      </ScrollView>
-      <Nav />
+  return (<>
+    <DetailLayout item={post} hero={
+      <View {...gesture.panHandlers} style={{paddingHorizontal:compact?7:32,paddingTop:28,paddingBottom:24,minHeight:compact?230:290,justifyContent:'center',gap:20}}>
+        <Text style={{color:muted,letterSpacing:1.3,fontSize:10}}>LOUIS SEGOND</Text>
+        <Text accessibilityRole="header" style={{color:ink,fontFamily:'serif',fontSize:compact?27:32}}>{verseReference}</Text>
+        <Text selectable style={{color:theme.dark?'#FF86AE':'#CB245C',fontFamily:'serif',fontSize:compact?26:34,lineHeight:compact?39:49}}>{verseText}</Text>
+      </View>
+    }>
+      <View style={{flexDirection:'row',justifyContent:'flex-end',paddingRight:50,minHeight:42}}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Lire le chapitre complet" onPress={()=>setOpen(true)} style={{flexDirection:'row',alignItems:'center',gap:6,paddingVertical:11}}>
+          <Text style={{color:ink,fontSize:12,fontWeight:'600'}}>Voir le chapitre</Text>
+          <Ionicons name="arrow-forward" size={14} color={ink}/>
+        </Pressable>
+      </View>
+    </DetailLayout>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <View style={styles.overlay}>
           <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Fermer le chapitre" onPress={() => setOpen(false)} />
@@ -117,7 +75,7 @@ export default function Bible() {
                 <Ionicons name="chevron-back" size={19} color={ink} />
                 <Text style={{ color: ink, fontSize: 13 }}>Retour au verset</Text>
               </Pressable>
-              <Text style={{ color: muted, fontSize: 10, letterSpacing: 1.2 }}>LOUIS SEGOND 1910</Text>
+              <Text style={{ color: muted, fontSize: 10, letterSpacing: 1.2 }}>LOUIS SEGOND</Text>
               <Text style={{ color: ink, fontFamily: 'serif', fontSize: 28, marginBottom: 6 }}>
                 {verseReference.replace(/:\d+$/, '')}
               </Text>
@@ -133,7 +91,7 @@ export default function Bible() {
           </Animated.View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </>
   );
 }
 const styles = StyleSheet.create({

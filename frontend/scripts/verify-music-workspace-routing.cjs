@@ -1,8 +1,8 @@
 /**
  * Regression guard for the exact JenLow Music UX contract:
  * - Never render fabricated collaborations or sample cassettes;
- * - all Mes morceaux tiles open a three-tab workspace;
- * - Pour moi cassettes navigate to a separate, music-focused page.
+ * - all Mes créations tiles open a three-tab workspace;
+ * - Ma musique contains actual published music.
  * Application data must originate from authenticated APIs.
  */
 const {readFileSync}=require('node:fs');
@@ -31,8 +31,8 @@ const personalBlock=home.split('const openMyPiece = ')[1]?.split('const sectionT
 const checks=[
   ['My pieces are derived from server-accepted proposals, never demo projects',
     home.includes("p.status === 'accepted' || p.status === 'published'")&&home.includes('accepted.forEach(p => ensure(p,false))')&&!/demoPreview|acceptedWithDemo|fetchDemo/.test(home)],
-  ['For me uses the API catalogue even without matching opportunities',
-    home.includes('opportunities.length ? opportunities')&&home.includes("p.source==='api'")&&!home.includes('demoPreview')],
+  ['Ma musique is backed by the authenticated personal publication catalogue',
+    home.includes("'/api/me/publications?limit=100'")&&home.includes("sectionTitle('Ma musique',library.length)")&&!home.includes('demoPreview')],
   ['Discovery, shared workspace and audio preview reject synthetic sources',
     !/fetchDemo|demoFeed|previewDiscovery/.test(hooks)&&!/fetchDemo|demoId|demoAudioAsset/.test(shared)&&
     !audioPreview.includes('demoAudioModules')&&!audioPreview.includes('assets/audio/')&&!collaborate.includes('demo-sarah')],
@@ -109,12 +109,8 @@ const checks=[
     capture.includes("roleLabel?<View")],
   ['Capture attribution uses a linked member identity',
     capture.includes('<MusicMemberLink person={editor}')&&shared.includes('editedByHandle:p.proposer?.handle')],
-  ['Pour moi cassette and Infos navigate to their own full music page',
-    home.includes("pathname:'/music-listen/[id]'")&&
-    home.includes("onPress={() => openForMe(song.id)}")&&
-    home.includes("onLearnMore={() => openForMe(song.id)}")&&
-    home.includes("onPress={() => openForMe(p.trackPublicationId)}")&&
-    !home.includes('<MusicListeningDetail')],
+  ['Ma musique cassette and Infos navigate to the published music detail',
+    home.includes("pathname:'/music/[id]'")&&home.includes('onPress={()=>openPublished(song.id)}')&&home.includes('onLearnMore={()=>openPublished(song.id)}')&&home.includes("mode:'upload',publish:'1'")&&!home.includes('<MusicListeningDetail')],
   ['Dedicated page renders the compact player with Discovery author header',
     listenPage.includes('<DetailAuthorHeader item={song}')&&
     listenPage.includes('<MusicListeningDetail song={song}')&&
@@ -167,7 +163,7 @@ const checks=[
     !home.includes('<MusicWaveform key={expandedSong.id}')&&
     !home.includes('borderRadius:15,backgroundColor:theme.surface,gap:14,maxWidth:780')],
   ['Bottom cassette Info uses the focused page, not a side panel',
-    home.includes("onLearnMore={() => openForMe(song.id)}")&&
+    home.includes('onLearnMore={()=>openPublished(song.id)}')&&
     !home.includes('expandedForMe')],
   ['Real collaboration CTA opens a draft, rather than navigating into an inbox',
     listener.includes('setComposerOpen(v=>!v)')&&

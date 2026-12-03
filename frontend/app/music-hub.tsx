@@ -11,9 +11,9 @@ import { MusicTile } from '@/components/music/MusicTile';
 import type { MusicCollaborator } from '@/components/music/MusicCollaboratorAvatars';
 import { readMusicLibraryLayout, type MusicLibraryLayout } from '@/domain/musicLibraryPreferences';
 import { useMusicWorkspaces, type MusicProject } from '@/domain/musicWorkspace';
-import { matchesForMe, type SavedTalent } from '@/domain/personalDiscovery';
+
 import { useApp } from '@/context/AppContext';
-import { useDiscovery } from '@/lib/api/hooks';
+import {toPublications,type ApiFeedItem} from '@/lib/api/adapters';
 import {isRealProposal} from '@/lib/api/realRecords';
 import { api } from '@/lib/api/client';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -44,8 +44,8 @@ type SharedPiece = {
 
 /**
  * The music home has just two families:
- * - My pieces: privately owned workspaces + authorised shared pieces.
- * - For me: real requests matching skills, plus proposals not yet accepted.
+ * - Mes créations: privately owned workspaces + authorised shared pieces.
+ * - Ma musique: published music owned by this account.
  *
  * An accepted proposal is a property of the SONG, never a third category.
  * A submitted proposal is not collaboration membership.
@@ -68,33 +68,31 @@ export default function MusicHub() {
         Math.floor((availableWidth - (columns - 1) * gutter) / columns)));
   const app = useApp();
   const { items, ready, error } = useMusicWorkspaces();
-  const discovery = useDiscovery({ type: 'music' });
+  const [library,setLibrary]=useState<MusicPublication[]>([]),[libraryState,setLibraryState]=useState<'loading'|'ready'|'error'>('loading');
+  useFocusEffect(useCallback(()=>{let active=true;setLibraryState('loading');void api<{items:ApiFeedItem[]}>('/api/me/publications?limit=100',{auth:'required'}).then(r=>{if(active){setLibrary(toPublications(r.items).filter((p):p is MusicPublication=>p.type==='music'));setLibraryState('ready');}}).catch(()=>{if(active)setLibraryState('error');});return()=>{active=false;};},[app.email]));
   const canCreate = ready && !error;
   const [layout, setLayout] = useState<MusicLibraryLayout>('cards');
-  const [talents, setTalents] = useState<SavedTalent[]>([]);
+
   const [sent, setSent] = useState<Proposal[]>([]);
   const [received, setReceived] = useState<Proposal[]>([]);
   const [requestsError, setRequestsError] = useState(false);
-  const [requestsLoading, setRequestsLoading] = useState(true);
+
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    void Promise.all([
-      readMusicLibraryLayout(app.email),
-      api<{items:SavedTalent[]}>('/api/me/talents',{auth:'required'}),
-    ]).then(([preferred, result]) => {
+    void readMusicLibraryLayout(app.email).then(preferred => {
       if (!active) return;
       setLayout(preferred);
-      setTalents(result.items.filter(t=>typeof t.name==='string'&&t.name.trim().length>0));
+
     }).catch(() => {
-      if (active) { setLayout('cards'); setTalents([]); }
+      if (active) { setLayout('cards'); }
     });
     return () => { active = false; };
   }, [app.email]));
 
   useEffect(() => {
     let live = true;
-    setSent([]); setReceived([]); setRequestsError(false); setRequestsLoading(true);
+    setSent([]); setReceived([]); setRequestsError(false);
     void Promise.allSettled([
       api<{items: Proposal[]}>('/api/me/music-proposals?role=sent', {auth:'required'}),
       api<{items: Proposal[]}>('/api/me/music-proposals?role=received', {auth:'required'}),
@@ -103,7 +101,7 @@ export default function MusicHub() {
       setSent(outgoing.status === 'fulfilled' ? (outgoing.value.items || []).filter(isRealProposal) : []);
       setReceived(incoming.status === 'fulfilled' ? (incoming.value.items || []).filter(isRealProposal) : []);
       setRequestsError(outgoing.status === 'rejected' || incoming.status === 'rejected');
-      setRequestsLoading(false);
+
     });
     return () => { live = false; };
   }, [app.email]);
@@ -166,26 +164,8 @@ export default function MusicHub() {
     return [...grouped.values()];
   }, [accepted, proposals, songs]);
 
-  const opportunities = useMemo(() => discovery.state === 'ready'
-    ? discovery.items.filter((p): p is MusicPublication =>
-      p.type === 'music' && p.source === 'api' &&
-      !!p.requestedTalents?.length && matchesForMe(p,talents) &&
-      !publishedLocalIds.has(p.id))
-    : [], [discovery.state, discovery.items, talents, songs]);
-  const recommended:MusicPublication[]=opportunities.length ? opportunities : discovery.state==='ready'
-    ? discovery.items.filter((p):p is MusicPublication=>p.type==='music'&&p.source==='api'&&!publishedLocalIds.has(p.id)) : [];
-  // An outgoing, unanswered proposal remains in For me, not in My pieces.
-  const pendingSent = proposals.filter(p => p.direction === 'sent' &&
-    (p.status === 'submitted' || p.status === 'draft') &&
-    !recommended.some(song => song.id === p.trackPublicationId));
   const myCount = songs.length + sharedPieces.length;
-  const forMeCount = recommended.length + pendingSent.length;
-  // For me is a shelf, not a detail panel: every cassette opens the
-  // dedicated, music-focused listening page. The page fetches its own
-  // catalog so direct URLs, refreshes and mobile song swipes work too.
-  const openForMe=(id:string)=>router.push({pathname:'/music-listen/[id]',
-    params:{id,from:'music-tab'}});
-
+  const openPublished=(id:string)=>router.push({pathname:'/music/[id]',params:{id,from:'music-tab'}});
   // A personal music tile is ALWAYS a workspace entry, never the Discovery
   // player. The latter is exclusively for music the viewer is exploring.
   const openMyPiece = (p: ProposalItem) => {
@@ -244,7 +224,7 @@ export default function MusicHub() {
       <View style={{gap:17}}>
         <View style={{flexDirection:'row',justifyContent:'space-between',
           gap:12,alignItems:'center'}}>
-          {sectionTitle('Mes morceaux',myCount)}
+          {sectionTitle('Mes créations',myCount)}
           <Pressable accessibilityRole="button"
             accessibilityLabel="Créer un nouveau morceau"
             accessibilityState={{disabled:!canCreate}}
@@ -279,42 +259,17 @@ export default function MusicHub() {
       </View>
 
       <View style={{gap:16}}>
-        <View style={{gap:5}}>
-          <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',
-            flexWrap:'wrap',gap:10}}>
-            {sectionTitle('Pour moi',forMeCount)}
-            <Pressable accessibilityRole="button"
-              accessibilityLabel="Découvrir tous les morceaux dans Discovery"
-              onPress={() => router.push({pathname:'/discover',params:{filter:'Musique'}})}
-              style={{minHeight:38,paddingHorizontal:7,flexDirection:'row',alignItems:'center',gap:6}}>
-              <Text style={{color:PINK,fontSize:12,fontWeight:'700'}}>Découvrir tout</Text>
-              <Ionicons name="arrow-forward-outline" color={PINK} size={16}/>
-            </Pressable>
-          </View>
+        <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:10}}>
+          {sectionTitle('Ma musique',library.length)}
+          <Pressable accessibilityRole="button" accessibilityLabel="Ajouter un morceau à ma musique" disabled={!canCreate} accessibilityState={{disabled:!canCreate}} onPress={()=>router.push({pathname:'/music/new',params:{mode:'upload',publish:'1'}})} style={{minHeight:37,borderRadius:20,backgroundColor:PINK,paddingHorizontal:14,flexDirection:'row',alignItems:'center',gap:5}}>
+            <Ionicons name="add" size={19} color="#fff"/><Text style={{color:'#fff',fontSize:12,fontWeight:'700'}}>Ajouter</Text>
+          </Pressable>
         </View>
-        {forMeCount ? musicShelf([
-          ...recommended.map(song => <MusicTile key={song.id}
-            width={tileWidth} layout={layout} mode="cassette"
-            title={song.title} byline={song.author}
-            detail={song.requestedTalents?.length
-              ? 'Recherche : ' + song.requestedTalents.join(' · ') : 'À découvrir'}
-            artwork={song.coverArt || song.image} audioUrl={song.audioUrl}
-            onPress={() => openForMe(song.id)}
-            onLearnMore={() => openForMe(song.id)}/>),
-          ...pendingSent.map(p => <MusicTile key={'pending-'+p.id}
-            width={tileWidth} layout={layout} mode="cassette"
-            title={p.trackTitle} byline={p.publisher?.displayName || 'Morceau proposé'}
-            detail={p.description} status={p.status === 'submitted'
-              ? 'Réponse en attente' : 'Proposition en brouillon'}
-            onPress={() => openForMe(p.trackPublicationId)}
-            onLearnMore={() => openForMe(p.trackPublicationId)}/>)
-        ]) : discovery.state==='loading'||requestsLoading
-          ? <ActivityIndicator color={PINK}/>
-          : <Text style={{color:theme.muted,fontSize:12}}>
-              {discovery.state==='error'||requestsError
-                ? 'Les suggestions musicales sont indisponibles pour le moment.'
-                : 'Aucune proposition musicale pour le moment.'}
-            </Text>}
+        {library.length?musicShelf(library.map(song=><MusicTile key={song.id} width={tileWidth} layout={layout} mode="cassette" title={song.title} byline={song.songAuthor||song.author} artwork={song.coverArt||song.image} audioUrl={song.audioUrl} onPress={()=>openPublished(song.id)} onLearnMore={()=>openPublished(song.id)}/>)):libraryState==='loading'?<ActivityIndicator color={PINK}/>:libraryState==='error'?<Text style={{color:theme.muted,fontSize:12}}>Ma musique est momentanément indisponible.</Text>:<Text style={{color:theme.muted,fontSize:12}}>Tes morceaux publiés apparaîtront ici.</Text>}
+        <View style={{flexDirection:'row',flexWrap:'wrap',gap:15}}>
+          <Pressable accessibilityRole="button" onPress={()=>router.push('/publish/music')}><Text style={{color:PINK,fontWeight:'600',fontSize:12}}>Partager un lien musical</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/discover',params:{filter:'Musique'}})}><Text style={{color:PINK,fontWeight:'600',fontSize:12}}>Découvrir des musiques →</Text></Pressable>
+        </View>
       </View>
     </ScrollView>
     <Nav/>
