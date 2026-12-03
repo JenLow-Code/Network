@@ -31,7 +31,11 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  assert.equal((await call('GET',base,null)).status,401);
  assert.equal((await call('GET',base,'tools')).status,403);
  assert.equal((await call('POST',base,'b',{project})).status,403);
- const created=await ok('POST',base,'a',{project},201);
+ const biblePassage={bookCode:'John',bookName:'Jean',chapter:3,verse:16,text:'Test passage fixture'};
+ assert.equal((await call('POST',base,'a',{project:{...project,biblePassage:{...biblePassage,chapter:0}}})).status,400);
+ const created=await ok('POST',base,'a',{project:{...project,biblePassage,originalLanguage:'japonais'}},201);
+ assert.deepEqual(created.project.biblePassage,biblePassage);
+ assert.equal(created.project.originalLanguage,'japonais');
  assert.equal(created.revision,1);assert.equal(created.project.ownerName,'Alice');
  assert.deepEqual((await ok('GET',base,'b')).items,[]);
  const media=item+'/assets',data=new Uint8Array([82,73,70,70,0,0,0,0,87,65,86,69]);
@@ -51,13 +55,20 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  assert.equal((await call('GET',assetUrl,'b')).status,404);
  const files=['Piano','Keyboard'].map((title,i)=>({id:'s'+i,title,kind:'score',sectionIds:[],instrumentTone:i?'Orgue':'Piano doux',tempoBpm:90,...(i===0?{instrumentSampleLocalId:asset}:{}),musicEvents:[{id:'n'+i,instrument:'piano',midi:60+i*7,startBeats:0,lengthBeats:1,velocity:90}]}));
  files.push({id:'ref1',title:'Via Dolorosa reference',kind:'idea',sectionIds:[],externalUrl:'https://www.youtube.com/watch?v=y6Flzx030PU'});
- const changed={...created.project,files,musicNext:{versions:[{id:'v1',tracks:files.filter(f=>!f.externalUrl).map(f=>({sourceFileId:f.id,offsetSeconds:0}))}]}};
+ const coverResponse=await upload('a','image/png',new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII=','base64')));
+ assert.equal(coverResponse.status,201);const cover=(await coverResponse.json()).id;
+ const changed={...created.project,coverLocalId:cover,files,musicNext:{versions:[{id:'v1',tracks:files.filter(f=>!f.externalUrl).map(f=>({sourceFileId:f.id,offsetSeconds:0}))}]}};
  assert.equal((await call('PATCH',item,'b',{revision:1,project:changed})).status,404);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[0],localFileId:'fake'}]}})).status,422);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[0],localFileId:'r2:music-other:'+asset.split(':')[2]}]}})).status,422);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[2],externalUrl:'https://evil.example/track'}]}})).status,422);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,musicNext:{versions:[{tracks:[{sourceFileId:'ref1'}]}]}}})).status,422);
+ assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,coverLocalId:asset}})).status,422);
  const saved=await ok('PATCH',item,'a',{revision:1,project:changed});
+ const reopened=(await ok('GET',base,'a')).items[0].project;
+ assert.equal(reopened.coverLocalId,cover);assert.deepEqual(reopened.biblePassage,biblePassage);
+ assert.equal((await call('GET',media+'/'+cover.split(':')[2],'a')).status,200);
+ assert.equal((await call('GET',media+'/'+cover.split(':')[2],'b')).status,404);
  assert.equal(saved.revision,2);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:changed})).status,409);
  assert.deepEqual((await ok('GET',base,'a')).items[0].project.files.map(({editedBy,editedByHandle,editedAt,...f})=>f),files);
@@ -142,7 +153,7 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  const withoutSample={...ownerNow.project,files:ownerNow.project.files.map(({instrumentSampleLocalId,...f})=>f)};
  await ok('PATCH',item,'a',{revision:3,project:withoutSample});
  assert.equal((await call('GET',assetUrl,'a')).status,404);
- assert.equal(objects.size,0);
+ assert.equal(objects.size,1); // The referenced cover remains until deletion.
  assert.equal((await call('PATCH',item,'a',{revision:4,project:ownerNow.project})).status,422);
  await ok('DELETE',item,'a',{revision:4});
  assert.equal(objects.size,0);

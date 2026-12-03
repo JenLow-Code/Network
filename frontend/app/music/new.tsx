@@ -1,5 +1,8 @@
 import { musicLanguageOptions } from '@/domain/musicLanguages';
 import React, { useEffect, useState } from 'react';
+import {MusicTitleInput} from '@/components/music/MusicTitleInput';
+import {MusicBibleReference} from '@/components/music/MusicBibleReference';
+import type {BiblePassage} from '@/domain/bibleLibrary';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,7 +31,7 @@ export default function NewMusic(){
   const {width}=useWindowDimensions();
   const compact=width<580;
   const [title,setTitle]=useState('');
-  const [description,setDescription]=useState('');
+  const [biblePassage,setBiblePassage]=useState<BiblePassage>();
   const [language,setLanguage]=useState('Français');
   const [showLanguages,setShowLanguages]=useState(false);
   const [otherLanguage,setOtherLanguage]=useState(false);
@@ -76,13 +79,14 @@ export default function NewMusic(){
   const save=async()=>{
     if(!ready||storageError||busy||!title.trim()||!language.trim()||(mode==='upload'&&!pendingAudio&&!audioId))return;
     setBusy(true);
-    const id=savedProjectId||await create({title,description,originalLanguage:language});
+    const id=savedProjectId||await create({title,biblePassage,originalLanguage:language});
     if(!id){setError('Création non confirmée par le serveur.');setBusy(false);return;}
     setSavedProjectId(id);
     try{
     const cover=coverLocalId||(pendingCover?await saveDraftAttachment(pendingCover,id):'');if(cover)setCoverLocalId(cover);
     const audio=mode==='upload'?(audioId||(pendingAudio?await saveDraftAudio(pendingAudio,id):'')):'';if(audio)setAudioId(audio);
     patch(id,{
+      title:title.trim(),originalLanguage:language,biblePassage,
       ...(cover?{coverLocalId:cover}:{}),
       ...(audio?{files:[{
         id:initialFileId,title:audioTitle.trim()||fileName.replace(/\.[^.]+$/,'')||'Première prise',
@@ -132,17 +136,9 @@ export default function NewMusic(){
         </View>
         <Ionicons name="add-circle-outline" color={pink} size={22}/>
       </Pressable>
-      <View style={{gap:7}}>
-        <Text style={{color:theme.foreground,fontSize:12,fontWeight:'700'}}>Titre du morceau</Text>
-        <TextInput autoFocus value={title} onChangeText={setTitle} maxLength={120}
-          placeholder="Un titre, même provisoire…" placeholderTextColor={theme.muted} style={field}/>
-      </View>
-      <View style={{gap:7}}>
-        <Text style={{color:theme.foreground,fontSize:12,fontWeight:'700'}}>Description</Text>
-        <TextInput value={description} onChangeText={setDescription} multiline maxLength={2000}
-          textAlignVertical="top" placeholder="Notes sur ce morceau (facultatif)"
-          placeholderTextColor={theme.muted} style={{...field,minHeight:72}}/>
-      </View>
+      <MusicTitleInput compact={compact} value={title} onChangeText={setTitle} maxLength={120}
+        placeholder="Titre" accessibilityLabel="Titre du morceau"/>
+      <MusicBibleReference passage={biblePassage} onChange={setBiblePassage}/>
       <View style={{gap:7}}>
         <Text style={{color:theme.foreground,fontSize:12,fontWeight:'700'}}>Langue originale</Text>
         <Pressable accessibilityRole="button" accessibilityState={{expanded:showLanguages}}

@@ -3,6 +3,7 @@ import {Platform,Pressable,ScrollView,Text,TextInput,View,useWindowDimensions} f
 import Svg,{Circle,Ellipse,Line,Path,Text as SvgText} from 'react-native-svg';
 import {Ionicons} from '@expo/vector-icons';
 import {useAppTheme} from '@/theme/AppTheme';
+import {MusicTitleInput} from './MusicTitleInput';
 import {DRUM_PADS,downloadMusicMidi,downloadMusicScorePdf,musicNoteName,liveNoteLength,liveNotePosition,resizeMusicNote} from '@/domain/musicNotation';
 import type {MusicNotationEvent} from '@/domain/musicNotation';
 import type {MusicProjectFile} from '@/domain/musicWorkspace';
@@ -1040,11 +1041,8 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
         </View>:null;
   return <View style={{gap:compact?13:19}}>
     <View style={{gap:6}}>
-      <TextInput value={title} onChangeText={setTitle}
-        placeholder="Nom de la composition" placeholderTextColor={theme.muted}
-        accessibilityLabel="Titre de la partition"
-        style={{fontSize:compact?17:22,fontWeight:'600',color:theme.foreground,
-          paddingVertical:compact?5:9}}/>
+      <MusicTitleInput compact={compact} value={title} onChangeText={setTitle}
+        placeholder="Nom de la composition" accessibilityLabel="Titre de la partition"/>
       <View style={{flexDirection:'row',gap:8,alignItems:'center',
         justifyContent:'space-between',flexWrap:'wrap'}}>
         <Pressable onPress={()=>setMidiOpen(v=>!v)} accessibilityRole="button"

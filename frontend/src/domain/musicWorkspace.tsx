@@ -3,6 +3,7 @@ import {useAuth} from '@/context/AuthProvider';
 import {useApp} from '@/context/AppContext';
 import {api} from '@/lib/api/client';
 import type { MusicNextState } from './musicNext';
+import type {BiblePassage} from './bibleLibrary';
 import type { MusicNotationEvent } from './musicNotation';
 
 /** Music workspace contracts. Persistence must be provided by an authenticated API. */
@@ -181,6 +182,7 @@ export type MusicProject = {
   ownerName: string;
   title: string;
   description: string;
+  biblePassage?:BiblePassage;
   originalLanguage: string;
   bpm?: number;
   musicalKey?: string;
@@ -216,12 +218,13 @@ export const newMusicId = () => 'music-' + Date.now().toString(36) + '-' + Math.
 export const musicStorageKey = (email: string) => 'jenlow.network.music.workspaces.v1.' + (email || 'guest').trim().toLowerCase();
 export const LYRIC_TEMPLATE = 'Couplet 1\n\nRefrain\n\nCouplet 2\n\nRefrain\n\nPont\n\nRefrain';
 
-export type NewMusicDraft = { title: string; description?: string; originalLanguage: string };
+export type NewMusicDraft = { title: string; description?: string; biblePassage?:BiblePassage; originalLanguage: string };
 export function makeMusicProject(draft: NewMusicDraft, email: string, name: string): MusicProject {
   const now = new Date().toISOString();
   return {
     id: newMusicId(), title: draft.title.trim(), ownerEmail: email, ownerName: name,
     description: draft.description?.trim() || '', originalLanguage: draft.originalLanguage.trim() || 'Français',
+    ...(draft.biblePassage?{biblePassage:draft.biblePassage}:{}),
     instruments: [], musicStyles: [], versions: [], files: [],
     createdAt: now, updatedAt: now,
     // An idea begins without an imposed structure or invented duration.
