@@ -18,6 +18,7 @@ type Repo = {
   /** Saves a new cover only if the account workspace confirms the write. */
   setCoverImage: (dreamId: string, image: string) => Promise<void>;
   flush: () => Promise<boolean>;
+  refreshAspiration: (id:string) => Promise<void>;
   personalHabits: DreamHabit[];
   setPersonalHabits: (habits: DreamHabit[]) => void;
   detachHabit: (dreamId: string, habitId: string) => void;
@@ -57,7 +58,7 @@ const Context = createContext<Repo | null>(null);
 // The server owns every aspiration; private documents never enter the publication feed.
 type Saved={dream:DreamEntry;revision:number};
 const endpoint='/api/aspirations';
-const message=(e:unknown)=>{const code=(e as {code?:string})?.code;return code==='revision_conflict'?'Cette aspiration a changé sur un autre appareil. Recharge avant de modifier.':code==='unresolved_resources'?'Confirme toutes les ressources nécessaires avant de passer à la Croissance.':code==='invalid_visibility'?'La Germination et la Croissance restent publiques.':code==='invalid_goal_date'?'Choisis une date d’objectif future.':code==='profile_private'?'Rends ton profil visible avant de publier.':code==='aspiration_frozen'?'Cette aspiration est congelée. Reprends-la avant de la modifier.':code==='growth_log_locked'?'Cette feuille ne peut plus être modifiée après 24 heures.':code==='pause_limit'?'Cette aspiration a déjà été congelée trois fois.':code==='invalid_pause'?'Cette date de congélation n’est pas valide.':code==='body_too_large'||code==='aspiration_too_large'?'Cette aspiration contient trop de données ou de médias.':code==='invalid_publication_link'||code==='invalid_publication'?'Le contenu ou le média ne peut pas être enregistré.':'Enregistrement non confirmé. Réessaie avant de quitter.';};
+const message=(e:unknown)=>{const code=(e as {code?:string})?.code;return code==='revision_conflict'?'Cette aspiration a changé sur un autre appareil. Recharge avant de modifier.':code==='active_aspiration_need_invitation'?'Retire ou annule les invitations actives avant de modifier ce besoin.':code==='invalid_aspiration_resources'?'Les ressources ne sont pas valides.':code==='unresolved_resources'?'Confirme toutes les ressources nécessaires avant de passer à la Croissance.':code==='invalid_visibility'?'La Germination et la Croissance restent publiques.':code==='invalid_goal_date'?'Choisis une date d’objectif future.':code==='profile_private'?'Rends ton profil visible avant de publier.':code==='aspiration_frozen'?'Cette aspiration est congelée. Reprends-la avant de la modifier.':code==='growth_log_locked'?'Cette feuille ne peut plus être modifiée après 24 heures.':code==='pause_limit'?'Cette aspiration a déjà été congelée trois fois.':code==='invalid_pause'?'Cette date de congélation n’est pas valide.':code==='body_too_large'||code==='aspiration_too_large'?'Cette aspiration contient trop de données ou de médias.':code==='invalid_publication_link'||code==='invalid_publication'?'Le contenu ou le média ne peut pas être enregistré.':'Enregistrement non confirmé. Réessaie avant de quitter.';};
 export const dreamStorageKey = (email: string) => 'jenlow.network.demo.dream.workspace.v1.' + (email || 'guest').toLowerCase();
 export function DreamProvider({children}:{children:React.ReactNode}){
  const {user}=useAuth();
@@ -93,10 +94,18 @@ function AccountDreams({children,enabled}:{children:React.ReactNode;enabled:bool
   try{const r=await api<Saved>(endpoint+'/'+encodeURIComponent(id),{method:'PATCH',auth:'required',body:{revision,dream:{...d,...change(d)}}});if(!live.current)throw Error('Compte modifié.');revisions.current.set(id,r.revision);sync(current.current.map(x=>x.id===id?r.dream:x));setError(null);}
   catch(e){throw notify(e);}
  };
+ const refreshAspiration:Repo['refreshAspiration']=async id=>{
+  if(!await flush())throw Error('Enregistrement non confirmé.');
+  const before=revisions.current.get(id);if(before===undefined)return;
+  const r=await api<Saved>(endpoint+'/'+encodeURIComponent(id),{auth:'required'});
+  if(!live.current||dirty.current.has(id)||revisions.current.get(id)!==before)return;
+  revisions.current.set(id,r.revision);
+  if(JSON.stringify(get(id))!==JSON.stringify(r.dream))sync(current.current.map(x=>x.id===id?r.dream:x));
+ };
  const createPersisted:Repo['createPersisted']=async data=>{try{const r=await api<Saved>(endpoint,{method:'POST',auth:'required',body:data});if(!live.current)throw Error('Compte modifié.');revisions.current.set(r.dream.id,r.revision);sync([r.dream,...current.current]);setError(null);return r.dream.id;}catch(e){throw new Error(message(e));}};
- const setResources:Repo['setResources']=(id,resources)=>{const d=get(id);const now=new Date().toISOString();const next=resources.map(r=>({...r,addedAt:r.addedAt||now,...(r.category==='person'?{confirmed:false,acceptedPersonName:undefined,personId:undefined}:{})}));const events=d.phase==='Croissance'?growthResourceEvents(d.resources||[],next).map((e,i)=>({...e,id:'event-'+now+'-'+i})):[];patch(id,{resources:next,needs:next.filter(r=>!r.confirmed).map(r=>r.title),foundNeedHistory:rememberFoundNeeds(d.foundNeedHistory,next),growthEvents:[...(d.growthEvents||[]),...events]});};
+ const setResources:Repo['setResources']=(id,resources)=>{const d=get(id);const now=new Date().toISOString();const next=resources.map(r=>({...r,addedAt:r.addedAt||now,...(r.category==='person'?(()=>{const old=d.resources?.find(x=>x.id===r.id);return {confirmed:!!old?.confirmed,acceptedPersonName:old?.acceptedPersonName,personId:old?.personId,serverNeedId:old?.serverNeedId};})():{})}));const events=d.phase==='Croissance'?growthResourceEvents(d.resources||[],next).map((e,i)=>({...e,id:'event-'+now+'-'+i})):[];patch(id,{resources:next,needs:next.filter(r=>!r.confirmed).map(r=>r.title),foundNeedHistory:rememberFoundNeeds(d.foundNeedHistory,next),growthEvents:[...(d.growthEvents||[]),...events]});};
  const store:Repo={
-  items,ready,storageError,flush,personalHabits:[],
+  items,ready,storageError,flush,refreshAspiration,personalHabits:[],
   createPersisted,create:()=>{throw Error('Utilise createPersisted pour créer une aspiration.');},
   setCoverImage:(id,image)=>critical(id,()=>({image})),
   setPersonalHabits:()=>{throw Error('Les habitudes personnelles ne sont pas connectées.');},

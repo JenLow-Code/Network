@@ -7,7 +7,6 @@ import { isPublishedFlower, type DreamEntry, type DreamResource } from '@/domain
 import type { DreamPhase } from '@/domain/publication';
 import { PHASE_LABELS } from '@/domain/publication';
 import { useDreams } from '@/domain/dreamRepository';
-import { api } from '@/lib/api/client';
 import { TopActions } from '@/components/navigation/TopActions';
 import { useAppTheme } from '@/theme/AppTheme';
 import { workspaceLayout } from '@/theme/workspaceLayout';
@@ -110,7 +109,7 @@ export default function DreamHub({ dream, startInSemence = false, startPhase }: 
   dream: DreamEntry; startInSemence?: boolean; startPhase?: DreamPhase;
 }) {
   const theme = useAppTheme();
-  const { patch, setResources } = useDreams();
+  const { refreshAspiration } = useDreams();
   const { width, height } = useWindowDimensions();
   const compact = width < 720;
   const ws=workspaceLayout(width);
@@ -219,42 +218,12 @@ export default function DreamHub({ dream, startInSemence = false, startPhase }: 
     sheet.setValue({ x: 0, y: 0 });
   }, [dream.phase]);
 
-  // Refresh accepted talent participants whenever the dream screen regains focus,
-  // including a return from Notifications. Only real server responses can confirm them.
-  const resourcesRef = useRef(dream.resources || []);
-  const setResourcesRef = useRef(setResources);
-  resourcesRef.current = dream.resources || [];
-  setResourcesRef.current = setResources;
+  // Focus refresh reads the authoritative revision, including consent and social totals.
+  const refreshRef=useRef(refreshAspiration);
+  refreshRef.current=refreshAspiration;
   useFocusEffect(useCallback(()=>{
-    if(!dream.serverDreamId || dream.phase==='Témoignage')return;
-    let live=true;
-    void api<{items:{
-      needId:string;status:string;
-      recipient?:{displayName?:string;handle?:string};
-    }[]}>(
-      '/api/dreams/'+encodeURIComponent(dream.serverDreamId)+'/need-invitations',
-      {auth:'required'},
-    ).then(({items})=>{
-      if(!live)return;
-      const existing=resourcesRef.current;
-      const next=existing.map(r=>{
-        if(r.category!=='person'||!r.serverNeedId)return r;
-        const acceptedInvitation=items.find(inv=>
-          inv.needId===r.serverNeedId&&inv.status==='accepted');
-        const accepted=!!acceptedInvitation;
-        const name=accepted
-          ? acceptedInvitation?.recipient?.displayName?.trim() ||
-            r.acceptedPersonName
-          : undefined;
-        if(r.confirmed===accepted && r.acceptedPersonName===name)return r;
-        return {...r,confirmed:accepted,acceptedPersonName:name};
-      });
-      if(next.some((r,i)=>r!==existing[i])){
-        setResourcesRef.current(dream.id,next);
-      }
-    }).catch(()=>{ /* Missing auth or offline: never guess a participant's acceptance. */ });
-    return()=>{live=false;};
-  },[dream.id,dream.serverDreamId,dream.phase]));
+    if(dream.serverDreamId)void refreshRef.current(dream.id).catch(()=>{});
+  },[dream.id,dream.serverDreamId]));
 
   const resources: DreamResource[] = dream.resources || (dream.needs || []).map((title, index) => ({
     id: 'legacy-' + index,

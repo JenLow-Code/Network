@@ -65,7 +65,7 @@ export default function DreamExperience({
  recoveryCategory?:DreamResource['category']|'all'|null;
  onRecoverResource?:(category:DreamResource['category']|'all')=>void;
 }) {
- const { patch, appendBlock, setResources, setHabits, detachHabit, setGoalAndGrow, advance, remove, saveGrowthLog, freeze, resume } = useDreams();
+ const { patch, appendBlock, setResources, setHabits, detachHabit, setGoalAndGrow, advance, remove, saveGrowthLog, freeze, resume, refreshAspiration } = useDreams();
  const theme = useAppTheme();
  const {focus}=useGlobalSearchParams<{focus?:string}>();
  const {width:viewportWidth}=useWindowDimensions();
@@ -431,12 +431,8 @@ export default function DreamExperience({
    dreamServerId={dream.serverDreamId}
    onServerVerified={(resourceId,confirmed,acceptedPersonName)=>{
      const existing=resources.find(r=>r.id===resourceId);
-     const name=confirmed ? acceptedPersonName?.trim() || undefined : undefined;
-     if(existing && existing.serverNeedId &&
-       (existing.confirmed!==confirmed || existing.acceptedPersonName!==name)){
-       setResources(dream.id,resources.map(r=>r.id===resourceId?
-         {...r,confirmed,acceptedPersonName:name}:r));
-     }
+     if(existing&&(existing.confirmed!==confirmed||existing.acceptedPersonName!==acceptedPersonName))
+       void refreshAspiration(dream.id).catch(()=>{});
    }}
    editable={!!resources.find(r=>r.id===selectedResourceId&&canEditCategory(r.category))}
    onClose={()=>setSelectedResourceId(null)}
@@ -470,7 +466,7 @@ export default function DreamExperience({
      <DreamMilestoneActions
        nextStage="Croissance"
        primaryLabel="Faire pousser" primaryColor="#225D42"
-       onPrimary={()=>{if(resources.some(resource=>!isNeedFound(resource))){Alert.alert('Ressources à trouver','Confirme toutes les ressources nécessaires avant de passer à la Croissance.');return;}setGoalDateDialog(true);}}
+       onPrimary={()=>{if(resources.some(resource=>!isNeedFound(resource))){const message='Confirme toutes les ressources nécessaires avant de passer à la Croissance.';if(Platform.OS==='web'&&typeof window!=='undefined')window.alert(message);else Alert.alert('Ressources à trouver',message);return;}setGoalDateDialog(true);}}
        secondaryLabel="Geler" secondaryColor="#397F9E"
        onSecondary={()=>{
          if((dream.pauseCount||0)>=3){
@@ -1104,12 +1100,8 @@ export default function DreamExperience({
    dreamServerId={dream.serverDreamId}
    onServerVerified={(resourceId,confirmed,acceptedPersonName)=>{
      const existing=resources.find(r=>r.id===resourceId);
-     const name=confirmed ? acceptedPersonName?.trim() || undefined : undefined;
-     if(existing && existing.serverNeedId &&
-       (existing.confirmed!==confirmed || existing.acceptedPersonName!==name)){
-       setResources(dream.id,resources.map(r=>r.id===resourceId?
-         {...r,confirmed,acceptedPersonName:name}:r));
-     }
+     if(existing&&(existing.confirmed!==confirmed||existing.acceptedPersonName!==acceptedPersonName))
+       void refreshAspiration(dream.id).catch(()=>{});
    }}
    editable={!!resources.find(r=>r.id===selectedResourceId&&canEditCategory(r.category))}
    onClose={()=>setSelectedResourceId(null)}

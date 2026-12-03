@@ -281,6 +281,7 @@ export async function handleMemberProfile(request:Request,db:ProfileDatabase,sec
   const url=new URL(request.url);
   if(url.pathname==='/api/users'){
    const q=(url.searchParams.get('q')||'').trim();
+   if(!q)throw error(404,'profile_not_found');
    if(q.length<2||q.length>80)return Response.json({items:[]});
    const rows=await db.prepare("SELECT "+peerColumns+" FROM net_identity_profiles n "+peerJoin+" WHERE "+activeNetwork+" AND n.id<>? AND ((n.discoverable=1 AND n.profile_visibility IN ('public','members')) OR "+acceptedCircle+") AND (instr(lower(n.handle),lower(?))>0 OR instr(lower(n.display_name),lower(?))>0) ORDER BY n.display_name,n.id LIMIT 20").bind(identity.profile_id,identity.profile_id,identity.profile_id,q,q).all<ContactPeer>();
    return Response.json({items:rows.results.map(contactPeer)});
