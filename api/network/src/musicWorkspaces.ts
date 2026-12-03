@@ -26,9 +26,10 @@ async function validateAssetRefs(db:ProfileDatabase,project:Obj,id:string){
  const refs=assetRefs(project);
  if(!refs.size)return;
  if(refs.size>500)return fail(413,'music_too_many_assets');
- const rows=await db.prepare("SELECT id FROM net_music_assets WHERE workspace_id=? AND state='ready'").bind(id).all<{id:string}>();
+ const rows=await db.prepare("SELECT id,mime_type FROM net_music_assets WHERE workspace_id=? AND state='ready'").bind(id).all<{id:string;mime_type:string}>();
  const allowed=new Set(rows.results.map(r=>'r2:'+id+':'+r.id));
  if([...refs].some(key=>!allowed.has(key)))return fail(422,'music_asset_not_found');
+ if(project.coverLocalId&&!rows.results.some(r=>'r2:'+id+':'+r.id===project.coverLocalId&&['image/png','image/jpeg','image/webp'].includes(r.mime_type)))return fail(422,'invalid_music_cover');
 }
 async function drainAssetCleanup(db:ProfileDatabase,bucket:MusicBucket){
  // Only tombstones from deleted asset rows; no active workspace can reference these keys.
@@ -67,8 +68,10 @@ function validate(value:unknown,id:string,email:string):Obj{
    typeof value.originalLanguage!=='string'||!value.originalLanguage.trim()||value.originalLanguage.length>100||
    typeof value.createdAt!=='string'||!Number.isFinite(Date.parse(value.createdAt)))return fail(400,'invalid_music_project');
  if(arrayFields.some(key=>!Array.isArray(value[key])))return fail(400,'invalid_music_project');
+ const passage=value.biblePassage;
+ if(passage!==undefined&&(!object(passage)||typeof passage.bookCode!=='string'||!/^[1-3]?[A-Za-z]{2,5}$/.test(passage.bookCode)||typeof passage.bookName!=='string'||!passage.bookName.trim()||passage.bookName.length>80||typeof passage.chapter!=='number'||!Number.isInteger(passage.chapter)||passage.chapter<1||passage.chapter>150||typeof passage.verse!=='number'||!Number.isInteger(passage.verse)||passage.verse<1||passage.verse>176||typeof passage.text!=='string'||!passage.text.trim()||passage.text.length>4000))return fail(400,'invalid_music_bible_passage');
  // This release supports real written resources, not fake binary uploads or shared invitations.
- if(value.publishedId||value.masterMediaId||value.masterUrl||value.coverMediaId||value.coverLocalId||
+ if(value.publishedId||value.masterMediaId||value.masterUrl||value.coverMediaId||
     (Array.isArray(value.shareInvitations)&&value.shareInvitations.length))return fail(422,'music_media_or_sharing_unavailable');
  const projectFiles=value.files as unknown[];
  if(projectFiles.length>300)return fail(413,'music_too_many_files');
