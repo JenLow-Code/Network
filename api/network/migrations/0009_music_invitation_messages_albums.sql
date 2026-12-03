@@ -36,3 +36,16 @@ CREATE TRIGGER net_music_album_same_owner BEFORE INSERT ON net_music_album_songs
 WHEN NOT EXISTS(SELECT 1 FROM net_music_albums a JOIN net_music_workspaces w
  ON w.owner_profile_id=a.owner_profile_id WHERE a.id=NEW.album_id AND w.id=NEW.workspace_id)
 BEGIN SELECT RAISE(ABORT,'music_album_owner_required'); END;
+
+-- Workspace conversation is not a revision of the editable musical document.
+CREATE TABLE net_music_workspace_messages (
+ seq INTEGER PRIMARY KEY AUTOINCREMENT,
+ id TEXT UNIQUE NOT NULL,
+ workspace_id TEXT NOT NULL REFERENCES net_music_workspaces(id) ON DELETE CASCADE,
+ sender_id TEXT NOT NULL REFERENCES net_identity_profiles(id) ON DELETE CASCADE,
+ client_message_id TEXT NOT NULL CHECK(length(client_message_id) BETWEEN 1 AND 100),
+ body TEXT NOT NULL CHECK(length(trim(body)) BETWEEN 1 AND 4000),
+ sent_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(workspace_id,sender_id,client_message_id)
+);
+CREATE INDEX net_music_workspace_messages_history ON net_music_workspace_messages(workspace_id,seq DESC);

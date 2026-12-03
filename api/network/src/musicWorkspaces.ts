@@ -1,3 +1,4 @@
+import {handleMusicWorkspaceMessages} from './musicWorkspaceMessages';
 import {albumTitleForWorkspace,handleMusicAlbums} from './musicAlbums';
 import {authenticate,readJson,InputError,type ProfileDatabase} from './profile';
 type Security={fetch(request:Request):Promise<Response>};
@@ -188,6 +189,7 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
     }
     return Response.json({id:'r2:'+id+':'+assetId},{status:201});
   }
+  if(segments[4]==='messages'&&segments.length===5)return await handleMusicWorkspaceMessages(request,db,id,viewer,canEdit(row.role));
   if(segments[4]==='members'){
     if(method==='GET'&&segments.length===5){
       const members=await db.prepare("SELECT n.id AS profileId,n.display_name AS displayName,n.handle,CASE WHEN n.id=? OR n.profile_visibility<>'private' THEN a.image ELSE NULL END AS avatarUrl,'owner' AS role,'accepted' AS status,'' AS id FROM net_music_workspaces w JOIN net_identity_profiles n ON n.id=w.owner_profile_id LEFT JOIN net_profile_avatars a ON a.profile_id=n.id WHERE w.id=? UNION ALL SELECT n.id AS profileId,n.display_name AS displayName,n.handle,CASE WHEN n.id=? OR n.profile_visibility<>'private' THEN a.image ELSE NULL END AS avatarUrl,m.role,m.status,m.id FROM net_music_memberships m JOIN net_identity_profiles n ON n.id=m.profile_id LEFT JOIN net_profile_avatars a ON a.profile_id=n.id WHERE m.workspace_id=? AND (m.status='accepted' OR (?=1 AND m.status='pending')) ORDER BY role").bind(viewer,id,viewer,id,canManage(row.role)?1:0).all<Obj>();

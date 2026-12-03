@@ -52,7 +52,7 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   const collaborationMethods=/^\/api\/publications\/talent-[a-f0-9-]{36}\/collaboration$/i.test(url.pathname)?['GET','POST']:/^\/api\/talent-collaborations\/[a-f0-9-]{36}$/i.test(url.pathname)?['PATCH']:null;
   const discoveryRoute=!!env.PROFILE_DB&&(url.pathname==='/api/discovery'||/^\/api\/publications\/talent-[a-f0-9-]{36}$/i.test(url.pathname));
   const publicationRoute=/^\/api\/(?:bible\/(?:books|posts)|music\/posts|me\/(?:publications(?:\/[^/]+)?|featured-post|semence-shares|bible-bookmarks)|users\/[^/]+\/(?:publications|semence-shares)|semence-shares(?:\/[^/]+)?|aspirations(?:\/[^/]+)?|publications\/(?:bible|music|dream)-[a-f0-9-]{36}(?:\/audio)?)$/.test(url.pathname);
-  const workspaceRoute=/^\/api\/music-workspaces(?:\/music-[a-z0-9-]{1,80}(?:\/(?:members|assets)(?:\/[a-f0-9-]{36})?)?|\/(?:invitations|albums)(?:\/[a-f0-9-]{36})?)?$/.test(url.pathname);
+  const workspaceRoute=/^\/api\/music-workspaces(?:\/music-[a-z0-9-]{1,80}(?:\/(?:members|assets|messages)(?:\/[a-f0-9-]{36})?)?|\/(?:invitations|albums)(?:\/[a-f0-9-]{36})?)?$/.test(url.pathname);
   const route=routes.get(url.pathname);
   if(request.method==='OPTIONS'){
     if(!route&&!profileRoute&&!avatarRoute&&!talentRoute&&!contactMethod&&!memberRoute&&!communicationMethods&&!conversationMethods&&!discoveryRoute&&!workspaceRoute&&!collaborationMethods&&!publicationRoute)return error('route_not_found',404);

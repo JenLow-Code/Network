@@ -1,3 +1,4 @@
+import {MusicWorkspaceConversation} from './MusicSongChat';
 import {musicRoleLabels as labels,respondMusicInvitation} from '@/domain/musicInvitation';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Pressable,ScrollView,Text,TextInput,View} from 'react-native';
@@ -100,6 +101,7 @@ export function MusicPrivateMembers({project,role}:{project:MusicProject;role:Pr
    </View>:null}
   </View>:null}
   {pending.length?<View style={{gap:5}}><Text style={{fontWeight:'700',color:theme.foreground}}>Invitations envoyées</Text>{pending.map(row)}</View>:null}
+  {loaded&&accepted.length>1?<MusicWorkspaceConversation projectId={project.id} readOnly={role==='passive'}/>:null}
   {error?<Text accessibilityRole="alert" style={{color:theme.muted,fontSize:12}}>{error}</Text>:null}
  </View>;
 }
