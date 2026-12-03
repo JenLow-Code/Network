@@ -1,4 +1,4 @@
-import React,{useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {Platform,Pressable,ScrollView,Text,TextInput,View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {useAppTheme} from '@/theme/AppTheme';
@@ -8,14 +8,14 @@ const languages=musicLanguageOptions();
 /** One editable field, one result list. Only a confirmed or unambiguous language is persisted. */
 export function MusicLanguageField({value,onChange,disabled=false}:{value:string;onChange:(value:string)=>void;disabled?:boolean}){
  const theme=useAppTheme();
- const input=useRef<TextInput>(null),list=useRef<ScrollView>(null);
+ const input=useRef<TextInput>(null),list=useRef<ScrollView>(null),root=useRef<View>(null);
  const previous=useRef(value),closing=useRef(false);
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[typing,setTyping]=useState(false),[active,setActive]=useState(0);
  const matches=searchMusicLanguages(languages,typing?query:'');
  const options=matches.length?matches:query.trim()?[query.trim()]:[];
  const begin=()=>{
   if(open||disabled||closing.current)return;
-  previous.current=value;setQuery(musicLanguageDisplay(value));setTyping(false);setActive(0);setOpen(true);
+  previous.current=value;setQuery(musicLanguageDisplay(value));setTyping(false);setActive(Math.max(0,languages.indexOf(musicLanguageDisplay(value))));setOpen(true);
  };
  const select=(choice:string)=>{
   closing.current=true;
@@ -25,6 +25,18 @@ export function MusicLanguageField({value,onChange,disabled=false}:{value:string
  const cancel=()=>{
   closing.current=true;onChange(previous.current);setOpen(false);setTyping(false);input.current?.blur();closing.current=false;
  };
+ // Close on an actual outside click or focus transfer, never a timer.
+ useEffect(()=>{
+  if(!open||Platform.OS!=='web'||typeof document==='undefined')return;
+  const dismiss=(event:Event)=>{
+   const node=root.current as unknown as HTMLElement|null;
+   if(!node||!(event.target instanceof Node)||node.contains(event.target))return;
+   if(value)select(value);else cancel();
+  };
+  document.addEventListener('pointerdown',dismiss);
+  document.addEventListener('focusin',dismiss);
+  return()=>{document.removeEventListener('pointerdown',dismiss);document.removeEventListener('focusin',dismiss);};
+ },[open,value]);
  const edit=(text:string)=>{
   setQuery(text);setTyping(true);setActive(0);list.current?.scrollTo({y:0,animated:false});
   onChange(uniqueMusicLanguage(languages,text)||'');
@@ -38,12 +50,12 @@ export function MusicLanguageField({value,onChange,disabled=false}:{value:string
    setActive(next);list.current?.scrollTo({y:Math.max(0,next*40-80),animated:false});
   }
  };
- return <View style={{gap:7}}>
+ return <View ref={root} style={{gap:7}}>
   <Text style={{color:theme.foreground,fontSize:12,fontWeight:'700'}}>Langue originale</Text>
   <View style={{borderWidth:1,borderColor:open?theme.accent:theme.border,backgroundColor:theme.surface,borderRadius:11,overflow:'hidden'}}>
    <View style={{flexDirection:'row',alignItems:'center',minHeight:44}}>
     <TextInput ref={input} value={open?query:musicLanguageDisplay(value)} editable={!disabled}
-     accessibilityLabel="Langue originale" selectTextOnFocus autoCorrect={false} autoCapitalize="none" maxLength={80}
+     accessibilityLabel="Langue originale" accessibilityState={{expanded:open}} selectTextOnFocus autoCorrect={false} autoCapitalize="none" maxLength={80}
      placeholder="Choisir une langue" placeholderTextColor={theme.muted}
      onFocus={begin} onChangeText={edit} onKeyPress={key}
      onSubmitEditing={()=>{if(open&&options[active])select(options[active]);}}
@@ -54,8 +66,8 @@ export function MusicLanguageField({value,onChange,disabled=false}:{value:string
     </Pressable>
    </View>
    {open?<ScrollView ref={list} nestedScrollEnabled keyboardShouldPersistTaps="always" style={{maxHeight:280}} contentContainerStyle={{paddingHorizontal:6,paddingBottom:6}}>
-    {options.map((choice,index)=><Pressable key={choice} accessibilityRole="button" accessibilityState={{selected:typing?index===active:choice===value}} onPress={()=>select(choice)} style={({pressed})=>({minHeight:40,paddingHorizontal:12,borderRadius:7,justifyContent:'center',backgroundColor:pressed||typing&&index===active?(theme.dark?'#422D36':'#F8EAF0'):'transparent'})}>
-     <Text style={{fontSize:14,color:typing&&index===active?theme.accent:theme.foreground}}>{choice}</Text>
+    {options.map((choice,index)=><Pressable key={choice} accessibilityRole="button" accessibilityState={{selected:index===active}} onPress={()=>select(choice)} style={({pressed})=>({minHeight:40,paddingHorizontal:12,borderRadius:7,justifyContent:'center',backgroundColor:pressed||index===active?(theme.dark?'#422D36':'#F8EAF0'):'transparent'})}>
+     <Text style={{fontSize:14,color:index===active?theme.accent:theme.foreground}}>{choice}</Text>
     </Pressable>)}
    </ScrollView>:null}
   </View>
