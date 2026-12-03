@@ -41,6 +41,7 @@ type Repo = {
   ) => Promise<void>;
   patch: (id: string, changes: Partial<DreamEntry>) => void;
   appendBlock: (id: string, block: DreamBlock) => void;
+  saveInspiration: (id: string, block: DreamBlock) => Promise<void>;
   setResources: (id: string, resources: DreamResource[]) => void;
   setHabits: (id: string, habits: DreamHabit[]) => void;
   addGrowthLog: (dreamId: string, log: DreamMilestone) => void;
@@ -90,7 +91,7 @@ function AccountDreams({children,enabled}:{children:React.ReactNode;enabled:bool
   try{const r=await api<Saved>(endpoint+'/'+encodeURIComponent(id),{method:'PATCH',auth:'required',body:{revision,dream:{...d,...change(d)}}});if(!live.current)throw Error('Compte modifié.');revisions.current.set(id,r.revision);sync(current.current.map(x=>x.id===id?r.dream:x));setError(null);}
   catch(e){throw notify(e);}
  };
- const createPersisted:Repo['createPersisted']=async data=>{try{const r=await api<Saved>(endpoint,{method:'POST',auth:'required',body:data});if(!live.current)throw Error('Compte modifié.');revisions.current.set(r.dream.id,r.revision);sync([r.dream,...current.current]);setError(null);return r.dream.id;}catch(e){throw notify(e);}};
+ const createPersisted:Repo['createPersisted']=async data=>{try{const r=await api<Saved>(endpoint,{method:'POST',auth:'required',body:data});if(!live.current)throw Error('Compte modifié.');revisions.current.set(r.dream.id,r.revision);sync([r.dream,...current.current]);setError(null);return r.dream.id;}catch(e){throw new Error(message(e));}};
  const setResources:Repo['setResources']=(id,resources)=>{const d=get(id);const now=new Date().toISOString();const next=resources.map(r=>({...r,addedAt:r.addedAt||now,...(r.category==='person'?{confirmed:false,acceptedPersonName:undefined,personId:undefined}:{})}));const events=d.phase==='Croissance'?growthResourceEvents(d.resources||[],next).map((e,i)=>({...e,id:'event-'+now+'-'+i})):[];patch(id,{resources:next,needs:next.filter(r=>!r.confirmed).map(r=>r.title),growthEvents:[...(d.growthEvents||[]),...events]});};
  const store:Repo={
   items,ready,storageError,flush,personalHabits:[],
@@ -109,6 +110,7 @@ function AccountDreams({children,enabled}:{children:React.ReactNode;enabled:bool
    const highlights=flowerPublicationSnapshot(d);
    return {visibility:'public',fruitAt:new Date().toISOString(),resultImage:photo.uri,testimony:{comment,mediaType,mediaUrl,mediaItems:f.attachments,highlights,inspirationHighlights:(d.blocks||[]).filter(b=>f.inspirationIds?.includes(b.id)),date:f.achievedOn,publishedAt:new Date().toISOString()}};
   }),
+  saveInspiration:(id,block)=>critical(id,d=>{const blocks=d.blocks||[];return {blocks:blocks.some(b=>b.id===block.id)?blocks.map(b=>b.id===block.id?block:b):[...blocks,block]};}),
   patch,appendBlock:(id,block)=>patch(id,{blocks:[...(get(id).blocks||[]),block]}),setResources,
   setHabits:(id,habits)=>patch(id,{habits}),addGrowthLog:(id,log)=>patch(id,{milestones:[...(get(id).milestones||[]),log]}),
   setGrowthLogPublication:(id,logId,state,serverEntryId,shareRequestedOverride)=>patch(id,{milestones:(get(id).milestones||[]).map(l=>l.id===logId?{...l,publicationState:state,serverEntryId:serverEntryId??l.serverEntryId,shareRequested:shareRequestedOverride??l.shareRequested}:l)}),

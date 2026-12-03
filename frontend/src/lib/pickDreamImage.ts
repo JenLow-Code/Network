@@ -1,32 +1,30 @@
 import { Platform } from 'react-native';
+import { prepareDreamImage } from './prepareDreamImage';
 
-/** Web-only local image selection. No server or media service required. */
+/** Shared selection for aspiration covers and inspiration images. */
 export function pickDreamImage(
   onSelected: (uri: string) => void,
   onError?: (message: string) => void,
+  onProcessing?: (processing: boolean) => void,
 ) {
   if (Platform.OS !== 'web') {
-    onError?.(
-      'Le choix de fichiers sera disponible sur mobile avec le sélecteur natif. Tu peux utiliser une image intégrée pour le moment.',
-    );
+    onError?.('Le choix de fichiers nécessite le sélecteur natif Android/iOS.');
     return;
   }
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = 'image/png,image/jpeg,image/webp';
-  input.onchange = () => {
+  input.accept = 'image/*';
+  input.onchange = async () => {
     const file = input.files?.[0];
     if (!file) return;
-    if (file.size > 2_000_000) {
-      onError?.('Image trop volumineuse. Limite locale : 2 Mo.');
-      return;
+    onProcessing?.(true);
+    try {
+      onSelected(await prepareDreamImage(file));
+    } catch {
+      onError?.('Impossible de préparer cette image. Essaie une autre image.');
+    } finally {
+      onProcessing?.(false);
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') onSelected(reader.result);
-    };
-    reader.onerror = () => onError?.('Impossible de lire cette image.');
-    reader.readAsDataURL(file);
   };
   input.click();
 }
