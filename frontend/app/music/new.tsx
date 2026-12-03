@@ -180,7 +180,7 @@ export default function NewMusic(){
                 color={mode===item.id?pink:theme.muted}/>
             </View>
             <Text style={{color:theme.foreground,fontSize:14,fontWeight:'700'}}>{item.label}</Text>
-            <Text style={{color:theme.muted,fontSize:11,lineHeight:17}}>{item.detail}</Text>
+            {item.detail?<Text style={{color:theme.muted,fontSize:11,lineHeight:17}}>{item.detail}</Text>:null}
           </Pressable>)}
         </View>
         {mode==='upload'?<View style={{gap:9}}>
@@ -195,7 +195,7 @@ export default function NewMusic(){
             <Ionicons name="checkmark-circle" size={15} color="#237B56"/> {fileName}
           </Text>:null}
         </View>:null}
-        {mode==='record'?<Text style={{color:theme.muted,fontSize:12}}>Crée le morceau pour ouvrir directement son espace d’enregistrement.</Text>:null}
+
       </View>
       {storageError?<Text style={{fontSize:12,color:'#B34D67'}}>{storageError}</Text>:null}
       {error?<Text style={{fontSize:12,color:'#B34D67'}}>{error}</Text>:null}

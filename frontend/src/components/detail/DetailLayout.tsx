@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
-import { useLocalSearchParams } from 'expo-router';
-import { Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { router,useLocalSearchParams } from 'expo-router';
+import {Ionicons} from '@expo/vector-icons';
+import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Publication } from '@/domain/publication';
 import { DreamReactionRail } from './DreamReactionRail';
@@ -82,6 +83,7 @@ export function DetailLayout({
       >
         <View style={{maxWidth:760,width:'100%',alignSelf:'center',zIndex:1000,overflow:'visible'}}>
           <DetailAuthorHeader item={item} flushToImage={isFloraison} previewOnly={previewOnly} />
+          {item.type==='music'&&item.repostedBy?<Pressable accessibilityRole="button" accessibilityLabel={'Republié par '+item.repostedBy.displayName} onPress={()=>router.push({pathname:'/member/[name]',params:{name:item.repostedBy!.handle}})} style={{flexDirection:'row',alignItems:'center',gap:6,alignSelf:'center',paddingBottom:8}}><Ionicons name="repeat-outline" size={15} color={theme.muted}/><Text style={{fontSize:12,color:theme.muted}}>{item.repostedBy.displayName}</Text></Pressable>:null}
         </View>
 
         <View style={{maxWidth:760,width:'100%',alignSelf:'center',

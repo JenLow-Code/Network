@@ -334,11 +334,12 @@ export async function handleTalentDiscovery(request:Request,db:ProfileDatabase,s
 
 
 type PubKind='bible'|'music'|'dream'|'semence';
-type PubRecord={id:string;owner_profile_id:string;kind:PubKind;visibility:string;title:string;payload:string;created_at:string;handle:string;display_name:string;image:string|null;church_name:string|null;show_church:number;profile_visibility:string;audio_object_key:string|null;audio_mime:string|null};
+type PubRecord={id:string;owner_profile_id:string;kind:PubKind;visibility:string;title:string;payload:string;created_at:string;handle:string;display_name:string;image:string|null;church_name:string|null;show_church:number;profile_visibility:string;audio_object_key:string|null;audio_mime:string|null;original_id:string|null;original_owner:string|null;original_handle:string|null;original_name:string|null;original_image:string|null;original_church:string|null;original_show_church:number|null;original_audio_key:string|null;original_audio_mime:string|null};
 type JsonObject=Record<string,unknown>;
 type PublicationBucket={get(key:string):Promise<{body:ReadableStream<Uint8Array>;size:number}|null>;put(key:string,body:ArrayBuffer,options?:{httpMetadata:{contentType:string}}):Promise<unknown>;delete(key:string):Promise<void>};
-const pubJoin=" FROM net_publications s JOIN net_identity_profiles n ON n.id=s.owner_profile_id "+peerJoin+" WHERE "+activeNetwork;
-const pubSelect="SELECT s.id,s.owner_profile_id,s.kind,s.visibility,s.title,s.payload,s.created_at,s.audio_object_key,s.audio_mime,n.handle,n.display_name,a.image,n.church_name,n.show_church,n.profile_visibility";
+// A repost is only a pointer. Its title, payload, audio and creator are read from the current original.
+const pubJoin=" FROM net_publications s JOIN net_identity_profiles n ON n.id=s.owner_profile_id "+peerJoin+" LEFT JOIN net_publications o ON s.kind='music' AND s.source_key='repost:'||o.id LEFT JOIN net_identity_profiles creator ON creator.id=o.owner_profile_id LEFT JOIN net_profile_avatars oa ON oa.profile_id=creator.id WHERE "+activeNetwork+" AND (COALESCE(s.source_key,'') NOT LIKE 'repost:%' OR (o.kind='music' AND o.visibility='public' AND o.audio_object_key IS NOT NULL AND COALESCE(o.source_key,'') NOT LIKE 'repost:%' AND creator.profile_visibility IN ('public','members') AND EXISTS(SELECT 1 FROM product_profiles op JOIN users ou ON ou.id=op.user_id WHERE op.id=creator.id AND op.user_id=creator.user_id AND op.product='network' AND op.status='active' AND ou.account_status='active')))";
+const pubSelect="SELECT s.id,s.owner_profile_id,s.kind,s.visibility,COALESCE(o.title,s.title) AS title,COALESCE(o.payload,s.payload) AS payload,s.created_at,s.audio_object_key,s.audio_mime,n.handle,n.display_name,a.image,n.church_name,n.show_church,n.profile_visibility,o.id AS original_id,o.owner_profile_id AS original_owner,creator.handle AS original_handle,creator.display_name AS original_name,oa.image AS original_image,creator.church_name AS original_church,creator.show_church AS original_show_church,o.audio_object_key AS original_audio_key,o.audio_mime AS original_audio_mime";
 const acceptedCircle="EXISTS(SELECT 1 FROM net_contacts c WHERE c.status='accepted' AND ((c.profile_a=n.id AND c.profile_b=?) OR (c.profile_b=n.id AND c.profile_a=?)))";
 const pubAccess=" AND (s.owner_profile_id=? OR (n.profile_visibility IN ('public','members') AND (s.visibility IN ('public','members') OR (s.visibility='friends' AND "+acceptedCircle+"))))";
 const uuid="[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
@@ -355,7 +356,7 @@ function projectPublication(r:PubRecord,viewer:string){
  const b=pubPayload(r);
  const common={id:r.id,type:r.kind,author:publicAuthor(r),title:r.title,createdAt:r.created_at.replace(' ','T')+'Z',visibility:r.visibility,locked:false,viewer:{actions:[],fire:false,prayer:false,isOwner:r.owner_profile_id===viewer}};
  if(r.kind==='bible')return {...common,reference:b.reference,excerpt:b.excerpt,caption:b.caption??null,image:null};
- if(r.kind==='music')return {...common,description:b.description,songAuthor:b.songAuthor,sourceUrl:b.sourceUrl,rights:b.rights,credits:b.credits,requestedTalents:b.requestedTalents??[],cover:null,playback:{url:r.audio_object_key?'https://api-network.jenlow.net/api/publications/'+r.id+'/audio':null,appAsset:null}};
+ if(r.kind==='music')return {...common,...(r.original_id?{author:{id:r.original_owner,handle:r.original_handle,displayName:r.original_name,avatarUrl:r.original_image,church:r.original_show_church?r.original_church:null,isDemo:false},repostedBy:publicAuthor(r),originalPublicationId:r.original_id}:{}),description:b.description,songAuthor:b.songAuthor,sourceUrl:b.sourceUrl,rights:b.rights,credits:b.credits,requestedTalents:b.requestedTalents??[],cover:null,playback:{url:r.audio_object_key||r.original_audio_key?'https://api-network.jenlow.net/api/publications/'+(r.original_id||r.id)+'/audio':null,appAsset:null}};
  return {...common,dreamId:b.dreamId,phase:b.phase,summary:b.summary,cover:b.cover,needs:b.needs??[],motivation:b.motivation,goalDate:b.goalDate,startedAt:b.startedAt,growingAt:b.growingAt,completedAt:b.completedAt,result:b.result,journalPreview:b.journalPreview};
 }
 function projectSemence(r:PubRecord,full:boolean){
@@ -510,6 +511,35 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    const result=await writePublication(db,viewer,'bible','public',label,{reference:{label,book:entry,chapter:b.chapter,startVerse:b.startVerse,endVerse:b.endVerse},excerpt:v.text,chapter:{verses}},sourceKey,v.text);
    return Response.json({item:projectPublication(result.row,viewer)},{status:result.created?201:200});
   }
+  if(path==='/api/music/reposts'){
+   if(!['GET','POST','DELETE'].includes(method))throw error(405,'method_not_allowed');
+   const b=method==='GET'?{publicationId:url.searchParams.get('publicationId')}:obj(await readJson(request,512));
+   keys(b,['publicationId']);const id=str(b.publicationId,100,1);
+   if(!/^music-[a-f0-9-]{36}$/.test(id))throw error(400,'invalid_publication');
+   const selected=await findPublication(db,viewer,id);
+   // A deleted/private original cannot be read or republished. Undo may still
+   // remove the caller's own stale pointer without granting access to the original.
+   if(!selected&&method!=='DELETE')throw error(404,'publication_not_found');
+   const originalId=selected?.original_id||id;
+   const sourceKey='repost:'+originalId;
+   const existing=await db.prepare("SELECT id FROM net_publications WHERE owner_profile_id=? AND kind='music' AND source_key=?").bind(viewer,sourceKey).first<{id:string}>();
+   if(method==='DELETE'){
+    if(existing)await db.prepare("DELETE FROM net_publications WHERE id=? AND owner_profile_id=?").bind(existing.id,viewer).run();
+    return Response.json({active:false});
+   }
+   const original=selected?.original_id?await findPublication(db,viewer,originalId):selected;
+   const eligible=!!original&&original.kind==='music'&&original.visibility==='public'&&!!original.audio_object_key&&original.owner_profile_id!==viewer&&original.profile_visibility!=='private'&&own.profile_visibility!=='private';
+   if(method==='GET')return Response.json({active:!!existing,eligible});
+   if(!eligible||!original)throw error(403,'music_repost_forbidden');
+   if(existing)return Response.json({active:true,id:existing.id});
+   const repostId='music-'+crypto.randomUUID();
+   // Atomically recheck that the original remains public and the sharer is visible.
+   const result=await db.prepare("INSERT INTO net_publications(id,owner_profile_id,kind,visibility,title,payload,source_key,search_text) SELECT ?,?,'music','public',o.title,'{}',?,o.search_text FROM net_publications o JOIN net_identity_profiles creator ON creator.id=o.owner_profile_id JOIN product_profiles op ON op.id=creator.id AND op.user_id=creator.user_id JOIN users ou ON ou.id=op.user_id JOIN net_identity_profiles reposter ON reposter.id=? WHERE o.id=? AND o.kind='music' AND o.visibility='public' AND o.audio_object_key IS NOT NULL AND creator.profile_visibility IN ('public','members') AND reposter.profile_visibility IN ('public','members') AND op.product='network' AND op.status='active' AND ou.account_status='active' AND COALESCE(o.source_key,'') NOT LIKE 'repost:%' AND o.owner_profile_id<>? ON CONFLICT(owner_profile_id,kind,source_key) DO NOTHING").bind(repostId,viewer,sourceKey,viewer,originalId,viewer).run();
+   if(!result.success)throw error(503,'publication_unavailable');
+   const saved=await db.prepare("SELECT id FROM net_publications WHERE owner_profile_id=? AND kind='music' AND source_key=?").bind(viewer,sourceKey).first<{id:string}>();
+   if(!saved)throw error(403,'music_repost_forbidden');
+   return Response.json({active:true,id:saved.id},{status:result.meta?.changes===1?201:200});
+  }
   if(path==='/api/music/posts'){
    if(method!=='POST')throw error(405,'method_not_allowed');requireVisibleProfile();
    const b=obj(await readJson(request,24000));keys(b,['title','creator','source','rights','credits','workspaceId','assetId']);
@@ -623,8 +653,8 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
   if(deletion){
    if(method!=='DELETE')throw error(405,'method_not_allowed');
    const r=await findPublication(db,viewer,deletion[1]);if(!r||r.owner_profile_id!==viewer||r.kind==='dream')throw error(404,'publication_not_found');
-   const result=await db.prepare("DELETE FROM net_publications WHERE id=? AND owner_profile_id=?").bind(r.id,viewer).run();
-   if(!result.success||result.meta?.changes!==1)throw error(404,'publication_not_found');
+   const result=await db.prepare("DELETE FROM net_publications WHERE (id=? AND owner_profile_id=?) OR (kind='music' AND source_key=? AND EXISTS(SELECT 1 FROM net_publications original WHERE original.id=? AND original.owner_profile_id=?))").bind(r.id,viewer,'repost:'+r.id,r.id,viewer).run();
+   if(!result.success||!result.meta?.changes)throw error(404,'publication_not_found');
    if(r.audio_object_key)await bucket?.delete(r.audio_object_key).catch(()=>{});
    return Response.json({deleted:true});
   }
@@ -633,9 +663,10 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    if(method!=='GET')throw error(405,'method_not_allowed');
    const r=await findPublication(db,viewer,detail[1]);if(!r||r.kind==='semence')throw error(404,'publication_not_found');
    if(detail[2]){
-    if(r.kind!=='music'||!r.audio_object_key||!r.audio_mime||!bucket)throw error(404,'audio_unavailable');
-    const media=await bucket.get(r.audio_object_key);if(!media)throw error(404,'audio_unavailable');
-    return new Response(media.body,{headers:{'Content-Type':r.audio_mime,'Content-Length':String(media.size),'Cache-Control':'private, no-store','Content-Disposition':'inline'}});
+    const audioKey=r.original_audio_key||r.audio_object_key,mime=r.original_audio_mime||r.audio_mime;
+    if(r.kind!=='music'||!audioKey||!mime||!bucket)throw error(404,'audio_unavailable');
+    const media=await bucket.get(audioKey);if(!media)throw error(404,'audio_unavailable');
+    return new Response(media.body,{headers:{'Content-Type':mime,'Content-Length':String(media.size),'Cache-Control':'private, no-store','Content-Disposition':'inline'}});
    }
    return Response.json({item:projectPublication(r,viewer),...(r.kind==='bible'?{chapter:pubPayload(r).chapter}:{})});
   }

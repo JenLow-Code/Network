@@ -16,7 +16,9 @@ const cases=[
 ];
 for(const c of cases){
  const events=c.notes.map(([midi,startBeats,lengthBeats],i)=>({id:c.name+i,instrument:midi<48?'drum':'piano',midi,startBeats,lengthBeats,velocity:85}));
- const bytes=exportMusicMidi(events,c.bpm,c.name);
+ const [numerator,denominator]=c.meter.split('/').map(Number);
+ const bytes=exportMusicMidi(events,c.bpm,numerator,denominator);
+ assert.ok(Buffer.from(bytes).includes(Buffer.from([0xff,0x58,0x04,numerator,Math.log2(denominator)])));
  const parsed=parseMusicMidi(bytes);
  assert.equal(parsed.bpm,c.bpm);
  assert.equal(parsed.events.length,events.length);
@@ -25,8 +27,9 @@ for(const c of cases){
  assert.ok(Math.abs(liveNotePosition(0,beat*2,c.bpm)-2)<.01);
  assert.ok(Math.abs(liveNoteLength(0,beat*2,c.bpm)-2)<.01);
  assert.equal(resizeMusicNote(events,events[0].id,2).find(n=>n.id===events[0].id).lengthBeats,2);
- const pdf=exportMusicScorePdf(events,c.bpm,c.name);
- assert.ok(pdf instanceof Uint8Array||pdf instanceof Blob||typeof pdf==='string');
+ const pdf=exportMusicScorePdf(events,c.bpm,c.name,'treble',numerator,denominator);
+ assert.ok(pdf instanceof Uint8Array);assert.ok(Buffer.from(pdf).subarray(0,5).toString()==='%PDF-');
+ assert.ok(Buffer.from(pdf).includes(Buffer.from(c.meter)));
  console.log(c.name+': '+events.length+' notes, '+c.bpm+' BPM, MIDI round-trip, beat timing, note editing, score export');
 }
 assert.ok(PIANO_NOTES.length>12);
