@@ -129,6 +129,7 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  await ok('PATCH',members+'/'+active.id,'b',{revoke:true});
  assert.deepEqual((await ok('GET',base,'d')).items,[]);
  assert.equal((await ok('GET',invitations+'/'+active.id,'d')).canOpen,false);
+ assert.equal((await ok('GET',invitations+'/'+active.id,'d')).title,null);
  assert.equal((await call('GET',chat,'d')).status,404);
  assert.equal((await call('PATCH',item,'d',{revision:3,project:edited.project})).status,404);
  assert.equal((await call('GET',assetUrl,'d')).status,404);

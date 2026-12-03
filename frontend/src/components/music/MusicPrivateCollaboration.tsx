@@ -1,4 +1,4 @@
-import {MusicWorkspaceConversation} from './MusicSongChat';
+import {MusicWorkspaceConversation} from './MusicWorkspaceConversation';
 import {musicRoleLabels as labels,respondMusicInvitation} from '@/domain/musicInvitation';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Pressable,ScrollView,Text,TextInput,View} from 'react-native';

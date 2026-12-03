@@ -1,7 +1,7 @@
 import {api} from '@/lib/api/client';
 import type {PrivateMusicRole} from './musicWorkspace';
 export const musicInvitationPath='/api/music-workspaces/invitations';
-export type MusicInvitation={id:string;workspaceId:string;title:string;role:PrivateMusicRole;status:'pending'|'accepted'|'declined'|'revoked';incoming:boolean;canOpen:boolean};
+export type MusicInvitation={id:string;workspaceId:string;title:string|null;role:PrivateMusicRole;status:'pending'|'accepted'|'declined'|'revoked';incoming:boolean;canOpen:boolean};
 export const musicRoleLabels:Record<PrivateMusicRole,string>={owner:'Propriétaire','co-owner':'Co-propriétaire',active:'Participant actif',passive:'Participant passif'};
 /** Only a server-issued message ID can render as an invitation, not a pasted link. */
 export function musicInvitationMessage(body:string|null|undefined,messageId:string){
