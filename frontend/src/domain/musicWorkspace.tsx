@@ -3,6 +3,7 @@ import {useAuth} from '@/context/AuthProvider';
 import {useApp} from '@/context/AppContext';
 import {api} from '@/lib/api/client';
 import type { MusicNextState } from './musicNext';
+import {mergeMusicRevision} from './musicRevisionMerge';
 import type {BiblePassage} from './bibleLibrary';
 import type { MusicNotationEvent } from './musicNotation';
 
@@ -269,6 +270,7 @@ function AccountMusicWorkspace({children,email,name}:{children:React.ReactNode;e
  const live=useRef(false);
  const current=useRef<MusicProject[]>([]);
  const revisions=useRef(new Map<string,number>());
+ const confirmed=useRef(new Map<string,MusicProject>());
  const dirty=useRef(new Set<string>());
  const queue=useRef<Promise<void>>(Promise.resolve());
  const loadingGeneration=useRef(0);
@@ -281,6 +283,7 @@ function AccountMusicWorkspace({children,email,name}:{children:React.ReactNode;e
      if(!live.current||generation!==loadingGeneration.current||dirty.current.size)return false;
      const own=result.items.filter(x=>['owner','co-owner','active','passive'].includes(x.role));
      revisions.current=new Map(own.map(x=>[x.project.id,x.revision]));
+     confirmed.current=new Map(own.map(x=>[x.project.id,x.project]));
      updateRoles(Object.fromEntries(own.map(x=>[x.project.id,x.role])));
      sync(own.map(x=>x.project));setError(null);return true;
    }catch{if(live.current&&generation===loadingGeneration.current)setError('Le serveur musical est indisponible.');return false;}
@@ -299,15 +302,30 @@ function AccountMusicWorkspace({children,email,name}:{children:React.ReactNode;e
      if(!live.current)return;
      for(const id of Array.from(dirty.current)){
        if(!live.current)return;
-       const project=current.current.find(x=>x.id===id);
-       const revision=revisions.current.get(id);
+       let project=current.current.find(x=>x.id===id);
+       let revision=revisions.current.get(id);
        if(!project||revision===undefined)continue;
        try{
-         const saved=await api<SavedProject>(endpoint+'/'+encodeURIComponent(id),{
-           method:'PATCH',auth:'required',body:{revision,project}
-         });
+         const send=()=>api<SavedProject>(endpoint+'/'+encodeURIComponent(id),{method:'PATCH',auth:'required',body:{revision,project}});
+         let saved:SavedProject;
+         try{saved=await send();}
+         catch(e){
+           if((e as {code?:string})?.code!=='music_revision_conflict')throw e;
+           const base=confirmed.current.get(id);
+           const result=await api<{items:SavedProject[]}>(endpoint,{auth:'required'});
+           if(!live.current)return;
+           const remote=result.items.find(x=>x.project.id===id);
+           const local=current.current.find(x=>x.id===id);
+           const merged=base&&local&&remote&&remote.role!=='passive'?mergeMusicRevision(base,local,remote.project):null;
+           if(!remote||!merged)throw e;
+           project=merged;revision=remote.revision;
+           revisions.current.set(id,revision);confirmed.current.set(id,remote.project);
+           sync(current.current.map(x=>x.id===id?merged:x));
+           // One retry on a verified, non-overlapping merge, never polling.
+           saved=await send();
+         }
          if(!live.current)return;
-         revisions.current.set(id,saved.revision);
+         revisions.current.set(id,saved.revision);confirmed.current.set(id,saved.project);
          if(current.current.find(x=>x.id===id)===project){dirty.current.delete(id);sync(current.current.map(x=>x.id===id?saved.project:x));}
        }catch(e){
          if(live.current)setError((e as {code?:string})?.code==='music_revision_conflict'?
@@ -342,7 +360,7 @@ function AccountMusicWorkspace({children,email,name}:{children:React.ReactNode;e
        const saved=await api<SavedProject>(endpoint,{method:'POST',auth:'required',body:{project:makeMusicProject(draft,email,name)}});
        if(!live.current)return null;
        loadingGeneration.current++;
-       revisions.current.set(saved.project.id,saved.revision);
+       revisions.current.set(saved.project.id,saved.revision);confirmed.current.set(saved.project.id,saved.project);
        updateRoles({...rolesRef.current,[saved.project.id]:saved.role});
        sync([saved.project,...current.current]);return saved.project.id;
      }catch{if(live.current)setError('La création du morceau n’a pas été confirmée.');return null;}
@@ -353,7 +371,7 @@ function AccountMusicWorkspace({children,email,name}:{children:React.ReactNode;e
        const revision=revisions.current.get(id);if(revision===undefined)return;
        try{
          await api(endpoint+'/'+encodeURIComponent(id),{method:'DELETE',auth:'required',body:{revision}});
-         if(live.current){loadingGeneration.current++;revisions.current.delete(id);sync(current.current.filter(x=>x.id!==id));}
+         if(live.current){loadingGeneration.current++;revisions.current.delete(id);confirmed.current.delete(id);sync(current.current.filter(x=>x.id!==id));}
        }catch{if(live.current)setError('La suppression du morceau n’a pas été confirmée.');}
      })();
    },
