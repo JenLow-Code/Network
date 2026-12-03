@@ -1,3 +1,4 @@
+import {musicRoleLabels as labels,respondMusicInvitation} from '@/domain/musicInvitation';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Pressable,ScrollView,Text,TextInput,View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
@@ -10,7 +11,6 @@ import {useMusicWorkspaces,type MusicProject,type PrivateMusicRole} from '@/doma
 import {MusicMemberLink} from './MusicMemberLink';
 
 const path='/api/music-workspaces';
-const labels:Record<PrivateMusicRole,string>={owner:'Propriétaire','co-owner':'Co-propriétaire',active:'Participant actif',passive:'Participant passif'};
 type Member={id:string;profileId:string;displayName:string;handle:string;role:PrivateMusicRole;status:string;avatarUrl?:string|null;self?:boolean};
 type Invitation={id:string;workspaceId:string;role:PrivateMusicRole;inviter:string;title:string};
 function Action({label,run,disabled=false}:{label:string;run:()=>void;disabled?:boolean}){
@@ -28,8 +28,7 @@ export function MusicPrivateInvitations(){
  useFocusEffect(useCallback(()=>{void load();if(ready)void refreshRef.current();},[load,ready]));
  const decide=async(i:Invitation,decision:'accept'|'decline')=>{
    if(busy)return;setBusy(true);setError('');
-   try{const r=await api<{status:string}>(path+'/invitations/'+i.id,{method:'PATCH',body:{decision}});
-     if(r.status!==(decision==='accept'?'accepted':'declined'))throw Error('not confirmed');
+   try{await respondMusicInvitation(i.id,decision);
      await load();await communication.refreshFeed();
      if(decision==='accept'&&await refresh())router.push({pathname:'/music-workspace/[id]',params:{id:i.workspaceId}});
    }catch{setError('La réponse n’a pas été confirmée.');}finally{setBusy(false);}
@@ -43,9 +42,10 @@ export function MusicPrivateInvitations(){
 }
 export function MusicPrivateMembers({project,role}:{project:MusicProject;role:PrivateMusicRole}){
  const theme=useAppTheme();
- const {contactInbox,avatarUrl}=useApp();
+ const {contactInbox,avatarUrl,communication}=useApp();
  const [members,setMembers]=useState<Member[]>([]);
  const [loaded,setLoaded]=useState(false);
+ const [albumTitle,setAlbumTitle]=useState<string|null>(null);
  const [open,setOpen]=useState(false);
  const [query,setQuery]=useState('');
  const [selected,setSelected]=useState('');
@@ -54,8 +54,8 @@ export function MusicPrivateMembers({project,role}:{project:MusicProject;role:Pr
  const lock=useRef(false);
  const manager=role==='owner'||role==='co-owner';
  const endpoint=path+'/'+project.id+'/members';
- const load=useCallback(async()=>{try{const r=await api<{members:Member[]}>(endpoint);setMembers(r.members);setLoaded(true);setError('');}catch{setError('Participants indisponibles.');}},[endpoint]);
- useEffect(()=>{setLoaded(false);setMembers([]);setSelected('');setOpen(false);void load();},[load]);
+ const load=useCallback(async()=>{try{const r=await api<{members:Member[];albumTitle?:string|null}>(endpoint);setMembers(r.members);setAlbumTitle(r.albumTitle||null);setLoaded(true);setError('');}catch{setError('Participants indisponibles.');}},[endpoint]);
+ useEffect(()=>{setLoaded(false);setMembers([]);setAlbumTitle(null);setSelected('');setOpen(false);void load();},[load]);
  const candidates=contactInbox.items.filter(c=>c.status==='accepted'&&!members.some(m=>m.profileId===c.member.id));
  const chosen=candidates.find(c=>c.member.id===selected)?.member;
  const visible=candidates.filter(c=>(c.member.displayName+' '+c.member.handle).toLocaleLowerCase('fr').includes(query.trim().toLocaleLowerCase('fr')));
@@ -64,7 +64,7 @@ export function MusicPrivateMembers({project,role}:{project:MusicProject;role:Pr
  const roles:Exclude<PrivateMusicRole,'owner'>[]=role==='owner'?['co-owner','active','passive']:['active','passive'];
  const mutate=async(id:string|undefined,body:unknown)=>{
   if(lock.current)return;lock.current=true;setBusy(true);setError('');
-  try{await api(endpoint+(id?'/'+id:''),{method:id?'PATCH':'POST',body});setSelected('');setQuery('');setOpen(false);await load();}
+  try{await api(endpoint+(id?'/'+id:''),{method:id?'PATCH':'POST',body});setSelected('');setQuery('');setOpen(false);await load();if(!id)void communication.refreshMessages();}
   catch{setError('Modification non confirmée. Vérifie le contact ou les permissions.');}
   finally{lock.current=false;setBusy(false);}
  };
@@ -75,7 +75,7 @@ export function MusicPrivateMembers({project,role}:{project:MusicProject;role:Pr
     <Action label="Retirer l’accès" disabled={busy} run={()=>void mutate(m.id,{revoke:true})}/></View>:null}
   </View>;
  return <View style={{gap:14}}>
-  <MusicCollaborationSummary project={project} count={loaded?accepted.length:undefined}/>
+  <MusicCollaborationSummary project={project} count={loaded?accepted.length:undefined} albumTitle={albumTitle}/>
   <Text style={{color:theme.foreground,fontWeight:'700',fontSize:17}}>Collaborateurs</Text>
   {accepted.map(row)}
   {manager&&loaded?<View style={{gap:9}}>

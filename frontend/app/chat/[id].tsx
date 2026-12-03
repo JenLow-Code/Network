@@ -1,3 +1,5 @@
+import {musicInvitationMessage} from '@/domain/musicInvitation';
+import {MusicInvitationCard} from '@/components/music/MusicInvitationCard';
 import { Text, TextInput } from '@/i18n/LocalizedText';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -136,8 +138,10 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
       </Text>:null}
       {items.map(item=>{
         const shared=direct?parseTalentRecommendation(item.body):null;
+        const invitation=direct?musicInvitationMessage(item.body,item.id):null;
+        const rich=!!shared||!!invitation;
         return <View key={item.id} style={{alignSelf:item.mine?'flex-end':'flex-start',
-        backgroundColor:shared?(theme.dark?'#30232C':'#F7EDF1'):item.mine?'#CB245C':theme.surface,borderWidth:shared||!item.mine?1:0,
+        backgroundColor:rich?(theme.dark?'#30232C':'#F7EDF1'):item.mine?'#CB245C':theme.surface,borderWidth:rich||!item.mine?1:0,
         borderColor:theme.border,borderRadius:14,padding:12,maxWidth:'85%',gap:8}}>
         {!item.mine?<Text style={{color:theme.muted,fontSize:11,fontWeight:'700'}}>
           {item.sender?.displayName||'Membre'}
@@ -159,7 +163,7 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
             {item.musicSection.title}
           </Text>
         </Pressable>:null}
-        {shared?<>{!!shared.note?<Text style={{color:theme.foreground,fontSize:13,lineHeight:19}}>{shared.note}</Text>:null}<TalentRecommendationCard id={shared.id}/></>:<Text style={{color:item.mine?'#fff':theme.foreground,fontSize:13,lineHeight:19}}>{item.body||'Message indisponible'}</Text>}
+        {invitation?<>{!!invitation.note?<Text style={{color:theme.foreground,fontSize:13,lineHeight:19}}>{invitation.note}</Text>:null}<MusicInvitationCard id={invitation.id}/></>:shared?<>{!!shared.note?<Text style={{color:theme.foreground,fontSize:13,lineHeight:19}}>{shared.note}</Text>:null}<TalentRecommendationCard id={shared.id}/></>:<Text style={{color:item.mine?'#fff':theme.foreground,fontSize:13,lineHeight:19}}>{item.body||'Message indisponible'}</Text>}
       </View>;})}
       {error?<Text style={{color:theme.accent,fontSize:12}}>{error}</Text>:null}
     </ScrollView>

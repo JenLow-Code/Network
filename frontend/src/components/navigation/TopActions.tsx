@@ -42,7 +42,7 @@ export function TopActions(_props:{showFire?:boolean}={}){
     {hiddenUnread>0?<View style={{position:'absolute',top:3,right:3,width:8,height:8,borderRadius:4,backgroundColor:'#CB245C'}}/>:null}
    </Pressable>
    {expanded?<View pointerEvents="box-none" accessibilityLabel="Autres raccourcis" style={{position:'absolute',top:44,right:0,width:43,alignItems:'center',gap:0,zIndex:31,overflow:'visible'}}>
-    <View pointerEvents="none" style={[StyleSheet.absoluteFillObject,{borderRadius:12,overflow:'hidden',backgroundColor:theme.dark?'rgba(26,24,27,.84)':'rgba(250,247,240,.86)'}]}>{Platform.OS==='web'||Platform.OS==='ios'?<BlurView intensity={35} tint={theme.dark?'dark':'light'} style={StyleSheet.absoluteFillObject}/>:null}</View>
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill,{borderRadius:12,overflow:'hidden',backgroundColor:theme.dark?'rgba(26,24,27,.84)':'rgba(250,247,240,.86)'}]}>{Platform.OS==='web'||Platform.OS==='ios'?<BlurView intensity={35} tint={theme.dark?'dark':'light'} style={StyleSheet.absoluteFill}/>:null}</View>
     {overflow.map(f=>action(f.id,true))}
    </View>:null}
  </View>;

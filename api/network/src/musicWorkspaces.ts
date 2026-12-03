@@ -1,3 +1,4 @@
+import {albumTitleForWorkspace,handleMusicAlbums} from './musicAlbums';
 import {authenticate,readJson,InputError,type ProfileDatabase} from './profile';
 type Security={fetch(request:Request):Promise<Response>};
 export type MusicBucket={
@@ -113,9 +114,15 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
   const id=collection?'':segments[3];
   const method=request.method;
   const viewer=identity.profile_id;
+  if(id==='albums')return await handleMusicAlbums(request,db,viewer,segments);
   if(id==='invitations'){
+    if(segments.length===5&&method==='GET'){
+      const invite=await db.prepare("SELECT m.id,m.workspace_id AS workspaceId,m.role,m.status,json_extract(w.document,'$.title') AS title,CASE WHEN m.profile_id=? THEN 1 ELSE 0 END AS incoming,CASE WHEN w.owner_profile_id=? OR EXISTS (SELECT 1 FROM net_music_memberships a WHERE a.workspace_id=w.id AND a.profile_id=? AND a.status='accepted') THEN 1 ELSE 0 END AS canOpen FROM net_music_memberships m JOIN net_music_workspaces w ON w.id=m.workspace_id WHERE m.id=? AND (m.profile_id=? OR m.invited_by=?)").bind(viewer,viewer,viewer,segments[4],viewer,viewer).first<Obj>();
+      if(!invite)return fail(404,'music_invitation_not_found');
+      return Response.json({...invite,incoming:!!invite.incoming,canOpen:!!invite.canOpen});
+    }
     if(segments.length===4&&method==='GET'){
-      const rows=await db.prepare("SELECT m.id,m.workspace_id AS workspaceId,m.role,n.display_name AS inviter,json_extract(w.document,'$.title') AS title FROM net_music_memberships m JOIN net_music_workspaces w ON w.id=m.workspace_id JOIN net_identity_profiles n ON n.id=m.invited_by JOIN users u ON u.id=n.user_id JOIN product_profiles p ON p.id=n.id AND p.user_id=n.user_id WHERE m.profile_id=? AND m.status='pending' AND u.account_status='active' AND p.status='active' AND p.product='network' ORDER BY m.created_at DESC LIMIT 100").bind(viewer).all<Obj>();
+      const rows=await db.prepare("SELECT m.id,m.workspace_id AS workspaceId,m.role,n.display_name AS inviter,json_extract(w.document,'$.title') AS title FROM net_music_memberships m JOIN net_music_workspaces w ON w.id=m.workspace_id JOIN net_identity_profiles n ON n.id=m.invited_by JOIN users u ON u.id=n.user_id JOIN product_profiles p ON p.id=n.id AND p.user_id=n.user_id WHERE m.profile_id=? AND m.status='pending' AND NOT EXISTS(SELECT 1 FROM net_messages x WHERE x.id=m.id) AND u.account_status='active' AND p.status='active' AND p.product='network' ORDER BY m.created_at DESC LIMIT 100").bind(viewer).all<Obj>();
       return Response.json({items:rows.results});
     }
     if(segments.length===5&&method==='PATCH'){
@@ -184,7 +191,7 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
   if(segments[4]==='members'){
     if(method==='GET'&&segments.length===5){
       const members=await db.prepare("SELECT n.id AS profileId,n.display_name AS displayName,n.handle,CASE WHEN n.id=? OR n.profile_visibility<>'private' THEN a.image ELSE NULL END AS avatarUrl,'owner' AS role,'accepted' AS status,'' AS id FROM net_music_workspaces w JOIN net_identity_profiles n ON n.id=w.owner_profile_id LEFT JOIN net_profile_avatars a ON a.profile_id=n.id WHERE w.id=? UNION ALL SELECT n.id AS profileId,n.display_name AS displayName,n.handle,CASE WHEN n.id=? OR n.profile_visibility<>'private' THEN a.image ELSE NULL END AS avatarUrl,m.role,m.status,m.id FROM net_music_memberships m JOIN net_identity_profiles n ON n.id=m.profile_id LEFT JOIN net_profile_avatars a ON a.profile_id=n.id WHERE m.workspace_id=? AND (m.status='accepted' OR (?=1 AND m.status='pending')) ORDER BY role").bind(viewer,id,viewer,id,canManage(row.role)?1:0).all<Obj>();
-      return Response.json({members:members.results.map(m=>({...m,self:m.profileId===viewer})),role:row.role});
+      return Response.json({members:members.results.map(m=>({...m,self:m.profileId===viewer})),role:row.role,albumTitle:await albumTitleForWorkspace(db,id)});
     }
     if(!canManage(row.role))return fail(403,'music_manage_forbidden');
     if(method==='POST'&&segments.length===5){
