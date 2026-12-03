@@ -8,7 +8,7 @@ const languages=musicLanguageOptions();
 /** One editable field, one result list. Only a confirmed or unambiguous language is persisted. */
 export function MusicLanguageField({value,onChange,disabled=false}:{value:string;onChange:(value:string)=>void;disabled?:boolean}){
  const theme=useAppTheme();
- const input=useRef<TextInput>(null),list=useRef<ScrollView>(null),root=useRef<View>(null);
+ const input=useRef<React.ComponentRef<typeof TextInput>>(null),list=useRef<React.ComponentRef<typeof ScrollView>>(null),root=useRef<React.ComponentRef<typeof View>>(null);
  const previous=useRef(value),closing=useRef(false);
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[typing,setTyping]=useState(false),[active,setActive]=useState(0);
  const matches=searchMusicLanguages(languages,typing?query:'');
