@@ -20,6 +20,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Resolve Android push dependencies without changing the working tree
+        run: |
+          TEMP_DIR=$(mktemp -d)
+          cp package.json package-lock.json "$TEMP_DIR/"
+          cp package-lock.json "$TEMP_DIR/original-lock.json"
+          cd "$TEMP_DIR"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund 'expo-notifications@~58.1.11' 'expo-constants@~58.0.14'
+          node -e 'const fs=require("fs"); const a=require("./original-lock.json").packages,b=require("./package-lock.json").packages; const delta={changed:Object.fromEntries(Object.entries(b).filter(([k,v])=>JSON.stringify(a[k])!==JSON.stringify(v))),removed:Object.keys(a).filter(k=>!(k in b))}; console.log("PUSH_LOCK_DELTA:"+Buffer.from(JSON.stringify(delta)).toString("base64"));'
       - id: dependencies
         run: npm install --no-audit --no-fund
       - name: Audit retired demo and local business-data references
