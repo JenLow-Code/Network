@@ -11,14 +11,14 @@ export function hasArrangedRecording(versions: {tracks:{sourceFileId:string}[]}[
 
 /** The recording filename is a fallback, never an overwrite of the user's title. */
 export function importedMusicTitle(currentTitle:string,filename:string):string{
- return currentTitle.trim()?currentTitle:filename.replace(/\\.[^.]+$/,'').trim().slice(0,120);
+ return currentTitle.trim()?currentTitle:filename.replace(/\.[^.]+$/,'').trim().slice(0,120);
 }
 export function canCreateMusic(input:{ready:boolean;busy:boolean;storageError?:string|null;title:string;language:string;mode:'blank'|'upload'|'record';hasAudio:boolean}):boolean{
  return input.ready&&!input.busy&&!input.storageError&&!!input.title.trim()&&!!input.language.trim()&&(input.mode!=='upload'||input.hasAudio);
 }
 export function validateFinishedMusicFile(file:{name:string;size:number}):string|null{
  if(!file.size||file.size>16*1024*1024)return 'Choisis un fichier audio de 16 Mio maximum.';
- if(!/\\.(mp3|wav|m4a|aac|ogg|webm)$/i.test(file.name))return 'Format audio non pris en charge.';
+ if(!/\.(mp3|wav|m4a|aac|ogg|webm)$/i.test(file.name))return 'Format audio non pris en charge.';
  if(!importedMusicTitle('',file.name))return 'Le fichier audio doit avoir un nom.';
  return null;
 }
