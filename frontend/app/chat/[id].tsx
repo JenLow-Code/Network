@@ -24,6 +24,8 @@ import {workspaceCanvas,workspaceLayout,PAGE_TITLE_FONT_SIZE,PAGE_TITLE_LINE_HEI
 import { useMusicWorkspaces } from '@/domain/musicWorkspace';
 import {parseTalentRecommendation,composeTalentRecommendation,talentRecommendationNoteLimit} from '@/domain/talentRecommendation';
 import {TalentRecommendationCard} from '@/components/talent/TalentRecommendationCard';
+import {MemberProfileLink, MemberAvatar} from '@/components/profile/MemberProfileLink';
+import type {NetworkConversation, ConversationMember} from '@/lib/api/useCommunication';
 
 type MusicChatMessage = {
   id: string; seq?:number; body: string | null; sentAt: string; mine: boolean;
@@ -48,6 +50,7 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
   const [contextId,setContextId] = useState(direct?'':sectionId||'');
   const [contextTitle,setContextTitle] = useState(direct?'':sectionTitle||'');
   const [title,setTitle] = useState('Conversation');
+  const [peer,setPeer] = useState<ConversationMember|null>(null);
   const [items,setItems] = useState<MusicChatMessage[]>([]);
   const confirmedMessages=useRef(new Map<string,MusicChatMessage>());
   const initialDraft=direct&&typeof draft==='string'?draft.slice(0,4000):'';
@@ -74,13 +77,15 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
     }
   },[conversationId,refreshMessages]);
   useFocusEffect(useCallback(()=>{
-    let active=true;focused.current=true;setLoading(true);setAvailable(false);setError('');
-    void api<{conversation:{title?:string}}>('/api/conversations/'+encodeURIComponent(conversationId),{auth:'required'}).then(detail=>{
-      if(!active)return;setTitle(detail.conversation.title||'Conversation');setAvailable(true);return reload();
+    let active=true;focused.current=true;setLoading(true);setAvailable(false);setError('');setPeer(null);
+    void api<{conversation:Pick<NetworkConversation,'title'|'members'>}>('/api/conversations/'+encodeURIComponent(conversationId),{auth:'required'}).then(detail=>{
+      if(!active)return;setTitle(detail.conversation.title||'Conversation');
+      setPeer(direct?detail.conversation.members?.[0]??null:null);
+      setAvailable(true);return reload();
     }).catch(()=>{if(active)setError('Discussion inaccessible.');}).finally(()=>{if(active)setLoading(false);});
     const timer=setInterval(()=>{if(active&&AppState.currentState!=='background'&&AppState.currentState!=='inactive'&&(Platform.OS!=='web'||typeof document==='undefined'||!document.hidden))void reload().catch(()=>{});},10000);
     return()=>{active=false;focused.current=false;loadRevision.current++;clearInterval(timer);};
-  },[conversationId,reload]));
+  },[conversationId,direct,reload]));
   const sendMessage = async () => {
     if (!messageBody || messageBody.length>4000 || sendLock.current || loading || !available) return;
     sendLock.current=true;
@@ -119,8 +124,11 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
           ...(workspaceLayout(width).desktop?{position:'absolute' as const,left:workspaceLayout(width).gutter,top:16}:{})}}>
         <Ionicons name="arrow-back-outline" size={22} color={theme.foreground}/>
       </Pressable>
-      <View style={{flex:1}}>
-        <Text style={{fontWeight:'700',fontSize:PAGE_TITLE_FONT_SIZE,lineHeight:PAGE_TITLE_LINE_HEIGHT,color:theme.foreground}}>{title}</Text>
+      <View style={{flex:1,minWidth:0}}>
+        <MemberProfileLink handle={peer?.handle} name={title} style={{flexDirection:'row',alignItems:'center',gap:8}}>
+          {direct?<MemberAvatar uri={peer?.avatarUrl} size={36}/>:null}
+          <Text numberOfLines={1} style={{flexShrink:1,fontWeight:'700',fontSize:PAGE_TITLE_FONT_SIZE,lineHeight:PAGE_TITLE_LINE_HEIGHT,color:theme.foreground}}>{title}</Text>
+        </MemberProfileLink>
       </View>
       {!direct?<Pressable accessibilityRole="button" accessibilityLabel="Actualiser la discussion"
         onPress={()=>{void reload().catch(e=>setError(e instanceof Error?e.message:'Chargement impossible.'));}}>
