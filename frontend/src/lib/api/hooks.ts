@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {useFocusEffect} from 'expo-router';
-import type { Publication } from '@/domain/publication';
+import { isOwnTalent, type Publication } from '@/domain/publication';
+import { useApp } from '@/context/AppContext';
 import { api, ApiRequestError } from './client';
 import {isRetiredFixture} from './realRecords';
 import { toPublication, toPublications, type ApiFeedItem, type ApiProfile } from './adapters';
@@ -12,6 +13,7 @@ export type LoadState = 'loading' | 'ready' | 'error';
 
 /** Discovery only displays records returned by the authenticated application API. */
 export function useDiscovery(params: { type?: string; q?: string; includeMine?:boolean } = {}) {
+  const {profileId}=useApp();
   const [items, setItems] = useState<Publication[]>([]);
   const [state, setState] = useState<LoadState>('loading');
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +67,10 @@ export function useDiscovery(params: { type?: string; q?: string; includeMine?:b
 
   useFocusEffect(useCallback(()=>{void load();return()=>{requestId.current++;};},[load]));
 
-  return { items, state, error, retry: load, loadMore, hasMore: !!cursor };
+  // The backend excludes owned items by default; independently verify talent ownership
+  // against the account's confirmed Network profile, including when it loads later.
+  const visibleItems = useMemo(() => params.includeMine ? items : items.filter(item => !isOwnTalent(item, profileId)), [items, profileId, params.includeMine]);
+  return { items: visibleItems, state, error, retry: load, loadMore, hasMore: !!cursor };
 }
 
 /** One publication (any type) by id, as returned by GET /api/publications/:id. */
