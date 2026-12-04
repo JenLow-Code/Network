@@ -1,6 +1,6 @@
 import { Text } from '@/i18n/LocalizedText';
-import React, { useEffect, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
@@ -9,11 +9,8 @@ import { Nav } from '@/components/navigation/Nav';
 import { Pill } from '@/components/ui/Pill';
 import { PageHeader } from '@/components/navigation/PageHeader';
 import { ContactSheet } from '@/components/ui/ContactSheet';
-import { colors as c } from '@/theme/colors';
 import { useApp } from '@/context/AppContext';
-import { FireHeader } from '@/components/fire/FireHeader';
-import { useLocale } from '@/i18n/locale';
-import {workspaceCanvas,WORKSPACE_TITLE_GAP} from '@/theme/workspaceLayout';
+import {workspaceCanvas} from '@/theme/workspaceLayout';
 import { useAppTheme } from '@/theme/AppTheme';
 import {parseTalentRecommendation} from '@/domain/talentRecommendation';
 
@@ -23,7 +20,6 @@ export default function Space() {
   const {width}=useWindowDimensions();
   const {communication}=useApp();
   const {contacts}=useLocalSearchParams<{contacts?:string}>();
-  const { t } = useLocale();
   const [tab, setTab] = useState<Kind>('All');
   const {messages,messagesState:state,refreshMessages}=communication;
   const activities=messages.items;
