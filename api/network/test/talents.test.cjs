@@ -140,8 +140,8 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.ok(JSON.stringify(uploadedDream.dream).length<5000);
  const mediaRead=mediaPath+'/'+storedBlock.content.split(':').at(-1);
  assert.equal((await call('GET',mediaRead,'b')).status,404);
- const original=await call('GET',mediaRead,'a');assert.equal(original.status,200);assert.equal(original.headers.get('content-type'),'audio/wav');
- assert.deepEqual(Buffer.from(await original.arrayBuffer()),audioBytes);
+ const originalAudio=await call('GET',mediaRead,'a');assert.equal(originalAudio.status,200);assert.equal(originalAudio.headers.get('content-type'),'audio/wav');
+ assert.deepEqual(Buffer.from(await originalAudio.arrayBuffer()),audioBytes);
  assert.equal((await uploadMedia('a',1)).status,409);
  // Invalid cross-aspiration references cannot be attached through an ordinary update.
  const other=await response('POST','/api/aspirations','b',{title:'Other aspiration',summary:'',image:'',needs:[]},201);
