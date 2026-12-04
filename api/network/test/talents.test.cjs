@@ -246,7 +246,8 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await response('GET','/api/users/bob/publications','a')).items.filter(i=>i.type==='music').length,0);
  assert.ok(!objects.has(originalAudioKey));
  assert.ok(objects.has(workspaceId+'/'+asset.split(':')[2]));
- const deletedWorkspace=await call('DELETE',workspacePath,'a');assert.equal(deletedWorkspace.status,200,await deletedWorkspace.clone().text());
+ const currentWorkspace=(await response('GET','/api/music-workspaces','a')).items.find(x=>x.project.id===workspaceId);assert.ok(currentWorkspace);
+ const deletedWorkspace=await call('DELETE',workspacePath,'a',{revision:currentWorkspace.revision});assert.equal(deletedWorkspace.status,200,await deletedWorkspace.clone().text());
  assert.ok(!objects.has(workspaceId+'/'+asset.split(':')[2]));
  assert.equal((await response('GET','/api/me/featured-post','a')).item,null);
  const updated=await call('PATCH','/api/me/talents/'+id,'a',{...payload,level:4,description:'Piano avancé'});assert.equal(updated.status,200,await updated.clone().text());
