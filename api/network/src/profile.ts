@@ -1,3 +1,4 @@
+import {mediaRoute,mediaRef,mediaKey,isMediaRef,isMediaKind,hasMedia,mediaBlocks,validateMediaChanges,validateUpload,readStoredMedia,type MediaBucket} from './semenceMedia';
 import {readFinishedMusic,uploadRights,publishableAudioTypes} from './musicUploads';
 /** Network-owned profile presentation. Shared identity is verified by Core first. */
 type Value=string|number|null;
@@ -337,7 +338,7 @@ export async function handleTalentDiscovery(request:Request,db:ProfileDatabase,s
 type PubKind='bible'|'music'|'dream'|'semence';
 type PubRecord={id:string;owner_profile_id:string;kind:PubKind;visibility:string;title:string;payload:string;created_at:string;handle:string;display_name:string;image:string|null;church_name:string|null;show_church:number;profile_visibility:string;audio_object_key:string|null;audio_mime:string|null};
 type JsonObject=Record<string,unknown>;
-type PublicationBucket={get(key:string):Promise<{body:ReadableStream<Uint8Array>;size:number}|null>;put(key:string,body:ArrayBuffer,options?:{httpMetadata:{contentType:string}}):Promise<unknown>;delete(key:string):Promise<void>};
+type PublicationBucket=MediaBucket;
 const pubJoin=" FROM net_publications s JOIN net_identity_profiles n ON n.id=s.owner_profile_id "+peerJoin+" WHERE "+activeNetwork;
 const pubSelect="SELECT s.id,s.owner_profile_id,s.kind,s.visibility,s.title,s.payload,s.created_at,s.audio_object_key,s.audio_mime,n.handle,n.display_name,a.image,n.church_name,n.show_church,n.profile_visibility";
 const acceptedCircle="EXISTS(SELECT 1 FROM net_contacts c WHERE c.status='accepted' AND ((c.profile_a=n.id AND c.profile_b=?) OR (c.profile_b=n.id AND c.profile_a=?)))";
@@ -405,13 +406,13 @@ async function canonicalChapter(book:string,chapter:number){
  return {entry,verses};
 }
 const blockKinds=new Set(['text','heading1','heading2','heading3','quote','callout','bullet','numbered','todo','toggle','accordion','divider','spacer','image','gallery','audio','music','video','document','pdf','bookmark','link','embed','code','equation','table','toc','date','columns','collection','bible-verse','publication-ref','profile-ref','poem','note']);
-function sharedBlock(input:unknown):JsonObject{
+function sharedBlock(input:unknown,allowStoredMedia=false):JsonObject{
  const b=obj(input);const id=str(b.id,120,1),kind=str(b.kind,40,1);
  if(!blockKinds.has(kind))throw error(400,'invalid_inspiration');
  const out:JsonObject={id,kind,size:['small','wide','featured'].includes(String(b.size))?b.size:'small',tone:['neutral','pink','sage','sand','lavender','blue','peach','charcoal','clear'].includes(String(b.tone))?b.tone:'clear'};
  const content=str(b.content??'',kind==='image'||kind==='gallery'?140000:16000);
  if(kind==='image'||kind==='gallery'){out.content=safeImage(content);out.media=[out.content].filter(Boolean);}
- else if(['audio','music','video','document','pdf','bookmark','link','embed'].includes(kind)){out.content=content?safeLink(content):'';out.media=[];}
+ else if(['audio','music','video','document','pdf','bookmark','link','embed'].includes(kind)){out.content=allowStoredMedia&&isMediaKind(kind)&&isMediaRef(content)?content:content?safeLink(content):'';out.media=[];}
  else {out.content=content;out.media=[];}
  for(const field of ['title','caption','icon','font','align','frame','ink','tileSize','masonryLane'])if(typeof b[field]==='string')out[field]=str(b[field],field==='caption'?2000:160);
  if(typeof b.height==='number'&&Number.isFinite(b.height)&&b.height>=40&&b.height<=1000)out.height=b.height;
@@ -562,9 +563,13 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    const dream=obj(JSON.parse(original.document));if(dream.phase!=='Rêve')throw error(409,'invalid_aspiration_phase');
    if(b.visibility!=='public'&&b.visibility!=='friends')throw error(400,'invalid_visibility');requireVisibleProfile();
    if(!Array.isArray(b.blocks)||!b.blocks.length||b.blocks.length>50)throw error(400,'invalid_inspiration');
-   const blocks=b.blocks.map(sharedBlock);
-   const ids=new Set(Array.isArray(dream.blocks)?dream.blocks.map(obj).map(x=>x.id):[]);
-   if(blocks.some(x=>!ids.has(x.id)))throw error(400,'invalid_inspiration');
+   const originalBlocks=mediaBlocks(dream.blocks);
+   const blocks=b.blocks.map(input=>{
+    const block=obj(input),original=originalBlocks.find(x=>x.id===block.id);
+    if(!original)throw error(400,'invalid_inspiration');
+    if(isMediaRef(block.content)&&(!isMediaKind(block.kind)||original.content!==block.content||original.kind!==block.kind))throw error(400,'invalid_aspiration_media');
+    return sharedBlock(block,isMediaRef(block.content));
+   });
    const title=str(dream.title,200,1),summary=str(dream.summary??'',4000),coverUrl=safeImage(b.coverUrl);
    const result=await writePublication(db,viewer,'semence',b.visibility,title,{summary,coverUrl,blocks,previewImages:blocks.filter(x=>['image','gallery'].includes(String(x.kind))).map(x=>x.content).filter(Boolean).slice(0,3)},source+':'+crypto.randomUUID(),summary);
    return Response.json({item:projectSemence(result.row,true)},{status:201});
@@ -581,6 +586,66 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    if(method!=='GET')throw error(405,'method_not_allowed');
    const r=await findPublication(db,viewer,semence[1]);if(!r||r.kind!=='semence')throw error(404,'publication_not_found');
    return Response.json({item:projectSemence(r,true)});
+  }
+  const media=mediaRoute.exec(path);
+  if(media){
+   if(!bucket)throw error(503,'aspiration_media_unavailable');
+   const [,id,asset]=media;
+   const row=await aspirationRow(db,viewer,id);
+   if(asset){
+    if(method!=='GET')throw error(405,'method_not_allowed');
+    const ref=mediaRef(id,asset);
+    let allowed=!!row&&hasMedia(obj(JSON.parse(row.document)).blocks,ref);
+    if(!allowed){
+     const shareId=url.searchParams.get('share')||'';
+     if(shareId.startsWith('semence-')){
+      const publication=await findPublication(db,viewer,shareId);
+      allowed=!!publication&&publication.kind==='semence'&&!!publication.source_key?.startsWith(id+':')&&hasMedia(obj(JSON.parse(publication.payload)).blocks,ref);
+     }
+    }
+    if(!allowed)throw error(404,'aspiration_media_not_found');
+    return readStoredMedia(bucket,mediaKey(id,asset));
+   }
+   if(method!=='POST')throw error(405,'method_not_allowed');
+   if(!row)throw error(404,'aspiration_not_found');
+   const dream=obj(JSON.parse(row.document));
+   if(dream.phase!=='Rêve')throw error(409,'invalid_aspiration_phase');
+   const revision=Number(url.searchParams.get('revision'));
+   if(!Number.isInteger(revision)||revision!==row.revision)throw error(409,'revision_conflict');
+   const raw=url.searchParams.get('block')||'';
+   if(!raw||raw.length>3000)throw error(400,'invalid_inspiration');
+   let draft:JsonObject;
+   try{draft=obj(JSON.parse(raw));}catch{throw error(400,'invalid_inspiration');}
+   const upload=validateUpload(request);
+   const kind=upload.mime.startsWith('video/')?'video':'audio';
+   if(!isMediaKind(draft.kind))throw error(400,'invalid_inspiration');
+   const block=sharedBlock({...draft,kind,content:''});
+   const assetId=crypto.randomUUID(),ref=mediaRef(id,assetId),key=mediaKey(id,assetId);
+   block.content=ref;block.media=[];
+   const blocks=mediaBlocks(dream.blocks);
+   dream.blocks=blocks.some(x=>x.id===block.id)?blocks.map(x=>x.id===block.id?block:x):[...blocks,block];
+   const document=JSON.stringify(dream);
+   if(new TextEncoder().encode(document).length>850000)throw error(413,'aspiration_too_large');
+   // Stream unchanged bytes to R2, then atomically attach the reference at the
+   // expected revision. No base64 payload in the aspiration document.
+   await bucket.put(key,upload.body,{httpMetadata:{contentType:upload.mime}});
+   let changed=false;
+   try{
+    const result=await db.prepare("UPDATE net_aspiration_workspaces SET document=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_profile_id=? AND revision=?").bind(document,id,viewer,revision).run();
+    if(!result.success)throw error(503,'aspiration_unavailable');
+    if(result.meta?.changes===0)throw error(409,'revision_conflict');
+    changed=true;
+    const saved=await aspirationRow(db,viewer,id);
+    if(!saved||!hasMedia(obj(JSON.parse(saved.document)).blocks,ref))throw error(409,'revision_conflict');
+    return Response.json(aspirationProjection(saved),{status:201});
+   }catch(e){
+    // If the commit outcome is ambiguous, preserve bytes until a later audit.
+    if(!changed){
+     const latest=await aspirationRow(db,viewer,id).catch(()=>null);
+     if(latest&&!hasMedia(obj(JSON.parse(latest.document)).blocks,ref))await bucket.delete(key).catch(()=>{});
+    }
+    throw e;
+   }
   }
   if(path==='/api/aspirations'){
    if(method==='GET'){const rows=await db.prepare(aspirationSelect+" ORDER BY updated_at DESC LIMIT 100").bind(viewer).all<AspirationRecord>();return Response.json({items:rows.results.map(aspirationProjection)});}
@@ -614,6 +679,7 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    if(method!=='PATCH')throw error(405,'method_not_allowed');
    const b=obj(await readJson(request,900000));keys(b,['revision','dream']);if(b.revision!==r.revision)throw error(409,'revision_conflict');
    const previous=obj(JSON.parse(r.document)),next=obj(b.dream);
+   validateMediaChanges(previous.blocks,next.blocks);
    const allowed=['id','serverDreamId','viewerRole','title','phase','summary','image','needs','notes','additions','visibility','blocks','documents','resources','foundNeedHistory','financialNeeded','habits','milestones','growthEvents','thoughts','privateDiary','privateNotesTitle','privateNotesBlocks','privateNotebooks','sharedNotebook','growthStartedAt','motivation','goalDate','paused','pauseUntil','pauseCount','resolvedNeeds','flowerStartedAt','flowerDraft','testimony','fruitAt','resultImage','createdAt','ownerIds'];
    keys(next,allowed);
    if(next.id!==id||next.title!==previous.title||next.createdAt!==previous.createdAt||!phases.includes(String(next.phase)))throw error(400,'invalid_aspiration');

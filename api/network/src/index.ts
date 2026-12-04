@@ -6,6 +6,7 @@
  */
 import {handleOwnAvatar,handleOwnProfile,handleOwnTalents,handleContacts,handleMemberProfile,handleCommunication,handleConversations,handleTalentDiscovery,handleTalentCollaboration,handlePublications,type ProfileDatabase} from './profile';
 import {handleMusicWorkspaces,type MusicBucket} from './musicWorkspaces';
+import {mediaRoute} from './semenceMedia';
 import {deliverPushJobs,handlePushDevice} from './pushDelivery';
 type Fetcher={fetch(request:Request):Promise<Response>};
 type Env={SECURITY?:Fetcher;ALLOWED_ORIGIN?:string;PROFILE_DB?:ProfileDatabase;MUSIC_MEDIA?:MusicBucket;EXPO_PUSH_ENABLED?:string;EXPO_PUSH_ACCESS_TOKEN?:string};
@@ -53,7 +54,7 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   const conversationMethods=url.pathname==='/api/conversations'?['GET','POST']:/^\/api\/conversations\/[0-9a-f-]{36}\/messages$/.test(url.pathname)?['GET','POST']:/^\/api\/conversations\/[0-9a-f-]{36}\/read$/.test(url.pathname)?['POST']:/^\/api\/conversations\/[0-9a-f-]{36}$/.test(url.pathname)?['GET']:null;
   const collaborationMethods=/^\/api\/publications\/talent-[a-f0-9-]{36}\/collaboration$/i.test(url.pathname)?['GET','POST']:/^\/api\/talent-collaborations\/[a-f0-9-]{36}$/i.test(url.pathname)?['PATCH']:null;
   const discoveryRoute=!!env.PROFILE_DB&&(url.pathname==='/api/discovery'||/^\/api\/publications\/talent-[a-f0-9-]{36}$/i.test(url.pathname));
-  const publicationRoute=/^\/api\/(?:bible\/(?:books|posts)|music\/posts|me\/(?:publications(?:\/[^/]+)?|featured-post|semence-shares|bible-bookmarks|bible-prayer-verses|bible-fire-verses)|users\/[^/]+\/(?:publications|semence-shares)|semence-shares(?:\/[^/]+)?|aspirations(?:\/[^/]+)?|publications\/(?:bible|music|dream)-[a-f0-9-]{36}(?:\/audio)?)$/.test(url.pathname);
+  const publicationRoute=mediaRoute.test(url.pathname)||/^\/api\/(?:bible\/(?:books|posts)|music\/posts|me\/(?:publications(?:\/[^/]+)?|featured-post|semence-shares|bible-bookmarks|bible-prayer-verses|bible-fire-verses)|users\/[^/]+\/(?:publications|semence-shares)|semence-shares(?:\/[^/]+)?|aspirations(?:\/[^/]+)?|publications\/(?:bible|music|dream)-[a-f0-9-]{36}(?:\/audio)?)$/.test(url.pathname);
   const workspaceRoute=/^\/api\/music-workspaces(?:\/music-[a-z0-9-]{1,80}(?:\/(?:members|assets)(?:\/[a-f0-9-]{36})?)?|\/invitations(?:\/[a-f0-9-]{36})?)?$/.test(url.pathname);
   const route=routes.get(url.pathname);
   if(request.method==='OPTIONS'){

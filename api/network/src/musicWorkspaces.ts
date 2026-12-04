@@ -1,11 +1,8 @@
 import {authenticate,readJson,InputError,type ProfileDatabase} from './profile';
 import {readMusicBytes,validateMusicPassage,publishableAudioTypes} from './musicUploads';
 type Security={fetch(request:Request):Promise<Response>};
-export type MusicBucket={
- put(key:string,body:ArrayBuffer,options?:{httpMetadata:{contentType:string}}):Promise<unknown>;
- get(key:string):Promise<{body:ReadableStream<Uint8Array>;size:number}|null>;
- delete(key:string):Promise<void>;
-};
+export type {MediaBucket as MusicBucket} from './semenceMedia';
+import type {MediaBucket as MusicBucket} from './semenceMedia';
 const workspaceQuota=128*1024*1024;
 const assetPattern=/^r2:(music-[a-z0-9-]{1,80}):([a-f0-9-]{36})$/;
 const mediaTypes=new Set([...publishableAudioTypes,'audio/midi','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/msword','text/plain','application/xml','image/png','image/jpeg','image/webp']);

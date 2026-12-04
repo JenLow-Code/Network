@@ -83,7 +83,7 @@ export default function PublishedSemenceScreen(){
          </Text>:null}
        </>}
    </ScrollView>
-   {selected?<SemenceInspirationDetail block={selected} editable={false}
+   {selected?<SemenceInspirationDetail block={selected} editable={false} shareId={item?.id}
      initialMenu={false} onClose={()=>setSelected(null)}
      onEdit={()=>{}} onDelete={()=>{}} onShare={()=>setSelected(null)}/>:null}
    <Nav/>

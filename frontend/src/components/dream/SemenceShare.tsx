@@ -21,6 +21,7 @@ const label=(b:DreamBlock)=>b.kind==='quote'?b.title?.trim()||'Citation':
   b.kind==='bible-verse'?b.title||'Verset biblique':
   b.title?.trim()||({link:'Lien',document:'Document','publication-ref':'Publication'} as Record<string,string>)[b.kind]||'Inspiration';
 const description=(b:DreamBlock)=>{
+ if(b.content.startsWith('aspiration-media:'))return b.title||'Média joint';
  if(isImage(b))return b.title||'';
  if(b.kind==='document'&&b.content.startsWith('data:'))return 'Document joint';
  return b.content;
