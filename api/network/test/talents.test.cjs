@@ -185,7 +185,9 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await uploadMedia('b',1)).status,404);
  assert.equal((await uploadMedia('a',1,mediaBlock,'text/html')).status,415);
  assert.equal((await uploadMedia('a',1,mediaBlock,'audio/wav',100000001)).status,413);
- assert.equal(objects.size,0);
+ const originalAudioKey=raw.prepare('SELECT audio_object_key AS key FROM net_publications WHERE id=?').get(music.item.id).key;
+ const expectedMusicKeys=[workspaceId+'/'+asset.split(':')[2],originalAudioKey].sort();
+ assert.deepEqual([...objects.keys()].sort(),expectedMusicKeys);
  const uploaded=await uploadMedia('a',1);assert.equal(uploaded.status,201,await uploaded.clone().text());
  const uploadedDream=await uploaded.json();assert.equal(uploadedDream.revision,2);
  const storedBlock=uploadedDream.dream.blocks[0];assert.match(storedBlock.content,/^aspiration-media:/);
@@ -242,6 +244,10 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  await response('DELETE','/api/me/publications/'+music.item.id,'a');
  assert.equal(raw.prepare('SELECT count(*) AS n FROM net_publications WHERE source_key=?').get('repost:'+music.item.id).n,0);
  assert.equal((await response('GET','/api/users/bob/publications','a')).items.filter(i=>i.type==='music').length,0);
+ assert.ok(!objects.has(originalAudioKey));
+ assert.ok(objects.has(workspaceId+'/'+asset.split(':')[2]));
+ const deletedWorkspace=await call('DELETE',workspacePath,'a');assert.equal(deletedWorkspace.status,200,await deletedWorkspace.clone().text());
+ assert.ok(!objects.has(workspaceId+'/'+asset.split(':')[2]));
  assert.equal((await response('GET','/api/me/featured-post','a')).item,null);
  const updated=await call('PATCH','/api/me/talents/'+id,'a',{...payload,level:4,description:'Piano avancé'});assert.equal(updated.status,200,await updated.clone().text());
  const reload=await (await call('GET','/api/me/talents','a')).json();assert.equal(reload.items[0].level,4);assert.equal(reload.items[0].description,'Piano avancé');assert.equal(reload.items[0].visibility,'members');
