@@ -9,12 +9,14 @@ import { View } from 'react-native';
 export function EditorialInline({
   children,
   bottomSpace = 16,
+  flushEdges = false,
 }: {
   children: React.ReactNode;
   bottomSpace?: number;
+  flushEdges?: boolean;
 }) {
   return (
-    <View style={{ paddingLeft: 10, paddingRight: 3, paddingTop: 5, paddingBottom: bottomSpace }}>
+    <View style={{ paddingLeft: flushEdges ? 0 : 10, paddingRight: flushEdges ? 0 : 3, paddingTop: 5, paddingBottom: bottomSpace }}>
       {children}
     </View>
   );
