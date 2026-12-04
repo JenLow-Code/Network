@@ -22,3 +22,19 @@ export function createSessionVerification(){
     },
   };
 }
+
+/** Run auth work after Supabase's event callback has released its auth lock.
+ * A newer event or unmount cancels the queued work; this is a one-shot handoff,
+ * not a refresh timer. See Supabase onAuthStateChange deadlock guidance.
+ */
+export function createAuthEventHandoff(){
+  let pending:ReturnType<typeof setTimeout>|null=null;
+  const cancel=()=>{if(pending!==null){clearTimeout(pending);pending=null;}};
+  return {
+    cancel,
+    schedule(work:()=>void){
+      cancel();
+      pending=setTimeout(()=>{pending=null;work();},0);
+    },
+  };
+}

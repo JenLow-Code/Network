@@ -6,7 +6,8 @@ import {defaultShortcuts,isShortcutPair,type ShortcutPair,type NotificationCateg
 export type NetworkNotification={id:string;type:string;category:NotificationCategory;sourceId:string;title:string;body:string;createdAt:string;read:boolean;actionable:boolean;relationStatus?:string|null;message?:string|null;talentPublicationId?:string|null;conversationId?:string|null;actor?:{name:string;handle?:string|null;avatarUrl?:string|null}};
 type Preferences={shortcuts:ShortcutPair;alerts:Record<NotificationCategory,boolean>};
 type Feed={items:NetworkNotification[];unread:number};
-export type NetworkConversation={id:string;type:string;title?:string|null;members?:{id:string;displayName?:string;avatarUrl?:string|null;isDemo?:boolean}[];lastMessage?:{preview?:string|null;sentAt?:string|null}|null;lastActivityAt?:string|null;unread:number};
+export type ConversationMember={id:string;handle?:string|null;displayName?:string;avatarUrl?:string|null;isDemo?:boolean};
+export type NetworkConversation={id:string;type:string;title?:string|null;members?:ConversationMember[];lastMessage?:{preview?:string|null;sentAt?:string|null}|null;lastActivityAt?:string|null;unread:number};
 type MessageFeed={items:NetworkConversation[];unread:number};
 type PreferencePatch={shortcuts:ShortcutPair}|{alert:{category:NotificationCategory;enabled:boolean}};
 /** Server-owned preferences and feed; the enclosing AccountProvider is keyed by verified user ID. */

@@ -88,6 +88,11 @@ const checks=[
     provider.includes('sessionActivityKey(candidate.access_token,uid)')&&
     provider.includes('localActivityBaseline(raw,now,INACTIVITY_TIMEOUT_MS)')&&
     !provider.includes('ACTIVITY_KEY+uid')],
+  ['Auth event does not directly invoke Supabase verification and foreground resumes use the same check',
+    provider.includes('const handoff=createAuthEventHandoff()')&&provider.includes('handoff.schedule(()=>{')&&
+    provider.includes('revision===verification.current.revision())void verify(next)')&&
+    provider.includes("window.addEventListener('focus',visible)")&&provider.includes("window.addEventListener('pageshow',visible)")&&
+    provider.includes("window.removeEventListener('focus',visible)")&&provider.includes("window.removeEventListener('pageshow',visible)")],
   ['Background refresh never extends inactivity window',
     provider.includes("event==='TOKEN_REFRESHED'")&&
     provider.includes('Token rotation is not user activity')],
@@ -109,7 +114,7 @@ const ts=require('typescript');
 const js=ts.transpileModule(read('src/lib/api/sessionVerification.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const mod={exports:{}};
 new Function('module','exports',js)(mod,mod.exports);
-const {createSessionVerification}=mod.exports;
+const {createAuthEventHandoff,createSessionVerification}=mod.exports;
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
 (async()=>{
   const coordinator=createSessionVerification();
@@ -133,6 +138,20 @@ const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {
   assert.equal(await coordinator.run('rejected',async()=>false),false);
   assert.equal(await coordinator.run('rejected',async()=>true),true);
   console.log('PASS executable session verification: duplicate callback, superseded candidate, logout and failed verification retry');
+  const handoff=createAuthEventHandoff();
+  const events=[];
+  let inAuthCallback=true;
+  handoff.schedule(()=>{assert.equal(inAuthCallback,false);events.push('obsolete');});
+  handoff.schedule(()=>{assert.equal(inAuthCallback,false);events.push('latest');});
+  assert.deepEqual(events,[]);
+  inAuthCallback=false;
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.deepEqual(events,['latest']);
+  handoff.schedule(()=>events.push('after-signout'));
+  handoff.cancel();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.deepEqual(events,['latest']);
+  console.log('PASS auth-event handoff: outside callback, latest event wins, logout cancels pending verification');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
 
@@ -190,7 +209,7 @@ function providerHarness({workerReject=false,identityMismatch=false,storageUnava
     '@react-native-async-storage/async-storage':storageApi,'expo-linking':{},'expo-web-browser':{maybeCompleteAuthSession(){}},
     '@/lib/supabaseClient':{authConfigured:true,supabase:sb},
     '@/lib/api/session':{setAccessToken(){}},'@/lib/authApi':{API_BASE:'https://synthetic.example.test'},
-    '@/lib/api/sessionVerification':{createSessionVerification},'@/lib/api/sessionActivity':activity,
+    '@/lib/api/sessionVerification':{createAuthEventHandoff,createSessionVerification},'@/lib/api/sessionActivity':activity,
     '@/lib/api/client':{
       api:async()=>{events.push('server-activity');return {ok:true};},
       exchangeSupabaseBearer:async(bearer,current)=>{events.push('worker-exchange');assert.equal(bearer,candidate.access_token);assert.ok(current());return workerReject?null:'synthetic-worker-bearer';},

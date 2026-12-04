@@ -96,24 +96,20 @@ export default function Discover() {
     }
     return ordered;
   }, [feed.items, shuffleSeed]);
-  const publications = useMemo(() => shuffledFeed.filter(p => p.type !== 'talent'), [shuffledFeed]);
-  const personPublications = useMemo(() => shuffledFeed.filter(p => p.type === 'talent'), [shuffledFeed]);
-  const items = useMemo(
-    () =>
-      publications.filter(
-        p =>
-          (filter === 'Tout' ||
-            (filter === 'Pour moi' && matchesForMe(p, savedTalents)) ||
-            (filter === 'Aspirations' && p.type === 'dream') ||
-            (filter === 'Musique' && p.type === 'music') ||
-            (filter === 'Bible' && p.type === 'bible')) &&
-          [p.title, p.author, p.type, p.type === 'dream' ? p.phase : '']
-            .join(' ')
-            .toLowerCase()
-            .includes(query.trim().toLowerCase()),
-      ),
-    [filter, query, publications, savedTalents],
-  );
+  // Rendering and empty states must use the same filtered result, including talents.
+  const visibleItems = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    return shuffledFeed.filter(p =>
+      (filter === 'Tout' ||
+        (filter === 'Pour moi' && matchesForMe(p, savedTalents)) ||
+        (filter === 'Aspirations' && p.type === 'dream') ||
+        (filter === 'Musique' && p.type === 'music') ||
+        (filter === 'Bible' && p.type === 'bible') ||
+        (filter === 'Talents' && p.type === 'talent')) &&
+      [p.title, p.author, p.type, ...(p.type === 'talent' ? [p.skill, p.level, ...p.seeking] : [])]
+        .join(' ').toLowerCase().includes(search)
+    );
+  }, [shuffledFeed, filter, query, savedTalents]);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
       <ScrollView
@@ -204,24 +200,7 @@ export default function Discover() {
           flushEdges
           personalizedTalents={talentsLoaded ? savedTalents : []}
           contentWidth={galleryWidth}
-          items={(filter === 'Talents'
-            ? personPublications
-            : filter === 'Tout'
-              ? shuffledFeed
-              : filter === 'Pour moi'
-                ? shuffledFeed.filter(p => matchesForMe(p, savedTalents))
-                : items
-          ).filter(p =>
-            [
-              p.title,
-              p.author,
-              p.type,
-              ...(p.type === 'talent' ? [p.skill, p.level, ...p.seeking] : []),
-            ]
-              .join(' ')
-              .toLowerCase()
-              .includes(query.trim().toLowerCase()),
-          )}
+          items={visibleItems}
         />:null}
         </View>
         {filter === 'Pour moi' && talentsLoaded && savedTalents.length === 0 ? (
@@ -237,7 +216,7 @@ export default function Discover() {
           </View>
         ) : null}
         {filter === 'Pour moi' && talentsLoaded && savedTalents.length > 0 &&
-          !shuffledFeed.some(p => matchesForMe(p, savedTalents)) && feed.state !== 'loading' ? (
+          visibleItems.length === 0 && feed.state === 'ready' ? (
           <Text style={{color:theme.muted,fontSize:13,lineHeight:21,textAlign:'center',marginTop:26}}>
             Aucun besoin correspondant à tes talents dans les publications chargées.
             Les demandes de matériel de JenLow Tools ne sont pas encore synchronisées.
@@ -256,8 +235,8 @@ export default function Discover() {
             </Pressable>
           </View>
         ) : null}
-        {feed.state === 'ready' && filter === 'Talents' && !personPublications.some(p=>[p.title,p.author,...(p.type==='talent'?[p.skill,p.level,...p.seeking]:[])].join(' ').toLowerCase().includes(query.trim().toLowerCase()))?<Text style={{textAlign:'center',marginTop:25,color:theme.muted}}>Aucun talent visible pour le moment.</Text>:null}
-        {feed.state === 'ready' && filter !== 'Talents' && filter !== 'Pour moi' && items.length === 0 && (
+        {feed.state === 'ready' && filter === 'Talents' && visibleItems.length === 0?<Text style={{textAlign:'center',marginTop:25,color:theme.muted}}>Aucun talent visible pour le moment.</Text>:null}
+        {feed.state === 'ready' && filter !== 'Talents' && filter !== 'Pour moi' && visibleItems.length === 0 && (
           <Text style={{ textAlign: 'center', marginTop: 25, color: theme.muted }}>
             Aucune publication trouvée.
           </Text>

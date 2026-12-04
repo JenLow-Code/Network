@@ -15,6 +15,11 @@ These rules apply to every human or AI contributor, every feature, correction an
 - Maintain already approved designs and behavior unless the user explicitly requests a change. Do not redesign unrelated screens, add arbitrary demo content, invent permissions, or change terminology/storage identifiers casually. Keep the public term Aspirations and historical identifiers stable unless an explicit migration is agreed.
 - A feature is not complete if only the frontend works: implement or validate real persistence, API contracts, authorization, privacy, loading/empty/error states, and accessibility where applicable. Never bypass backend checks to make the interface appear functional.
 
+## GitHub workflow — direct main by default
+- Make all authorized modifications directly on the current `main` branch using small, reviewable commits. Do not create new branches or pull requests by default, and do not leave completed work waiting for the owner to merge it.
+- A separate branch is permitted only when the owner explicitly identifies the task as a major frontend change, implementation of Agenda, or extension of Music services, or when another person is actively working on the affected code and isolation is necessary to avoid interference. Do not classify a task into these exceptions on your own. For concurrent work, verify the overlap and explain why isolation is necessary.
+- Preserve concurrent changes, run relevant checks, and report failures or blockers. If direct implementation cannot be performed safely, disclose the blocker rather than creating an unauthorized branch. Distinguish committed code from a verified production deployment.
+
 ## Refactor existing code, not just future work
 1. Establish a baseline: current routes, component and API ownership, largest handwritten files, duplicated renderers, layout exceptions and current tests. Identify canonical implementations and their consumers before editing.
 2. Prioritize user-visible divergence, then high-risk monoliths. Extract cohesive modules incrementally; preserve behavior and public contracts. Replace old consumers, delete dead copies only after all references are migrated. Avoid mixing a broad refactor with unrelated feature work.

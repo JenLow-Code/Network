@@ -31,7 +31,7 @@ export function TopActions(_props:{showFire?:boolean}={}){
   const iconColor=overflowItem?(hovered===id||focused===id?(theme.dark?'#FFB7D5':'#821344'):theme.accent):ink(id);
   return <Pressable key={id} accessibilityRole="button" accessibilityLabel={feature.title+(count?' ('+count+' non lues)':'')}
     {...interaction(id)} onPress={()=>navigate(id)} style={{width:43,height:44,alignItems:'center',justifyContent:'center',backgroundColor:'transparent'}}>
-    {id==='messages'&&!overflowItem?<MessageIcon size={22} color={iconColor}/>:id==='prayers'?<PrayerIcon size={22} color={iconColor}/>:<Ionicons name={feature.icon} size={22} color={iconColor}/>}
+    {id==='messages'?<MessageIcon size={22} color={iconColor}/>:id==='prayers'?<PrayerIcon size={22} color={iconColor}/>:<Ionicons name={feature.icon} size={22} color={iconColor}/>}
     {count>0?<View style={{position:'absolute',top:1,right:0,minWidth:16,height:16,paddingHorizontal:3,borderRadius:8,backgroundColor:'#CB245C',alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:10,fontWeight:'700',color:'#fff'}}>{count>99?'99+':count}</Text></View>:null}
   </Pressable>;
  };

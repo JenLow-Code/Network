@@ -7,7 +7,7 @@ import * as WebBrowser from 'expo-web-browser';
 import {authConfigured,supabase} from '@/lib/supabaseClient';
 import {setAccessToken} from '@/lib/api/session';
 import {API_BASE} from '@/lib/authApi';
-import {createSessionVerification} from '@/lib/api/sessionVerification';
+import {createAuthEventHandoff,createSessionVerification} from '@/lib/api/sessionVerification';
 import {sessionActivityKey,localActivityBaseline} from '@/lib/api/sessionActivity';
 import {api,exchangeSupabaseBearer,latestAuthBridgeFailure,onSessionChange} from '@/lib/api/client';
 
@@ -250,13 +250,25 @@ export function AuthProvider({children}:{children:React.ReactNode}){
     return ()=>{unsubscribe();};
   },[]);
 
+  const checkSession=useCallback(()=>{
+    if(!verifiedUser.current)return;
+    const now=Date.now();
+    if(now-activeAt.current>=INACTIVITY_TIMEOUT_MS){
+      void signOut();
+    }else if(now-verifiedAt.current>=SESSION_VALIDATION_MS){
+      void revalidate();
+    }
+  },[signOut,revalidate]);
+
   useEffect(()=>{
     if(!supabase){setInitialized(true);return;}
     let mounted=true;
+    const handoff=createAuthEventHandoff();
     const listener=supabase.auth.onAuthStateChange((event,next)=>{
       if(!mounted)return;
-      if(event==='SIGNED_OUT'){clear();return;}
       if(event==='INITIAL_SESSION')return; // Explicit getSession + getUser below.
+      handoff.cancel();
+      if(event==='SIGNED_OUT'){clear();return;}
       if(event==='TOKEN_REFRESHED'&&next&&verifiedUser.current===next.user.id&&
         verifiedActivityKey.current!==null&&verifiedActivityKey.current===sessionActivityKey(next.access_token,next.user.id)){
         // Token rotation is not user activity, and must not reset inactivity.
@@ -266,33 +278,31 @@ export function AuthProvider({children}:{children:React.ReactNode}){
           setSession(next);
           return;
         }
-        void verify(next);
-        return;
       }
-      if(next)void verify(next);
+      if(next){
+        // Supabase auth methods cannot be entered from its auth-event callback.
+        // An explicit login or logout that supersedes this event wins.
+        const revision=verification.current.revision();
+        handoff.schedule(()=>{
+          if(mounted&&revision===verification.current.revision())void verify(next);
+        });
+      }
     });
     void revalidate().catch(()=>{if(mounted){
       setValidationError(true);setInitialized(true);
     }});
-    const check=()=>{
-      if(!verifiedUser.current)return;
-      if(Date.now()-activeAt.current>=INACTIVITY_TIMEOUT_MS){
-        void signOut();
-      }else if(Date.now()-verifiedAt.current>=SESSION_VALIDATION_MS){
-        void revalidate();
-      }
-    };
-    const timer=setInterval(check,60*1000);
+    const timer=setInterval(checkSession,60*1000);
     const state=AppState.addEventListener('change',value=>{
-      if(value==='active')check();
+      if(value==='active')checkSession();
     });
     return()=>{
       mounted=false;
+      handoff.cancel();
       listener.data.subscription.unsubscribe();
       state.remove();
       clearInterval(timer);
     };
-  },[clear,revalidate,signOut,verify]);
+  },[clear,revalidate,verify,checkSession]);
 
   useEffect(()=>{
     if(Platform.OS!=='web'||typeof window==='undefined')return;
@@ -301,23 +311,19 @@ export function AuthProvider({children}:{children:React.ReactNode}){
     window.addEventListener('pointerdown',activity,{passive:true});
     window.addEventListener('keydown',activity);
     window.addEventListener('touchstart',activity,{passive:true});
-    const visible=()=>{if(document.visibilityState==='visible')
-      void revalidateIfDue();};
-    const revalidateIfDue=()=>{
-      if(verifiedUser.current&&Date.now()-activeAt.current>=INACTIVITY_TIMEOUT_MS){
-        void signOut();
-      }else if(verifiedUser.current&&Date.now()-verifiedAt.current>=SESSION_VALIDATION_MS){
-        void revalidate();
-      }
-    };
+    const visible=()=>{if(document.visibilityState==='visible')checkSession();};
     document.addEventListener('visibilitychange',visible);
+    window.addEventListener('focus',visible);
+    window.addEventListener('pageshow',visible);
     return()=>{
       window.removeEventListener('pointerdown',activity);
       window.removeEventListener('keydown',activity);
       window.removeEventListener('touchstart',activity);
       document.removeEventListener('visibilitychange',visible);
+      window.removeEventListener('focus',visible);
+      window.removeEventListener('pageshow',visible);
     };
-  },[noteActivity,revalidate,signOut]);
+  },[noteActivity,checkSession]);
 
   const actions=useMemo<AuthContext>(()=>({
     user:session?.user??null,session,initialized,

@@ -1,5 +1,5 @@
 import React,{useCallback,useRef,useState} from 'react';
-import {ActivityIndicator,Image,Pressable,ScrollView,Text,View,useWindowDimensions} from 'react-native';
+import {ActivityIndicator,Pressable,ScrollView,Text,View,useWindowDimensions} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {Ionicons} from '@expo/vector-icons';
 import {router,useFocusEffect} from 'expo-router';
@@ -10,6 +10,7 @@ import type {NetworkNotification} from '@/lib/api/useCommunication';
 import {useApp} from '@/context/AppContext';
 import {useAppTheme} from '@/theme/AppTheme';
 import {workspaceCanvas} from '@/theme/workspaceLayout';
+import {MemberProfileLink, MemberAvatar} from '@/components/profile/MemberProfileLink';
 
 function dayLabel(date:Date){
  const today=new Date(),yesterday=new Date();yesterday.setDate(today.getDate()-1);
@@ -60,16 +61,18 @@ export default function Notifications(){
        return <View key={n.id} style={{gap:12}}>
          {newDay?<Text accessibilityRole="header" style={{fontSize:12,fontWeight:'600',color:theme.muted,marginTop:16}}>{day}</Text>:null}
          <View style={{flexDirection:'row',alignItems:'flex-start',gap:12,paddingVertical:12}}>
-           <Pressable disabled={!!busy} onPress={()=>void act(n)} accessibilityRole="button" accessibilityLabel={n.title} style={{width:42,height:42,borderRadius:21,backgroundColor:theme.surface,alignItems:'center',justifyContent:'center'}}>
-             {n.actor?.avatarUrl?<Image source={{uri:n.actor.avatarUrl}} style={{width:42,height:42,borderRadius:21}}/>:<Ionicons name={n.category==='contacts'?'person-add-outline':n.category==='agenda'?'calendar-outline':'notifications-outline'} size={21} color={theme.accent}/>}
-           </Pressable>
+           <MemberProfileLink handle={n.actor?.handle} name={n.actor?.name||n.title} onFallback={()=>void act(n)} disabled={!!busy} style={{width:42,height:42,borderRadius:21,backgroundColor:theme.surface,alignItems:'center',justifyContent:'center'}}>
+             {n.actor?.handle||n.actor?.avatarUrl?<MemberAvatar uri={n.actor?.avatarUrl} size={42}/>:<Ionicons name={n.category==='contacts'?'person-add-outline':n.category==='agenda'?'calendar-outline':'notifications-outline'} size={21} color={theme.accent}/>}
+           </MemberProfileLink>
            <View style={{flex:1,gap:7}}>
-             <Pressable onPress={()=>void act(n)} disabled={!!busy} accessibilityRole="button" style={{gap:5}}>
-               <View style={{flexDirection:'row',alignItems:'center',gap:7,flexWrap:'wrap'}}>
+             <View style={{flexDirection:'row',alignItems:'center',gap:7,flexWrap:'wrap'}}>
+               <MemberProfileLink handle={n.actor?.handle} name={n.actor?.name||n.title} onFallback={()=>void act(n)} disabled={!!busy}>
                  <Text style={{fontWeight:'700',fontSize:14,color:theme.foreground}}>{n.actor?.name||n.title}</Text>
-                 <Text style={{fontSize:11,color:theme.muted}}>{date.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</Text>
-                 {!n.read?<View style={{width:7,height:7,borderRadius:4,backgroundColor:theme.accent}}/>:null}
-               </View>
+               </MemberProfileLink>
+               <Text style={{fontSize:11,color:theme.muted}}>{date.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</Text>
+               {!n.read?<View style={{width:7,height:7,borderRadius:4,backgroundColor:theme.accent}}/>:null}
+             </View>
+             <Pressable onPress={()=>void act(n)} disabled={!!busy} accessibilityRole="button">
                <Text style={{fontSize:13,lineHeight:20,color:theme.foreground}}>{n.body}</Text>
              </Pressable>
              {!!n.message?<Text style={{color:theme.muted,fontSize:13,lineHeight:20}}>{n.message}</Text>:null}

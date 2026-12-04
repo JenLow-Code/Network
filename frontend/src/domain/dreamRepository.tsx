@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import {Alert,Platform} from 'react-native';
 import {useAuth} from '@/context/AuthProvider';
 import {api} from '@/lib/api/client';
+import {saveSemenceMedia} from './semenceMedia';
 import {growthResourceEvents} from './growthTimeline';
 import {habitDayKey} from './habitProgress';
 import {flowerPublicationSnapshot} from './flowerMoments';
@@ -40,6 +41,7 @@ type Repo = {
     mediaUrl?: string,
   ) => Promise<void>;
   patch: (id: string, changes: Partial<DreamEntry>) => void;
+  saveMediaBlock: (id:string,block:DreamBlock,file:File)=>Promise<void>;
   appendBlock: (id: string, block: DreamBlock) => void;
   setResources: (id: string, resources: DreamResource[]) => void;
   setHabits: (id: string, habits: DreamHabit[]) => void;
@@ -90,7 +92,35 @@ function AccountDreams({children,enabled}:{children:React.ReactNode;enabled:bool
   try{const r=await api<Saved>(endpoint+'/'+encodeURIComponent(id),{method:'PATCH',auth:'required',body:{revision,dream:{...d,...change(d)}}});if(!live.current)throw Error('Compte modifié.');revisions.current.set(id,r.revision);sync(current.current.map(x=>x.id===id?r.dream:x));setError(null);}
   catch(e){throw notify(e);}
  };
- const createPersisted:Repo['createPersisted']=async data=>{try{const r=await api<Saved>(endpoint,{method:'POST',auth:'required',body:data});if(!live.current)throw Error('Compte modifié.');revisions.current.set(r.dream.id,r.revision);sync([r.dream,...current.current]);setError(null);return r.dream.id;}catch(e){throw notify(e);}};
+ const createPersisted:Repo['createPersisted']=async data=>{
+  // A rejected creation must not disable the entire repository or discard the form.
+  const r=await api<Saved>(endpoint,{method:'POST',auth:'required',body:data});
+  if(!live.current)throw Error('Compte modifié.');
+  if(!r?.dream?.id||!Number.isInteger(r.revision))throw Error('Enregistrement non confirmé.');
+  revisions.current.set(r.dream.id,r.revision);sync([r.dream,...current.current]);return r.dream.id;
+ };
+ const saveMediaBlock:Repo['saveMediaBlock']=async(id,block,file)=>{
+  if(!await flush())throw Error('Enregistre tes modifications avant d’importer ce média.');
+  const before=get(id),revision=revisions.current.get(id);if(revision===undefined)throw Error('Aspiration indisponible.');
+  const operation=queue.current.catch(()=>{}).then(async()=>{
+   if(!live.current||get(id)!==before)throw Error('Cette aspiration a changé. Réessaie.');
+   const result=await saveSemenceMedia(id,revision,block,file) as Saved;
+   if(!live.current)throw Error('Compte modifié.');
+   if(result?.dream?.id!==id||!Number.isInteger(result.revision))throw Error('Enregistrement non confirmé.');
+   revisions.current.set(id,result.revision);
+   const updated=result.dream.blocks?.find(b=>b.id===block.id);
+   if(!updated)throw Error('Enregistrement non confirmé.');
+   const currentDream=get(id);
+   if(currentDream===before){sync(current.current.map(d=>d.id===id?result.dream:d));setError(null);}
+   else{
+    const blocks=currentDream.blocks||[];
+    sync(current.current.map(d=>d.id===id?{...d,blocks:blocks.some(b=>b.id===updated.id)?blocks.map(b=>b.id===updated.id?updated:b):[...blocks,updated]}:d));
+    dirty.current.add(id);
+   }
+  });
+  queue.current=operation.catch(()=>{});
+  await operation;
+ };
  const setResources:Repo['setResources']=(id,resources)=>{const d=get(id);const now=new Date().toISOString();const next=resources.map(r=>({...r,addedAt:r.addedAt||now,...(r.category==='person'?{confirmed:false,acceptedPersonName:undefined,personId:undefined}:{})}));const events=d.phase==='Croissance'?growthResourceEvents(d.resources||[],next).map((e,i)=>({...e,id:'event-'+now+'-'+i})):[];patch(id,{resources:next,needs:next.filter(r=>!r.confirmed).map(r=>r.title),growthEvents:[...(d.growthEvents||[]),...events]});};
  const store:Repo={
   items,ready,storageError,flush,personalHabits:[],
@@ -109,7 +139,7 @@ function AccountDreams({children,enabled}:{children:React.ReactNode;enabled:bool
    const highlights=flowerPublicationSnapshot(d);
    return {visibility:'public',fruitAt:new Date().toISOString(),resultImage:photo.uri,testimony:{comment,mediaType,mediaUrl,mediaItems:f.attachments,highlights,inspirationHighlights:(d.blocks||[]).filter(b=>f.inspirationIds?.includes(b.id)),date:f.achievedOn,publishedAt:new Date().toISOString()}};
   }),
-  patch,appendBlock:(id,block)=>patch(id,{blocks:[...(get(id).blocks||[]),block]}),setResources,
+  patch,saveMediaBlock,appendBlock:(id,block)=>patch(id,{blocks:[...(get(id).blocks||[]),block]}),setResources,
   setHabits:(id,habits)=>patch(id,{habits}),addGrowthLog:(id,log)=>patch(id,{milestones:[...(get(id).milestones||[]),log]}),
   setGrowthLogPublication:(id,logId,state,serverEntryId,shareRequestedOverride)=>patch(id,{milestones:(get(id).milestones||[]).map(l=>l.id===logId?{...l,publicationState:state,serverEntryId:serverEntryId??l.serverEntryId,shareRequested:shareRequestedOverride??l.shareRequested}:l)}),
   transitionToGrowth:(id)=>{const date=get(id).goalDate;if(date)void store.setGoalAndGrow(id,date).catch(()=>{});},

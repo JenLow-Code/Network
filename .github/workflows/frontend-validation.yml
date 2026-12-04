@@ -55,6 +55,9 @@ jobs:
       - name: Verify score scanner never accepts a collapsed multi-staff result
         if: ${{ always() && steps.dependencies.outcome == 'success' }}
         run: npm run verify:score-scan
+      - name: Verify Android push routing and device-only consent
+        if: ${{ always() && steps.dependencies.outcome == 'success' }}
+        run: node scripts/verify-android-push.cjs
       - name: Verify reusable avatar selection and compact image preparation
         if: ${{ always() && steps.dependencies.outcome == 'success' }}
         run: node scripts/verify-avatar-photo.cjs

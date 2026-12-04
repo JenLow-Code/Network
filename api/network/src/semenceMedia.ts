@@ -1,0 +1,43 @@
+import {InputError} from './profile';
+
+// The existing private R2 binding is shared by Network media. Separate keys
+// prevent collisions with music-workspace and publication objects.
+export type MediaBucket={
+ put(key:string,body:ArrayBuffer|ReadableStream<Uint8Array>,options?:{httpMetadata:{contentType:string}}):Promise<unknown>;
+ get(key:string):Promise<{body:ReadableStream<Uint8Array>;size:number;httpMetadata?:{contentType?:string}}|null>;
+ delete(key:string):Promise<void>;
+};
+const uuid='[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
+const refPattern=new RegExp('^aspiration-media:(aspiration-'+uuid+'):('+uuid+')$');
+export const mediaRoute=new RegExp('^/api/aspirations/(aspiration-'+uuid+')/media(?:/('+uuid+'))?$');
+export const mediaTypes=new Set(['audio/wav','audio/x-wav','audio/mpeg','audio/mp4','audio/ogg','audio/webm','audio/aac','audio/flac','audio/x-flac','video/mp4','video/webm','video/quicktime','video/mpeg','video/ogg','video/x-matroska','video/x-msvideo']);
+export const MAX_UPLOAD_BYTES=100_000_000; // Cloudflare Free/Pro request-body ceiling, no transcoding.
+export const mediaRef=(aspiration:string,asset:string)=>'aspiration-media:'+aspiration+':'+asset;
+export const isMediaRef=(value:unknown):value is string=>typeof value==='string'&&refPattern.test(value);
+export const isMediaKind=(value:unknown)=>['audio','music','video'].includes(String(value));
+export const mediaKey=(aspiration:string,asset:string)=>'aspiration-media/'+aspiration+'/'+asset;
+type Obj=Record<string,unknown>;
+export const mediaBlocks=(value:unknown):Obj[]=>Array.isArray(value)?value.filter((v):v is Obj=>!!v&&typeof v==='object'&&!Array.isArray(v)):[];
+export const hasMedia=(blocks:unknown,ref:string)=>mediaBlocks(blocks).some(b=>isMediaKind(b.kind)&&b.content===ref);
+export function validateMediaChanges(previous:unknown,next:unknown){
+ const old=mediaBlocks(previous);
+ for(const b of mediaBlocks(next)){
+  if(isMediaRef(b.content)&&(!isMediaKind(b.kind)||!old.some(a=>a.id===b.id&&a.kind===b.kind&&a.content===b.content)))
+   throw new InputError(400,'invalid_aspiration_media');
+ }
+}
+export function validateUpload(request:Request){
+ const mime=(request.headers.get('content-type')||'').toLowerCase().split(';')[0].trim();
+ if(!mediaTypes.has(mime))throw new InputError(415,'unsupported_aspiration_media');
+ const raw=request.headers.get('content-length')||'';
+ const size=Number(raw);
+ if(!/^[0-9]+$/.test(raw)||!Number.isSafeInteger(size)||size<=0||!request.body)throw new InputError(400,'invalid_aspiration_media');
+ if(size>MAX_UPLOAD_BYTES)throw new InputError(413,'aspiration_media_too_large');
+ return {mime,size,body:request.body};
+}
+export async function readStoredMedia(bucket:MediaBucket,key:string){
+ const object=await bucket.get(key);
+ const mime=object?.httpMetadata?.contentType||'';
+ if(!object||!mediaTypes.has(mime))throw new InputError(404,'aspiration_media_not_found');
+ return new Response(object.body,{headers:{'Content-Type':mime,'Content-Length':String(object.size),'Content-Disposition':'attachment','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+}

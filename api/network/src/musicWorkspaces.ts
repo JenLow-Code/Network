@@ -1,15 +1,13 @@
 import {handleMusicWorkspaceMessages} from './musicWorkspaceMessages';
 import {albumTitleForWorkspace,handleMusicAlbums} from './musicAlbums';
 import {authenticate,readJson,InputError,type ProfileDatabase} from './profile';
+import {readMusicBytes,validateMusicPassage,publishableAudioTypes} from './musicUploads';
 type Security={fetch(request:Request):Promise<Response>};
-export type MusicBucket={
- put(key:string,body:ArrayBuffer,options?:{httpMetadata:{contentType:string}}):Promise<unknown>;
- get(key:string):Promise<{body:ReadableStream<Uint8Array>;size:number}|null>;
- delete(key:string):Promise<void>;
-};
-const assetLimit=16*1024*1024,workspaceQuota=128*1024*1024;
+export type {MediaBucket as MusicBucket} from './semenceMedia';
+import type {MediaBucket as MusicBucket} from './semenceMedia';
+const workspaceQuota=128*1024*1024;
 const assetPattern=/^r2:(music-[a-z0-9-]{1,80}):([a-f0-9-]{36})$/;
-const mediaTypes=new Set(['audio/wav','audio/mpeg','audio/mp4','audio/ogg','audio/webm','audio/aac','audio/midi','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/msword','text/plain','application/xml','image/png','image/jpeg','image/webp']);
+const mediaTypes=new Set([...publishableAudioTypes,'audio/midi','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/msword','text/plain','application/xml','image/png','image/jpeg','image/webp']);
 type Asset={id:string;uploader_id:string|null;byte_size:number;mime_type:string;state:string};
 const assetKey=(workspace:string,id:string)=>workspace+'/'+id;
 function assetRefs(value:unknown,ids=new Set<string>()):Set<string>{
@@ -41,16 +39,6 @@ async function drainAssetCleanup(db:ProfileDatabase,bucket:MusicBucket){
   catch{/* Keep tombstone for a later retry; never report physical deletion as confirmed. */}
  }
 }
-async function readMedia(request:Request){
- const declared=Number(request.headers.get('content-length')||0);
- if(declared>assetLimit)return fail(413,'music_asset_too_large');
- if(!request.body)return fail(400,'music_asset_empty');
- const reader=request.body.getReader(),chunks:Uint8Array[]=[];let total=0;
- try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>assetLimit){await reader.cancel();return fail(413,'music_asset_too_large');}chunks.push(value);}}
- finally{reader.releaseLock();}
- if(!total)return fail(400,'music_asset_empty');
- const bytes=new Uint8Array(total);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.byteLength;}return bytes.buffer;
-}
 
 type Obj=Record<string,unknown>;
 type Role='owner'|'co-owner'|'active'|'passive';
@@ -70,8 +58,7 @@ function validate(value:unknown,id:string,email:string):Obj{
    typeof value.originalLanguage!=='string'||!value.originalLanguage.trim()||value.originalLanguage.length>100||
    typeof value.createdAt!=='string'||!Number.isFinite(Date.parse(value.createdAt)))return fail(400,'invalid_music_project');
  if(arrayFields.some(key=>!Array.isArray(value[key])))return fail(400,'invalid_music_project');
- const passage=value.biblePassage;
- if(passage!==undefined&&(!object(passage)||typeof passage.bookCode!=='string'||!/^[1-3]?[A-Za-z]{2,5}$/.test(passage.bookCode)||typeof passage.bookName!=='string'||!passage.bookName.trim()||passage.bookName.length>80||typeof passage.chapter!=='number'||!Number.isInteger(passage.chapter)||passage.chapter<1||passage.chapter>150||typeof passage.verse!=='number'||!Number.isInteger(passage.verse)||passage.verse<1||passage.verse>176||typeof passage.text!=='string'||!passage.text.trim()||passage.text.length>4000))return fail(400,'invalid_music_bible_passage');
+ validateMusicPassage(value.biblePassage);
  // This release supports real written resources, not fake binary uploads or shared invitations.
  if(value.publishedId||value.masterMediaId||value.masterUrl||value.coverMediaId||
     (Array.isArray(value.shareInvitations)&&value.shareInvitations.length))return fail(422,'music_media_or_sharing_unavailable');
@@ -183,7 +170,7 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
     await drainAssetCleanup(db,bucket);
     const mime=(request.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
     if(!mediaTypes.has(mime))return fail(415,'music_media_type_unsupported');
-    const bytes=await readMedia(request),assetId=crypto.randomUUID();
+    const bytes=await readMusicBytes(request),assetId=crypto.randomUUID();
     const reservation=await db.prepare("INSERT INTO net_music_assets(id,workspace_id,uploader_id,byte_size,mime_type) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM net_music_workspaces WHERE id=? AND "+editCondition+") AND (SELECT COALESCE(SUM(byte_size),0) FROM net_music_assets WHERE workspace_id=?)+?<=? AND (SELECT COUNT(*) FROM net_music_assets WHERE workspace_id=?)<500").bind(assetId,id,viewer,bytes.byteLength,mime,id,viewer,viewer,id,bytes.byteLength,workspaceQuota,id).run();
     if(!reservation.success||reservation.meta?.changes!==1)return fail(409,'music_asset_quota_or_permission');
     try{

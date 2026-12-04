@@ -13,7 +13,9 @@ const prefs=new Set([
   'src/theme/AppTheme.tsx','src/lib/supabaseClient.ts','src/context/AuthProvider.tsx',
   'src/domain/musicLibraryPreferences.ts','src/i18n/locale.tsx','src/lib/api/session.ts',
   // Offline public-domain scripture is a read-only content cache, not user records.
-  'src/domain/bibleLibrary.ts'
+  'src/domain/bibleLibrary.ts',
+  // Device-only push consent and routing token; never cached events or messages.
+  'src/domain/androidPushPreferences.ts'
 ]);
 const fixturePaths=[],references=[],storage=[],endpointReferences=[];
 for(const file of files){

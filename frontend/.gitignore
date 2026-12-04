@@ -7,3 +7,6 @@ web-build/
 *.jks
 *.keystore
 .DS_Store
+# Local Firebase build configuration and private service-account credentials
+/google-services.json
+/*service-account*.json

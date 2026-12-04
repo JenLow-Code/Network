@@ -5,7 +5,8 @@ import { router } from 'expo-router';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDreams } from '@/domain/dreamRepository';
 import { pickDreamImage } from '@/lib/pickDreamImage';
-import { pickFlowerMedia } from '@/lib/pickFlowerMedia';
+import {isStoredSemenceMedia,pickSemenceMedia,semenceMediaMime} from '@/domain/semenceMedia';
+import {PAGE_TITLE_FONT_SIZE,PAGE_TITLE_LINE_HEIGHT} from '@/theme/workspaceLayout';
 import { usePublication } from '@/lib/api/hooks';
 import PublicationSearchPicker from './PublicationSearchPicker';
 import SemenceInspirationDetail from './SemenceInspirationDetail';
@@ -149,7 +150,7 @@ export function InspirationTile({block,onPress,onLongPress}:{
           fontSize:quote?15:poem?13:verse?13:13,
           lineHeight:quote?22:19,fontStyle:quote?'italic':'normal',
           color:verse?'#C02772':theme.foreground}}>
-        {quote?'“'+block.content+'”':note?noteSummary:block.content}
+        {quote?'“'+block.content+'”':note?noteSummary:isStoredSemenceMedia(block.content)?block.title||typeLabel(block.kind):block.content}
       </Text>}
     </View>}
  </Pressable>;
@@ -282,10 +283,13 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
 }) {
   const theme=useAppTheme();
   const {width}=useWindowDimensions();
-  const {patch}=useDreams();
+  const {patch,saveMediaBlock}=useDreams();
   const blocks=(dream.blocks||[]).filter(b=>b.kind!=='todo');
   const [choosing,setChoosing]=useState(false);
   const [draft,setDraft]=useState<DreamBlock|null>(null);
+  const [pendingMedia,setPendingMedia]=useState<File|null>(null);
+  const [savingMedia,setSavingMedia]=useState(false);
+  const mediaLock=useRef(false);
   const [selectedBlock,setSelectedBlock]=useState<DreamBlock|null>(null);
   const [selectedMenu,setSelectedMenu]=useState(false);
   const [message,setMessage]=useState('');
@@ -369,13 +373,13 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
     const base:DreamBlock={id:freshId(),kind,title:'',content:'',size:'small',
       tileSize:'1x1',noteBlocks:kind==='note'?[]:undefined,
       tone:'clear',font:'sans',align:'left',frame:'none'};
-    setDraft(base);setChoosing(false);setMessage('');
+    setPendingMedia(null);setDraft(base);setChoosing(false);setMessage('');
     setPicker(kind==='bible-verse'?'bible':kind==='publication-ref'?'publication':kind==='profile-ref'?'profile':null);
   };
-  const close=()=>{setChoosing(false);setDraft(null);setPicker(null);setMessage('');};
+  const close=()=>{if(mediaLock.current)return;setPendingMedia(null);setChoosing(false);setDraft(null);setPicker(null);setMessage('');};
   const showError=(msg:string)=>{setMessage(msg);};
-  const save=()=>{
-    if(!draft||!editable)return;
+  const save=async()=>{
+    if(!draft||!editable||mediaLock.current)return;
     const title=draft.title?.trim()||'';
     const content=draft.content.trim();
     if(draft.kind==='quote'&&!content)return showError('Écris la citation à conserver.');
@@ -388,9 +392,16 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
       return showError('Sélectionne un profil JenLow valide.');
     if(['link','bookmark','embed'].includes(draft.kind)&&!isRemote(content))
       return showError('Utilise un lien qui commence par https:// ou http://.');
-    if(['image','gallery','document','pdf','video','audio','music'].includes(draft.kind)&&!content)
+    if(['image','gallery','document','pdf','video','audio','music'].includes(draft.kind)&&!content&&!pendingMedia)
       return showError('Ajoute un fichier ou un lien avant d’enregistrer.');
     const saved={...draft,title,content};
+    if(pendingMedia){
+      mediaLock.current=true;setSavingMedia(true);setMessage('');
+      try{await saveMediaBlock(dream.id,saved,pendingMedia);mediaLock.current=false;close();}
+      catch(e){const code=(e as {code?:string})?.code;showError(code==='revision_conflict'?'Cette aspiration a changé. Recharge-la avant de réessayer.':code==='aspiration_media_too_large'?'Le fichier dépasse la limite technique de 100 Mo par transfert.':'Le média n’a pas pu être enregistré. Réessaie.'+(code?' ('+code+')':''));}
+      finally{mediaLock.current=false;setSavingMedia(false);}
+      return;
+    }
     const old=dream.blocks||[];
     const existing=old.some(block=>block.id===saved.id);
     patch(dream.id,{blocks:existing?old.map(block=>block.id===saved.id?saved:block):[...old,saved]});
@@ -434,11 +445,10 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
       return;
     }
     if(draft.kind==='document'||draft.kind==='pdf'){pickDocument();return;}
-    pickFlowerMedia(files=>{
-      const item=files[0];
-      if(item)patchBlock({content:item.uri,title:item.name,
-        kind:item.kind==='photo'?'image':item.kind==='document'?'document':item.kind,
-        media:[item.uri]});
+    pickSemenceMedia(file=>{
+      setPendingMedia(file);setMessage('');
+      patchBlock({content:'',title:file.name.slice(0,160),
+        kind:semenceMediaMime(file).startsWith('video/')?'video':'audio',media:[]});
     },showError);
   };
   const currentPub=usePublication(draft?.kind==='publication-ref'?draft.content.trim():undefined);
@@ -455,7 +465,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
     }
   };
   const input=(value:string,onChangeText:(value:string)=>void,placeholder:string,multiline=false)=>
-    <TextInput value={value} onChangeText={onChangeText} editable={editable}
+    <TextInput value={value} onChangeText={onChangeText} editable={editable&&!savingMedia}
       multiline={multiline} textAlignVertical={multiline?'top':'center'}
       accessibilityLabel={placeholder}
       placeholder={placeholder} placeholderTextColor={theme.muted}
@@ -510,7 +520,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
       key={selectedBlock.id+String(selectedMenu)}
       block={selectedBlock} editable={editable} initialMenu={selectedMenu}
       onClose={()=>setSelectedBlock(null)}
-      onEdit={()=>{setDraft({...selectedBlock});setSelectedBlock(null);setMessage('');}}
+      onEdit={()=>{setPendingMedia(null);setDraft({...selectedBlock});setSelectedBlock(null);setMessage('');}}
       onDelete={()=>{
         const block=selectedBlock;
         setSelectedBlock(null);
@@ -548,7 +558,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
           </View>
           <View style={{flexDirection:'row',alignItems:'center',
             justifyContent:'space-between',marginBottom:16}}>
-            <Text style={{fontFamily:'serif',fontSize:23,color:theme.foreground}}>
+            <Text style={{fontSize:PAGE_TITLE_FONT_SIZE,lineHeight:PAGE_TITLE_LINE_HEIGHT,fontWeight:'700',letterSpacing:-0.35,color:theme.foreground}}>
               {choosing?'Ajouter une inspiration':picker==='publication'?'Trouver une publication':picker==='profile'?'Trouver un profil':picker==='bible'?'Dans ma Bible':draft?typeLabel(draft.kind):'Inspiration'}
             </Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Fermer"
@@ -725,15 +735,15 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
                 {input(draft.content,content=>patchBlock({content}),'https://…')}
               </>:null}
               {['video','audio','music'].includes(draft.kind)?<>
-                <Pressable accessibilityRole="button" onPress={pickMedia}
+                <Pressable accessibilityRole="button" onPress={pickMedia} disabled={savingMedia}
                   style={{borderRadius:11,padding:13,borderWidth:1,borderColor:theme.border,
                     flexDirection:'row',gap:10,alignItems:'center'}}>
                   <Ionicons name="cloud-upload-outline" size={21} color={palette}/>
-                  <Text style={{fontSize:13,color:theme.foreground}}>Importer un média</Text>
+                  <Text style={{fontSize:13,color:theme.foreground}}>{pendingMedia||isStoredSemenceMedia(draft.content)?'Remplacer le média':'Importer un média'}</Text>
                 </Pressable>
                 {input(draft.title||'',title=>patchBlock({title}),'Titre')}
-                {input(draft.content.startsWith('data:')?'':draft.content,
-                  content=>patchBlock({content,media:[]}), 'Ou coller un lien vers le média')}
+                {input(pendingMedia||isStoredSemenceMedia(draft.content)||draft.content.startsWith('data:')?'':draft.content,
+                  content=>{setPendingMedia(null);patchBlock({content,media:[]});}, 'Ou coller un lien vers le média')}
               </>:null}
               {!['image','gallery','quote','poem','note','bible-verse','publication-ref','profile-ref','document','pdf','link','bookmark','embed','video','audio','music'].includes(draft.kind)?<>
                 <Text style={{fontSize:11,color:theme.muted}}>
@@ -745,15 +755,15 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
               {!!message?<Text accessibilityRole="alert"
                 style={{fontSize:12,color:'#BD3858',lineHeight:18}}>{message}</Text>:null}
               {editable?<View style={{gap:10,marginTop:5}}>
-                <Pressable accessibilityRole="button" onPress={save}
-                  style={{backgroundColor:theme.foreground,
+                <Pressable accessibilityRole="button" onPress={()=>void save()} disabled={savingMedia}
+                  style={{backgroundColor:theme.foreground,opacity:savingMedia ? .6 : 1,
                     paddingVertical:14,borderRadius:11,alignItems:'center'}}>
                   <Text style={{fontWeight:'700',color:theme.background,fontSize:14}}>
-                    Enregistrer
+                    {savingMedia?'Enregistrement…':'Enregistrer'}
                   </Text>
                 </Pressable>
                 {(dream.blocks||[]).some(b=>b.id===draft.id)?<Pressable
-                  onPress={remove} accessibilityRole="button"
+                  onPress={remove} disabled={savingMedia} accessibilityRole="button"
                   style={{padding:12,alignItems:'center'}}>
                   <Text style={{fontSize:12,color:'#B04C60'}}>Supprimer l’inspiration</Text>
                 </Pressable>:null}

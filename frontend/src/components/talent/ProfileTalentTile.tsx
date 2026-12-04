@@ -39,8 +39,10 @@ export function ProfileTalentTile({
       }}
     >
       {art ? <TalentArt kind={art} size={Math.min(110, width * (subtitle ? .49 : .64))} /> :
-        <Ionicons name={title.toLocaleLowerCase('fr')==='traducteur'?'language-outline':'person-outline'}
-          size={Math.min(95, width * (subtitle ? .40 : .52))} color={theme.foreground}/>}
+        title.toLocaleLowerCase('fr') === 'traducteur' ?
+          <TalentArt kind="translator" size={Math.min(95, width * (subtitle ? .40 : .52))} /> :
+          <Ionicons name="person-outline"
+            size={Math.min(95, width * (subtitle ? .40 : .52))} color={theme.foreground}/>}
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
         style={{ color: theme.foreground, fontSize: 11, fontWeight: '800', letterSpacing: 0.7 }}>
         {title.toLocaleUpperCase('fr')}

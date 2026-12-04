@@ -1,7 +1,7 @@
 import React from 'react';
 import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { goBack } from './goBack';
 import { TopActions } from './TopActions';
 import { useAppTheme } from '@/theme/AppTheme';
 import { workspaceLayout,DESKTOP_PAGE_CONTENT_INSET,PAGE_TITLE_FONT_SIZE,PAGE_TITLE_LINE_HEIGHT } from '@/theme/workspaceLayout';
@@ -21,7 +21,7 @@ export function PageHeader({ title, center, onBack, showFire = true, centerOverl
   <View style={{minHeight:desktop?48:44,flexDirection:'row',alignItems:'center',
     width:'100%',zIndex:1000,position:'relative',overflow:'visible'}}>
    <Pressable
-    onPress={onBack || (()=>router.canGoBack()?router.back():router.replace('/discover'))}
+    onPress={onBack || (()=>goBack())}
     accessibilityRole="button" accessibilityLabel="Retour"
     style={{width:44,height:44,alignItems:'center',justifyContent:'center',
       position:'absolute',left:desktop?-DESKTOP_PAGE_CONTENT_INSET:0,

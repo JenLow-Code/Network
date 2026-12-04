@@ -1,3 +1,4 @@
+import type {BiblePassage} from './bibleLibrary';
 /**
  * Publication domain types and dream-phase constants.
  *
@@ -22,6 +23,8 @@ type PublicationBase = {
   source?: 'api';
   /** Member handle for profile navigation (API items); demo mocks only have a display name. */
   authorHandle?: string;
+  /** Stable Network profile identity from the authenticated API. */
+  authorProfileId?: string;
 };
 
 export type DreamPublication = PublicationBase & {
@@ -69,6 +72,7 @@ export type MusicPublication = PublicationBase & {
   songAuthor: string;
   originalPublicationId?:string;
   repostedBy?:{displayName:string;handle:string};
+  biblePassage?:BiblePassage;
   sourceUrl?:string;
   rights?:string;
   credits?:string;
@@ -134,3 +138,8 @@ export const PHASE_SYMBOLS: Record<DreamPhase, string> = {
   Croissance: '🌿',
   Témoignage: '🌸',
 };
+
+/** Ownership never depends on a mutable or non-unique display name. */
+export function isOwnTalent(item: Publication, profileId: string | null): boolean {
+  return item.type === 'talent' && (item.isOwner === true || (!!profileId && item.authorProfileId === profileId));
+}

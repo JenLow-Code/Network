@@ -497,7 +497,8 @@ if(contactSheet.includes('/api/contacts/lookup')||
    !contactSheet.includes("body:{code}")||
    !contactSheet.includes("decide(id,'accept')")||
    !contactSheet.includes("decide(id,'decline')")||
-   !contactSheet.includes("pathname:'/member/[name]'")||
+   !contactSheet.includes('MemberProfileLink handle={member.handle}')||
+   !read('src/components/profile/MemberProfileLink.tsx').includes("pathname:'/member/[name]'")||
    publicProfile.includes("contactAction('contact')")||
    !publicProfileHook.includes("setProfile(projected);setState('ready')")||
    !publicProfile.includes('Publications indisponibles pour le moment.')){
@@ -509,6 +510,13 @@ if(contactSheet.includes('/api/contacts/lookup')||
 // pending-request count. Unrelated notification services do not gate contacts.
 const contactInbox=read('src/lib/api/useContactInbox.ts');
 const contactSpace=read('app/space.tsx');
+// The chat hit area is a sibling of the two compact member profile links.
+if(!contactSpace.includes('<Pressable onPress={openChat} accessibilityRole="button"')||
+   !contactSpace.includes("position:'absolute',top:0,right:0,bottom:0,left:0,borderRadius:10")||
+   !contactSpace.includes('onFallback={openChat} style={{alignSelf:\'flex-start\',maxWidth:\'100%\'}}')||
+   !contactSpace.includes('<View pointerEvents="box-none" style={{flex:1,minWidth:0}}>')){
+  console.error('Messages cards must open chat across the card, with compact independent profile links.');process.exitCode=1;
+}
 const contactNotifications=read('app/notifications.tsx');
 const contactTopActions=read('src/components/navigation/TopActions.tsx');
 if(!contactSheet.includes('name="refresh-outline"')||
@@ -517,7 +525,8 @@ if(!contactSheet.includes('name="refresh-outline"')||
    !contactSheet.includes("notice!=='Demande envoyée.'")||
    !contactSheet.includes("setTimeout(()=>{setAdd(false);setNotice('');},2200)")||
    !contactSheet.includes('return()=>clearTimeout(timeout)')||
-   !contactSheet.includes("accessibilityLabel={'Voir le profil de '+member.displayName}")||
+   !read('src/components/profile/MemberProfileLink.tsx').includes("'Voir le profil de '+name")||
+   !contactSheet.includes('<MemberAvatar uri={member.avatarUrl}')||
    !contactInbox.includes("'/api/contacts',{auth:'required',signal:abort.signal}")||
    !contactInbox.includes("x.direction==='incoming'&&x.status==='pending'")||
    !contactInbox.includes('clearInterval(timer)')||
@@ -553,6 +562,11 @@ new Function('module','exports',shortcutJS)(shortcutModule,shortcutModule.export
 const {personalFeatures,defaultShortcuts,otherFeatures,selectShortcut,isShortcutPair,mobileShortcut,mobileOverflowFeatures}=shortcutModule.exports;
 const shortcutAssert=require('node:assert/strict');
 shortcutAssert.equal(personalFeatures.length,6);
+shortcutAssert.deepEqual(Object.fromEntries(personalFeatures.map(f=>[f.id,f.color])),{
+ settings:'#777777',bible:'#B88962',prayers:'#3984B2',notifications:'#CB245C',fire:'#D45730',messages:'#27865C',
+});
+shortcutAssert.ok(personalProfile.includes("item.id==='messages'?<MessageIcon"));
+shortcutAssert.ok(read('src/components/profile/ProfileSettings.tsx').includes("feature.id==='messages'?<MessageIcon"));
 shortcutAssert.deepEqual(otherFeatures(defaultShortcuts).map(f=>f.id),['settings','bible','prayers','notifications']);
 shortcutAssert.deepEqual(otherFeatures(selectShortcut(defaultShortcuts,0,'prayers')).map(f=>f.id),['settings','bible','notifications','fire']);
 for(const a of personalFeatures)for(const b of personalFeatures)if(a.id!==b.id){
@@ -572,7 +586,7 @@ for(const a of personalFeatures)for(const b of personalFeatures)if(a.id!==b.id){
 shortcutAssert.ok(!isShortcutPair(['fire','fire']));
 const communication=read('src/lib/api/useCommunication.ts');
 const personalSettings=read('src/components/profile/ProfileSettings.tsx');
-if(contactTopActions.includes('personalFeatures.map(f=>action(f.id))')||contactTopActions.includes('workspaceLayout(')||contactTopActions.includes('useWindowDimensions')||!contactTopActions.includes('overflow.map(f=>action(f.id,true))')||!contactTopActions.includes('mobileOverflowFeatures(communication.shortcuts)')||contactTopActions.includes('<Modal')||!contactTopActions.includes('setExpanded(v=>!v)')||!contactTopActions.includes("top:44,right:0,width:43,alignItems:'center',gap:0")||contactTopActions.includes('borderRadius:22')||contactTopActions.includes('shadowOpacity:')||!contactTopActions.includes("backgroundColor:'transparent'")||!contactTopActions.includes('onHoverIn:')||!contactTopActions.includes('onHoverOut:')||!contactTopActions.includes('onFocus:')||!contactTopActions.includes('onBlur:')||!contactTopActions.includes('hovered===id||focused===id?theme.accent:theme.foreground')||!contactTopActions.includes('color={iconColor}')||!contactTopActions.includes("const iconColor=overflowItem?(hovered===id||focused===id?(theme.dark?'#FFB7D5':'#821344'):theme.accent):ink(id)")||!contactTopActions.includes("id==='messages'&&!overflowItem")||!contactTopActions.includes('width:43,height:44')||!contactTopActions.includes('action(pinned)')||!contactTopActions.includes('name="ellipsis-horizontal"')||!personalProfile.includes("borderStyle:'dashed',borderColor:item.color")||
+if(contactTopActions.includes('personalFeatures.map(f=>action(f.id))')||contactTopActions.includes('workspaceLayout(')||contactTopActions.includes('useWindowDimensions')||!contactTopActions.includes('overflow.map(f=>action(f.id,true))')||!contactTopActions.includes('mobileOverflowFeatures(communication.shortcuts)')||contactTopActions.includes('<Modal')||!contactTopActions.includes('setExpanded(v=>!v)')||!contactTopActions.includes("top:44,right:0,width:43,alignItems:'center',gap:0")||contactTopActions.includes('borderRadius:22')||contactTopActions.includes('shadowOpacity:')||!contactTopActions.includes("backgroundColor:'transparent'")||!contactTopActions.includes('onHoverIn:')||!contactTopActions.includes('onHoverOut:')||!contactTopActions.includes('onFocus:')||!contactTopActions.includes('onBlur:')||!contactTopActions.includes('hovered===id||focused===id?theme.accent:theme.foreground')||!contactTopActions.includes('color={iconColor}')||!contactTopActions.includes("const iconColor=overflowItem?(hovered===id||focused===id?(theme.dark?'#FFB7D5':'#821344'):theme.accent):ink(id)")||!contactTopActions.includes("id==='messages'?<MessageIcon")||!contactTopActions.includes('width:43,height:44')||!contactTopActions.includes('action(pinned)')||!contactTopActions.includes('name="ellipsis-horizontal"')||!personalProfile.includes("borderStyle:'dashed',borderColor:item.color")||
    !contactTopActions.includes("id==='notifications'?communication.feed.unread:id==='messages'?communication.messages.unread")||
    !personalProfile.includes('const personal=personalFeatures')||
    !personalSettings.includes('selectShortcut(communication.shortcuts,0,feature.id)')||
@@ -590,7 +604,39 @@ console.log('PASS all 30 ordered shortcut pairs and 360 replacement cases; one s
 // Actual direct chat entry points and authorized Discovery integration.
 const directOpener=read('src/lib/api/directConversation.ts');
 const chatScreen=read('app/chat/[id].tsx');
+shortcutAssert.ok(chatScreen.includes("goBack('/space')"));
+shortcutAssert.ok(read('src/components/navigation/PageHeader.tsx').includes('onBack || (()=>goBack())'));
+shortcutAssert.ok(read('src/components/navigation/openPersonalFeature.ts').includes("case 'messages':router.navigate('/space')"));
+const backSource=read('src/components/navigation/goBack.ts');
+shortcutAssert.ok(backSource.includes('router.canGoBack()')&&backSource.includes('router.back()')&&backSource.includes('router.replace(fallback)'));
 const discoverScreen=read('app/discover.tsx');
+// A talent-only feed is not empty: both gallery and empty states must use the same result.
+shortcutAssert.ok(discoverScreen.includes('items={visibleItems}'));
+shortcutAssert.ok(discoverScreen.includes("filter === 'Tout' ||"));
+shortcutAssert.ok(discoverScreen.includes("filter !== 'Pour moi' && visibleItems.length === 0"));
+shortcutAssert.ok(discoverScreen.includes("filter === 'Talents' && visibleItems.length === 0"));
+shortcutAssert.ok(!discoverScreen.includes('const personPublications ='));
+// Ownership must be based on stable Network identity, never a display name.
+const ownershipModule={exports:{}};
+new Function('module','exports',shortcutTS.transpileModule(read('src/domain/publication.ts'),{compilerOptions:{module:shortcutTS.ModuleKind.CommonJS}}).outputText)(ownershipModule,ownershipModule.exports);
+const {isOwnTalent}=ownershipModule.exports;
+shortcutAssert.equal(isOwnTalent({type:'talent',isOwner:true,authorProfileId:'other'},null),true);
+shortcutAssert.equal(isOwnTalent({type:'talent',isOwner:false,authorProfileId:'self'},'self'),true);
+shortcutAssert.equal(isOwnTalent({type:'talent',isOwner:false,authorProfileId:'other'},'self'),false);
+shortcutAssert.equal(isOwnTalent({type:'music',authorProfileId:'self'},'self'),false);
+shortcutAssert.ok(read('src/lib/api/hooks.ts').includes('params.includeMine ? items : items.filter(item => !isOwnTalent(item, profileId))'));
+shortcutAssert.ok(read('src/components/talent/TalentActions.tsx').includes('!isOwnTalent(item,profileId)'));
+shortcutAssert.ok(read('src/components/detail/DetailLayout.tsx').includes("paddingHorizontal: item.type === 'talent' ? 0 : isFloraison"));
+shortcutAssert.ok(read('app/person/[name].tsx').includes('<EditorialInline bottomSpace={7} flushEdges>'));
+const talentDetailSource=read('app/person/[name].tsx');
+shortcutAssert.ok(!talentDetailSource.includes("'RECHERCHE · '")&&!talentDetailSource.includes("'MON TALENT'"));
+shortcutAssert.ok(talentDetailSource.includes("person.description.trim()")&&talentDetailSource.includes('title="Ce que je recherche"'));
+shortcutAssert.ok(read('src/context/AppContext.tsx').includes('useContactInbox(profile?.profileId||null)'));
+shortcutAssert.ok(read('src/lib/api/useContactInbox.ts').includes('r.viewerProfileId!==profileId'));
+shortcutAssert.ok(contactInbox.includes('if(controller.current){queued.current=true;return;}'));
+shortcutAssert.ok(contactInbox.includes('while(queued.current&&!abort.signal.aborted&&ticket===epoch.current)'));
+shortcutAssert.ok(contactInbox.includes("new ApiRequestError(200,'invalid_contact_response'"));
+shortcutAssert.ok(contactSheet.includes('failure.requestId')&&contactSheet.includes('failure.code'));
 if(!directOpener.includes("'/api/conversations',{auth:'required',method:'POST',body:{handle}}")||!contactSheet.includes('openDirectConversation(member.handle)')||!contactSheet.includes("accessibilityLabel={'Écrire à '+member.displayName}")||!publicProfile.includes('openDirectConversation(profile.handle)')||!publicProfile.includes('disabled={!personalConnection||busy}')||!chatScreen.includes('!direct&&contextId&&contextTitle')||!chatScreen.includes('!available||!messageBody||messageBody.length>4000')||!discoverScreen.includes('useDiscovery({q:query.trim()})')||!personalSettings.includes('changePrivacy({discoverable:!privacy.discoverable})')){console.error('Direct chat or real talent Discovery regression.');process.exitCode=1;}
 
 // Translation direction is explicit, never inferred from fluency or a country.
@@ -633,3 +679,22 @@ shortcutAssert.ok(read('src/components/detail/DetailLayout.tsx').includes('conte
 shortcutAssert.ok(contactTopActions.includes('<BlurView intensity={22}')&&contactTopActions.includes('StyleSheet.absoluteFill'));
 const newMusic=read('app/music/new.tsx');
 shortcutAssert.ok(newMusic.includes('saveDraftAudio(pendingAudio,id)')&&newMusic.includes('saveDraftAttachment(pendingCover,id)')&&newMusic.indexOf('await create({title')<newMusic.indexOf('saveDraftAudio(pendingAudio,id)'));
+
+// Approved new aspiration form: no phase marker, redundant placeholders or cover/footer copy.
+const newAspirationForm=read('app/my-dream/new.tsx');
+for(const removed of ['SEMENCE · 01 / 04','Qu\'aimerais-tu accomplir ?','Décris simplement ce que tu souhaites réaliser','Facultative. Tu peux choisir une image','Ta Semence ne figure pas dans Discovery','borderTopWidth: 1'])shortcutAssert.ok(!newAspirationForm.includes(removed),removed);
+shortcutAssert.ok(newAspirationForm.includes('labelNotice="Le nom sera conservé lors des étapes suivantes."'));
+shortcutAssert.ok(newAspirationForm.includes('<Ionicons name="add"')&&newAspirationForm.includes('accessibilityLabel={image?'));
+shortcutAssert.ok(newAspirationForm.includes('createPersisted({')&&newAspirationForm.includes('Planter cette semence'));
+const aspirationField=read('src/components/dream/DreamPhaseLayout.tsx').split('export function DreamPhaseField(')[1];
+shortcutAssert.ok(aspirationField.indexOf('{labelNotice?')<aspirationField.indexOf('<TextInput'));
+shortcutAssert.ok(aspirationField.includes("theme.dark?'#FF98AD':'#B24753'")&&aspirationField.includes("flexWrap:'wrap'"));
+
+// Semence media stays original-sized; the modal uses the standard title typography.
+const semenceEditor=read('src/components/dream/SemenceInspirations.tsx');
+shortcutAssert.ok(!semenceEditor.includes('pickFlowerMedia('));
+shortcutAssert.ok(semenceEditor.includes('saveMediaBlock(dream.id,saved,pendingMedia)'));
+shortcutAssert.ok(semenceEditor.includes("fontSize:PAGE_TITLE_FONT_SIZE,lineHeight:PAGE_TITLE_LINE_HEIGHT,fontWeight:'700'"));
+const semenceMediaSource=read('src/domain/semenceMedia.ts');
+shortcutAssert.ok(semenceMediaSource.includes('body:file,contentType:mime'));
+shortcutAssert.ok(!semenceMediaSource.includes('readAsDataURL')&&!semenceMediaSource.includes('canvas'));

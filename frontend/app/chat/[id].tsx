@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { Nav } from '@/components/navigation/Nav';
 import { TopActions } from '@/components/navigation/TopActions';
+import { goBack } from '@/components/navigation/goBack';
 import { colors as c } from '@/theme/colors';
 import {useApp} from '@/context/AppContext';
 import { api,ApiRequestError } from '@/lib/api/client';
@@ -26,6 +27,8 @@ import {workspaceCanvas,workspaceLayout,PAGE_TITLE_FONT_SIZE,PAGE_TITLE_LINE_HEI
 import { useMusicWorkspaces } from '@/domain/musicWorkspace';
 import {parseTalentRecommendation,composeTalentRecommendation,talentRecommendationNoteLimit} from '@/domain/talentRecommendation';
 import {TalentRecommendationCard} from '@/components/talent/TalentRecommendationCard';
+import {MemberProfileLink, MemberAvatar} from '@/components/profile/MemberProfileLink';
+import type {NetworkConversation, ConversationMember} from '@/lib/api/useCommunication';
 
 type MusicChatMessage = {
   id: string; seq?:number; body: string | null; sentAt: string; mine: boolean;
@@ -50,6 +53,7 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
   const [contextId,setContextId] = useState(direct?'':sectionId||'');
   const [contextTitle,setContextTitle] = useState(direct?'':sectionTitle||'');
   const [title,setTitle] = useState('Conversation');
+  const [peer,setPeer] = useState<ConversationMember|null>(null);
   const [items,setItems] = useState<MusicChatMessage[]>([]);
   const confirmedMessages=useRef(new Map<string,MusicChatMessage>());
   const initialDraft=direct&&typeof draft==='string'?draft.slice(0,4000):'';
@@ -76,13 +80,15 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
     }
   },[conversationId,refreshMessages]);
   useFocusEffect(useCallback(()=>{
-    let active=true;focused.current=true;setLoading(true);setAvailable(false);setError('');
-    void api<{conversation:{title?:string}}>('/api/conversations/'+encodeURIComponent(conversationId),{auth:'required'}).then(detail=>{
-      if(!active)return;setTitle(detail.conversation.title||'Conversation');setAvailable(true);return reload();
+    let active=true;focused.current=true;setLoading(true);setAvailable(false);setError('');setPeer(null);
+    void api<{conversation:Pick<NetworkConversation,'title'|'members'>}>('/api/conversations/'+encodeURIComponent(conversationId),{auth:'required'}).then(detail=>{
+      if(!active)return;setTitle(detail.conversation.title||'Conversation');
+      setPeer(direct?detail.conversation.members?.[0]??null:null);
+      setAvailable(true);return reload();
     }).catch(()=>{if(active)setError('Discussion inaccessible.');}).finally(()=>{if(active)setLoading(false);});
     const timer=setInterval(()=>{if(active&&AppState.currentState!=='background'&&AppState.currentState!=='inactive'&&(Platform.OS!=='web'||typeof document==='undefined'||!document.hidden))void reload().catch(()=>{});},10000);
     return()=>{active=false;focused.current=false;loadRevision.current++;clearInterval(timer);};
-  },[conversationId,reload]));
+  },[conversationId,direct,reload]));
   const sendMessage = async () => {
     if (!messageBody || messageBody.length>4000 || sendLock.current || loading || !available) return;
     sendLock.current=true;
@@ -116,19 +122,21 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
   return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
     <View style={{...workspaceCanvas(width),flexDirection:'row',alignItems:'center',gap:12,
       paddingVertical:16,borderBottomWidth:1,borderColor:theme.border,position:'relative',zIndex:30,overflow:'visible'}}>
-      <Pressable onPress={()=>router.back()} accessibilityLabel="Retour"
-        style={{width:44,height:44,alignItems:'center',justifyContent:'center',
+      <Pressable onPress={()=>goBack('/space')} accessibilityRole="button" accessibilityLabel="Retour"
+        style={{width:44,height:44,alignItems:'center',justifyContent:'center',zIndex:6,
           ...(workspaceLayout(width).desktop?{position:'absolute' as const,left:workspaceLayout(width).gutter,top:16}:{})}}>
         <Ionicons name="arrow-back-outline" size={22} color={theme.foreground}/>
       </Pressable>
-      <View style={{flex:1}}>
-        <Text style={{fontWeight:'700',fontSize:PAGE_TITLE_FONT_SIZE,lineHeight:PAGE_TITLE_LINE_HEIGHT,color:theme.foreground}}>{title}</Text>
-        <Text style={{color:theme.muted,fontSize:11}}>Conversation entre membres autorisés</Text>
+      <View style={{flex:1,minWidth:0}}>
+        <MemberProfileLink handle={peer?.handle} name={title} style={{flexDirection:'row',alignItems:'center',gap:8}}>
+          {direct?<MemberAvatar uri={peer?.avatarUrl} size={36}/>:null}
+          <Text numberOfLines={1} style={{flexShrink:1,fontWeight:'700',fontSize:PAGE_TITLE_FONT_SIZE,lineHeight:PAGE_TITLE_LINE_HEIGHT,color:theme.foreground}}>{title}</Text>
+        </MemberProfileLink>
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Actualiser la discussion"
+      {!direct?<Pressable accessibilityRole="button" accessibilityLabel="Actualiser la discussion"
         onPress={()=>{void reload().catch(e=>setError(e instanceof Error?e.message:'Chargement impossible.'));}}>
         <Ionicons name="refresh-outline" size={20} color={theme.foreground}/>
-      </Pressable>
+      </Pressable>:null}
       <TopActions />
     </View>
     <ScrollView ref={scroll} onContentSizeChange={()=>scroll.current?.scrollToEnd({animated:false})} style={{flex:1}} contentContainerStyle={{...workspaceCanvas(width),paddingTop:16,paddingBottom:30,gap:10}}>
@@ -179,8 +187,7 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
       </Pressable>
     </View>:null}
     {recommendationId?<View style={{...workspaceCanvas(width),paddingTop:10,paddingBottom:4}}><TalentRecommendationCard id={recommendationId} onRemove={busy?undefined:()=>setRecommendationId('')}/></View>:null}
-    <View style={{...workspaceCanvas(width),paddingVertical:12,gap:8,flexDirection:'row',alignItems:'center',
-      borderTopWidth:1,borderColor:theme.border}}>
+    <View style={{...workspaceCanvas(width),paddingVertical:12,gap:8,flexDirection:'row',alignItems:'center'}}>
       <TextInput value={input} onChangeText={setInput} editable={available&&!busy}
         maxLength={recommendationId?talentRecommendationNoteLimit(recommendationId):4000} placeholder={recommendationId?'Ajouter un message…':'Écrire un message…'} style={{flex:1,borderRadius:10,
           padding:12,backgroundColor:theme.surface,color:theme.foreground}}/>

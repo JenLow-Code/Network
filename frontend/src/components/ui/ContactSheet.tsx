@@ -5,7 +5,7 @@ import {workspaceLayout} from '@/theme/workspaceLayout';
 import type {ContactMember as Member} from '@/lib/api/useContactInbox';
 import {
   Animated,
-  Image, Modal, ScrollView, TextInput,
+  Modal, ScrollView, TextInput,
   useWindowDimensions, Platform, ActivityIndicator,
   PanResponder,
   Pressable,
@@ -16,11 +16,11 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import {useAppTheme} from '@/theme/AppTheme';
-import { Avatar } from './Avatar';
+import { MemberAvatar, MemberProfileLink } from '@/components/profile/MemberProfileLink';
 import { useApp } from '@/context/AppContext';
 export function ContactSheet({initiallyOpen=false}:{initiallyOpen?:boolean}) {
   const {email,contactInbox,communication}=useApp();
-  const {items:contacts,requests,state,refresh,refreshing}=contactInbox;
+  const {items:contacts,requests,state,failure,refresh,refreshing}=contactInbox;
   const {width,height:viewportHeight}=useWindowDimensions();
   const desktop=Platform.OS==='web'&&workspaceLayout(width).desktop;
   const theme=useAppTheme();
@@ -56,8 +56,6 @@ export function ContactSheet({initiallyOpen=false}:{initiallyOpen?:boolean}) {
     const conversationId=await openDirectConversation(member.handle);
     if(current===generation.current){void communication.refreshMessages();router.push({pathname:'/chat/[id]',params:{id:conversationId}});}
   });
-  const avatar=(member:Member)=>member.avatarUrl?<Image source={{uri:member.avatarUrl}} style={{width:32,height:32,borderRadius:16}}/>:<Avatar size={32}/>;
-  const profile=(member:Member)=>router.push({pathname:'/member/[name]',params:{name:member.handle}});
   const openRef = useRef(false);
   function go(next: boolean) {
     openRef.current = next;
@@ -103,19 +101,22 @@ export function ContactSheet({initiallyOpen=false}:{initiallyOpen?:boolean}) {
           <Pressable onPress={()=>{setAdd(true);setNotice('');setError('');setCode('');}} accessibilityRole="button" style={[styles.contact,{height:44}]}>
             <Ionicons name="person-add-outline" size={20} color={theme.accent}/><Text style={{color:theme.accent,fontSize:13,fontWeight:'600'}}>Ajouter un contact</Text>
           </Pressable>
-          {state==='loading'?<Text style={{padding:12,color:theme.muted}}>Chargement…</Text>:state==='error'?<Text style={{padding:12,color:theme.muted}}>Contacts indisponibles.</Text>:null}
+          {state==='loading'?<Text style={{padding:12,color:theme.muted}}>Chargement…</Text>:state==='error'?<Text accessibilityRole="alert" selectable style={{padding:12,color:theme.muted}}>Contacts indisponibles.{failure?' '+failure.code+(failure.status?' (HTTP '+failure.status+')':'')+(failure.requestId?' · '+failure.requestId:''):''}</Text>:null}
           {!!error&&!add&&<Text accessibilityRole="alert" style={{padding:12,color:'#A51D4F'}}>{error}</Text>}
           {requests.map(({member,id,direction})=><View key={id} style={[styles.contact,{height:'auto',minHeight:61,paddingVertical:8,flexWrap:'wrap'}]}>
-            <Pressable onPress={()=>profile(member)} accessibilityRole="button" accessibilityLabel={'Voir le profil de '+member.displayName} style={{flex:1,flexDirection:'row',alignItems:'center',gap:11,minWidth:100}}>
-              {avatar(member)}<View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:'600'}}>{member.displayName}</Text><Text style={{fontSize:11,color:theme.muted}}>{direction==='incoming'?'Demande reçue':'Demande envoyée'}</Text></View>
-            </Pressable>
+            <MemberProfileLink handle={member.handle} name={member.displayName} style={{flex:1,flexDirection:'row',alignItems:'center',gap:11,minWidth:100}}>
+              <MemberAvatar uri={member.avatarUrl} size={32}/><View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:'600'}}>{member.displayName}</Text><Text style={{fontSize:11,color:theme.muted}}>{direction==='incoming'?'Demande reçue':'Demande envoyée'}</Text></View>
+            </MemberProfileLink>
             {direction==='incoming'?<><Pressable disabled={busy} onPress={()=>decide(id,'accept')} accessibilityRole="button" style={{padding:8}}><Text style={{color:theme.accent,fontWeight:'600'}}>Accepter</Text></Pressable><Pressable disabled={busy} onPress={()=>decide(id,'decline')} accessibilityRole="button" style={{padding:8}}><Text style={{color:theme.muted}}>Refuser</Text></Pressable></>:null}
           </View>)}
           {contacts.map(({member})=><View key={member.id} style={[styles.contact,{borderBottomWidth:1,borderColor:theme.border}]}>
-            <Pressable disabled={busy} onPress={()=>startChat(member)} accessibilityRole="button" accessibilityLabel={'Écrire à '+member.displayName} style={{flex:1,flexDirection:'row',alignItems:'center',gap:11,minHeight:44}}>
-              {avatar(member)}<View style={{flex:1}}><Text style={{fontWeight:'600',color:theme.foreground}}>{member.displayName}</Text></View><Ionicons name="chatbubble-outline" color={theme.accent} size={21}/>
+            <MemberProfileLink handle={member.handle} name={member.displayName} style={{flex:1,flexDirection:'row',alignItems:'center',gap:11,minHeight:44}}>
+              <MemberAvatar uri={member.avatarUrl} size={32}/><View style={{flex:1}}><Text style={{fontWeight:'600',color:theme.foreground}}>{member.displayName}</Text></View>
+            </MemberProfileLink>
+            <Pressable disabled={busy} onPress={()=>startChat(member)} accessibilityRole="button" accessibilityLabel={'Écrire à '+member.displayName} style={{minHeight:44,justifyContent:'center',alignItems:'center'}}>
+              <Ionicons name="chatbubble-outline" color={theme.accent} size={21}/>
             </Pressable>
-            <Pressable onPress={()=>profile(member)} accessibilityRole="button" accessibilityLabel={'Voir le profil de '+member.displayName} style={{width:40,height:44,justifyContent:'center',alignItems:'center'}}><Ionicons name="person-outline" color={theme.muted} size={18}/></Pressable>
+            <MemberProfileLink handle={member.handle} name={member.displayName} style={{width:40,height:44,justifyContent:'center',alignItems:'center'}}><Ionicons name="person-outline" color={theme.muted} size={18}/></MemberProfileLink>
           </View>)}
         </ScrollView>:null}
       </View>

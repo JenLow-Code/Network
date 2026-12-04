@@ -57,8 +57,14 @@ test('contact codes and consent: real SQLite, two accounts, privacy and cross-pr
  assert.equal((await ok('GET','/api/contacts','b')).requests[0].direction,'incoming');
  assert.equal((await ok('GET','/api/contacts','a')).items.length,0);
  assert.equal((await ok('PATCH','/api/contacts/requests/'+id,'b',{decision:'accept'})).request.status,'accepted');
- assert.equal((await ok('GET','/api/contacts','a')).items[0].member.displayName,'Bob');
- assert.equal((await ok('GET','/api/contacts','b')).items[0].member.displayName,'Alice');
+ const aContacts=await ok('GET','/api/contacts','a'),bContacts=await ok('GET','/api/contacts','b');
+ assert.equal(aContacts.viewerProfileId,'na');assert.equal(bContacts.viewerProfileId,'nb');
+ assert.equal(aContacts.items.length,1);assert.equal(bContacts.items.length,1);
+ assert.equal(aContacts.items[0].member.displayName,'Bob');
+ assert.equal(bContacts.items[0].member.displayName,'Alice');
+ assert.equal(aContacts.items[0].id,id);assert.equal(bContacts.items[0].id,id);
+ assert.equal(aContacts.items[0].status,'accepted');assert.equal(bContacts.items[0].status,'accepted');
+ assert.deepEqual((await ok('GET','/api/contacts','c')).items,[]);
  const limited=(await ok('GET','/api/users/bob','a')).profile;
  assert.equal(limited.bio,'');assert.equal(limited.avatarUrl,null);assert.equal(limited.talents.length,0);
  assert.equal((await call('GET','/api/users/bob','c')).status,404);

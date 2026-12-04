@@ -4,7 +4,7 @@ import {Ionicons} from '@expo/vector-icons';
 import {router,useFocusEffect} from 'expo-router';
 import {useApp} from '@/context/AppContext';
 import {useAppTheme} from '@/theme/AppTheme';
-import type {PersonPublication} from '@/domain/publication';
+import {isOwnTalent,type PersonPublication} from '@/domain/publication';
 import {api,ApiRequestError} from '@/lib/api/client';
 import {openDirectConversation} from '@/lib/api/directConversation';
 import {ExpandableAction} from '@/components/ui/ExpandableAction';
@@ -12,7 +12,7 @@ import {ExpandableAction} from '@/components/ui/ExpandableAction';
 type RequestState={id:string;status:'pending'|'accepted'|'declined'};
 const magenta='#CB245C';
 export function TalentActions({item}:{item:PersonPublication}){
- const theme=useAppTheme(),{contactInbox,communication}=useApp();
+ const theme=useAppTheme(),{contactInbox,communication,profileId}=useApp();
  const [mode,setMode]=useState<'collaboration'|null>(null);
  const [recommendExpanded,setRecommendExpanded]=useState(false),[recommendError,setRecommendError]=useState('');
  const [openingContact,setOpeningContact]=useState<string|null>(null);
@@ -20,7 +20,7 @@ export function TalentActions({item}:{item:PersonPublication}){
  const [request,setRequest]=useState<RequestState|null>(null);
  const [statusError,setStatusError]=useState(false);
  const lock=useRef(false);
- const valid=item.source==='api'&&/^talent-[a-f0-9-]{36}$/i.test(item.id)&&!item.isOwner;
+ const valid=item.source==='api'&&/^talent-[a-f0-9-]{36}$/i.test(item.id)&&!isOwnTalent(item,profileId);
  const path='/api/publications/'+encodeURIComponent(item.id)+'/collaboration';
  useFocusEffect(React.useCallback(()=>{
   let active=true;setStatusError(false);

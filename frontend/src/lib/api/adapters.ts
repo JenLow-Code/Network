@@ -1,3 +1,4 @@
+import type {BiblePassage} from '@/domain/bibleLibrary';
 /**
  * The single mapping point between the JenLow API contract (middleware/src/contracts/dto.ts)
  * and the existing UI types (src/domain/publication.ts). Components keep their current props;
@@ -52,6 +53,7 @@ export type ApiFeedItem = {
   songAuthor?: string | null;
   originalPublicationId?:string;
   repostedBy?:Author;
+  biblePassage?:BiblePassage;
   sourceUrl?:string|null;
   rights?:string|null;
   credits?:string|null;
@@ -83,6 +85,7 @@ const base = (item: ApiFeedItem) => ({
   id: item.id,
   author: item.author.displayName,
   authorHandle: item.author.handle,
+  authorProfileId: item.author.id,
   avatar: item.author.avatarUrl ?? undefined,
   church: item.author.church ?? undefined,
   source: 'api' as const,
@@ -155,6 +158,7 @@ export function toPublication(item: ApiFeedItem): Publication | null {
         audioUrl: item.playback?.url ?? undefined,
         songAuthor: item.songAuthor || 'Auteur non renseigné',
         originalPublicationId:item.originalPublicationId,repostedBy:item.repostedBy?{displayName:item.repostedBy.displayName,handle:item.repostedBy.handle}:undefined,
+        biblePassage:item.biblePassage,
         lyrics: item.lyrics,
         sourceUrl:item.sourceUrl??undefined,rights:item.rights??undefined,credits:item.credits??undefined,requestedTalents:item.requestedTalents,
         description: item.description ?? '',
@@ -234,6 +238,7 @@ export function profileTalentToPublication(profile: ApiProfile, t: ApiProfile['t
     title: t.name,
     author: profile.displayName,
     authorHandle: profile.handle,
+    authorProfileId: profile.id,
     isOwner: profile.isSelf,
     source: 'api',
     talents: [t.name],

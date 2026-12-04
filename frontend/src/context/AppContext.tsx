@@ -19,6 +19,7 @@ type AppState = {
   rejectedContacts: string[];
   rejectContact: (name: string) => void;
   signedIn: boolean;
+  profileId: string | null;
   email: string;
   name: string;
   bio: string;
@@ -74,7 +75,7 @@ type AppState = {
 const Context = createContext<AppState | null>(null);
 
 type Repeat='once'|'daily'|'weekly';
-type ProfileResponse={user:{email:string;displayName:string;bio?:string|null;city?:string|null;church?:string|null}};
+type ProfileResponse={user:{profileId?:string;email:string;displayName:string;bio?:string|null;city?:string|null;church?:string|null}};
 type PrayerRecord={repeat:Repeat;startDate:string|null;item:ApiFeedItem};
 const unavailable=()=>{
   const message='Cette action nécessite un service serveur qui n’est pas encore disponible.';
@@ -93,8 +94,8 @@ export function Provider({children}:{children:React.ReactNode}){
 function AccountProvider({children}:{children:React.ReactNode}){
   const {user,signOut}=useAuth();
   const email=user?.email||'';
-  const contactInbox=useContactInbox(email);
   const [profile,setProfile]=useState<ProfileResponse['user']|null>(null);
+  const contactInbox=useContactInbox(profile?.profileId||null);
   const communication=useCommunication(email,!!profile);
   const profileWrites=useRef<Promise<unknown>>(Promise.resolve());
   const [networkAvatar,setNetworkAvatar]=useState<string|null>(null);
@@ -179,7 +180,7 @@ function AccountProvider({children}:{children:React.ReactNode}){
   const value:AppState={
     contactInbox,
     communication,
-    signedIn:!!user,email,name:profile?.displayName||(typeof user?.user_metadata?.display_name==='string'?user.user_metadata.display_name:''),bio:profile?.bio||'',city:profile?.city||'',church:profile?.church||'',profileError,
+    signedIn:!!user,profileId:profile?.profileId||null,email,name:profile?.displayName||(typeof user?.user_metadata?.display_name==='string'?user.user_metadata.display_name:''),bio:profile?.bio||'',city:profile?.city||'',church:profile?.church||'',profileError,
     avatarUrl:networkAvatar||(typeof user?.user_metadata?.avatar_url==='string'&&user.user_metadata.avatar_url.trim()?user.user_metadata.avatar_url:undefined),
     avatarError,
     saveAvatar:async image=>{

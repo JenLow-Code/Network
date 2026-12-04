@@ -110,7 +110,7 @@ const checks=[
   ['Capture attribution uses a linked member identity',
     capture.includes('<MusicMemberLink person={editor}')&&shared.includes('editedByHandle:p.proposer?.handle')],
   ['Ma musique cassette and Infos navigate to the published music detail',
-    home.includes("pathname:'/music/[id]'")&&home.includes('onPress={()=>openPublished(song.id)}')&&home.includes('onLearnMore={()=>openPublished(song.id)}')&&home.includes("mode:'upload'")&&!home.includes("publish:'1'")&&home.includes("mode:'link'")&&!home.includes('<MusicListeningDetail')],
+    home.includes("pathname:'/music/[id]'")&&home.includes('onPress={()=>openPublished(song.id)}')&&home.includes('onLearnMore={()=>openPublished(song.id)}')&&home.includes("mode:'upload',publish:'1'")&&home.includes('<MusicAlbumsSection/>')&&!home.includes('<MusicListeningDetail')],
   ['Dedicated page renders the compact player with Discovery author header',
     listenPage.includes('<DetailAuthorHeader item={song}')&&
     listenPage.includes('<MusicListeningDetail song={song}')&&

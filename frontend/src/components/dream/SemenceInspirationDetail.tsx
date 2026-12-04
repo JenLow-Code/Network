@@ -12,6 +12,9 @@ import { SemenceDocumentPreview } from './SemenceDocumentPreview';
 import type { DreamBlock } from '@/domain/dreamWorkspace';
 import { tileSizeOf, type TileSize } from '@/domain/inspirationLayout';
 import RichInspirationNote from './RichInspirationNote';
+import {SemenceMediaPlayer} from './SemenceMediaPlayer';
+import {isStoredSemenceMedia} from '@/domain/semenceMedia';
+import {PAGE_TITLE_FONT_SIZE,PAGE_TITLE_LINE_HEIGHT} from '@/theme/workspaceLayout';
 
 const brown='#B88962';
 const isImage=(b:DreamBlock)=>['image','gallery'].includes(b.kind)
@@ -22,8 +25,8 @@ const kindName=(b:DreamBlock):string=>
   b.kind==='image'?'Photo':b.kind==='document'?'Document':
   b.kind==='poem'?'Poème / texte court':b.kind==='note'?'Note':'Inspiration';
 
-export default function SemenceInspirationDetail({block,initialMenu,editable,onClose,onEdit,onDelete,onShare,onResize}:{
- block:DreamBlock;initialMenu:boolean;editable:boolean;
+export default function SemenceInspirationDetail({block,initialMenu,editable,onClose,onEdit,onDelete,onShare,onResize,shareId}:{
+ block:DreamBlock;initialMenu:boolean;editable:boolean;shareId?:string;
  onClose:()=>void;onEdit:()=>void;onDelete:()=>void;onShare:()=>void;
  onResize?:(size:TileSize)=>void;
 }){
@@ -67,7 +70,7 @@ export default function SemenceInspirationDetail({block,initialMenu,editable,onC
        borderTopLeftRadius:22,borderTopRightRadius:22,
        backgroundColor:theme.background,gap:14}}>
        <View style={{flexDirection:'row',alignItems:'center',gap:9}}>
-         <Text numberOfLines={2} style={{fontSize:23,fontFamily:'serif',
+         <Text numberOfLines={2} style={{fontSize:PAGE_TITLE_FONT_SIZE,lineHeight:PAGE_TITLE_LINE_HEIGHT,fontWeight:'700',letterSpacing:-0.35,
            color:theme.foreground,flex:1}}>
            {block.kind==='quote'?'Citation':block.title||kindName(block)}
          </Text>
@@ -175,7 +178,7 @@ export default function SemenceInspirationDetail({block,initialMenu,editable,onC
                Ouvrir la publication
              </Text>
            </Pressable>
-         </>:['link','bookmark','embed'].includes(block.kind)?<SemenceLinkPreview block={block}/>:block.kind==='document'||block.kind==='pdf'?<SemenceDocumentPreview block={block}/>:<>
+         </>:['link','bookmark','embed'].includes(block.kind)?<SemenceLinkPreview block={block}/>:block.kind==='document'||block.kind==='pdf'?<SemenceDocumentPreview block={block}/>:isStoredSemenceMedia(block.content)?<SemenceMediaPlayer key={block.content} reference={block.content} kind={block.kind} shareId={shareId} title={block.title}/>:<>
            <Text selectable style={{fontSize:16,lineHeight:26,
              color:theme.foreground}}>{block.content}</Text>
            {hasSource?<Pressable onPress={openSource} accessibilityRole="button"
