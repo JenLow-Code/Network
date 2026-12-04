@@ -236,7 +236,7 @@ export async function handleContacts(request:Request,db:ProfileDatabase,security
   if(path==='/api/contacts'&&method==='GET'){
     const rows=await db.prepare("SELECT "+peerColumns+",c.id AS relation_id,c.status,c.requested_by FROM net_contacts c JOIN net_identity_profiles n ON n.id=CASE WHEN c.profile_a=? THEN c.profile_b ELSE c.profile_a END "+peerJoin+" WHERE (c.profile_a=? OR c.profile_b=?) AND "+activeNetwork+" AND c.status IN ('accepted','pending') ORDER BY c.updated_at DESC LIMIT 200").bind(id,id,id).all<ContactPeer&{relation_id:string;status:string;requested_by:string}>();
     const items=rows.results.map(r=>({id:r.relation_id,member:contactPeer(r),status:r.status,direction:r.requested_by===id?'outgoing':'incoming'}));
-    return Response.json({viewerProfileId:id,items:items.filter(x=>x.status==='accepted'),requests:items.filter(x=>x.status==='pending')});
+    return Response.json({viewerProfileId:id,requestId,items:items.filter(x=>x.status==='accepted'),requests:items.filter(x=>x.status==='pending')});
   }
   if(path==='/api/contacts/requests'){
     const body=await readJson(request,512) as {code?:unknown};
