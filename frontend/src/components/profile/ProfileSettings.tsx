@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import {api} from '@/lib/api/client';
 import {personalFeatures,selectShortcut,mobileShortcut,notificationCategories,defaultShortcuts} from '@/domain/personalShortcuts';
+import {MessageIcon} from '@/icons/MessageIcon';
 import { useApp } from '@/context/AppContext';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useLocale, Language, LANGUAGE_KEY } from '@/i18n/locale';
@@ -68,7 +69,7 @@ export function Settings({onMusicLayoutChange}: {onMusicLayoutChange?:(value:Mus
               return <Pressable key={feature.id} accessibilityRole="radio" accessibilityState={{checked:selected,disabled:communication.saving||!communication.preferences}}
                 disabled={communication.saving||!communication.preferences} onPress={()=>void communication.savePreferences({shortcuts:selectShortcut(communication.shortcuts,0,feature.id)})}
                 style={{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:11,paddingVertical:9,minHeight:38,borderRadius:8,borderWidth:1,borderColor:selected?'#CB245C':border,backgroundColor:selected?(dark?'#422736':'#F9EBF0'):surface}}>
-                <Ionicons name={feature.icon} size={16} color={selected?'#CB245C':muted}/><Text style={{color:selected?'#CB245C':foreground,fontSize:12,fontWeight:selected?'700':'400'}}>{feature.title}</Text>
+                {feature.id==='messages'?<MessageIcon size={16} color={selected?'#CB245C':muted}/>:<Ionicons name={feature.icon} size={16} color={selected?'#CB245C':muted}/>}<Text style={{color:selected?'#CB245C':foreground,fontSize:12,fontWeight:selected?'700':'400'}}>{feature.title}</Text>
               </Pressable>;
             })}
           </View>
