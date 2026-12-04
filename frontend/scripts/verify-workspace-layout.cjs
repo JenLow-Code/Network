@@ -628,6 +628,11 @@ shortcutAssert.ok(read('src/lib/api/hooks.ts').includes('params.includeMine ? it
 shortcutAssert.ok(read('src/components/talent/TalentActions.tsx').includes('!isOwnTalent(item,profileId)'));
 shortcutAssert.ok(read('src/components/detail/DetailLayout.tsx').includes("paddingHorizontal: item.type === 'talent' ? 0 : isFloraison"));
 shortcutAssert.ok(read('app/person/[name].tsx').includes('<EditorialInline bottomSpace={7} flushEdges>'));
+const talentDetailSource=read('app/person/[name].tsx');
+shortcutAssert.ok(!talentDetailSource.includes("'RECHERCHE · '")&&!talentDetailSource.includes("'MON TALENT'"));
+shortcutAssert.ok(talentDetailSource.includes("person.description.trim()")&&talentDetailSource.includes('title="Ce que je recherche"'));
+shortcutAssert.ok(read('src/context/AppContext.tsx').includes('useContactInbox(profile?.profileId||null)'));
+shortcutAssert.ok(read('src/lib/api/useContactInbox.ts').includes('r.viewerProfileId!==profileId'));
 if(!directOpener.includes("'/api/conversations',{auth:'required',method:'POST',body:{handle}}")||!contactSheet.includes('openDirectConversation(member.handle)')||!contactSheet.includes("accessibilityLabel={'Écrire à '+member.displayName}")||!publicProfile.includes('openDirectConversation(profile.handle)')||!publicProfile.includes('disabled={!personalConnection||busy}')||!chatScreen.includes('!direct&&contextId&&contextTitle')||!chatScreen.includes('!available||!messageBody||messageBody.length>4000')||!discoverScreen.includes('useDiscovery({q:query.trim()})')||!personalSettings.includes('changePrivacy({discoverable:!privacy.discoverable})')){console.error('Direct chat or real talent Discovery regression.');process.exitCode=1;}
 
 // Translation direction is explicit, never inferred from fluency or a country.
