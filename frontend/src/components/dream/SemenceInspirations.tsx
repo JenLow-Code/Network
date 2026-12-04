@@ -756,7 +756,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
                 style={{fontSize:12,color:'#BD3858',lineHeight:18}}>{message}</Text>:null}
               {editable?<View style={{gap:10,marginTop:5}}>
                 <Pressable accessibilityRole="button" onPress={()=>void save()} disabled={savingMedia}
-                  style={{backgroundColor:theme.foreground,opacity:savingMedia?.6:1,
+                  style={{backgroundColor:theme.foreground,opacity:savingMedia ? .6 : 1,
                     paddingVertical:14,borderRadius:11,alignItems:'center'}}>
                   <Text style={{fontWeight:'700',color:theme.background,fontSize:14}}>
                     {savingMedia?'Enregistrement…':'Enregistrer'}

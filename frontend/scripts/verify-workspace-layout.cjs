@@ -689,3 +689,12 @@ shortcutAssert.ok(newAspirationForm.includes('createPersisted({')&&newAspiration
 const aspirationField=read('src/components/dream/DreamPhaseLayout.tsx').split('export function DreamPhaseField(')[1];
 shortcutAssert.ok(aspirationField.indexOf('{labelNotice?')<aspirationField.indexOf('<TextInput'));
 shortcutAssert.ok(aspirationField.includes("theme.dark?'#FF98AD':'#B24753'")&&aspirationField.includes("flexWrap:'wrap'"));
+
+// Semence media stays original-sized; the modal uses the standard title typography.
+const semenceEditor=read('src/components/dream/SemenceInspirations.tsx');
+shortcutAssert.ok(!semenceEditor.includes('pickFlowerMedia('));
+shortcutAssert.ok(semenceEditor.includes('saveMediaBlock(dream.id,saved,pendingMedia)'));
+shortcutAssert.ok(semenceEditor.includes("fontSize:PAGE_TITLE_FONT_SIZE,lineHeight:PAGE_TITLE_LINE_HEIGHT,fontWeight:'700'"));
+const semenceMediaSource=read('src/domain/semenceMedia.ts');
+shortcutAssert.ok(semenceMediaSource.includes('body:file,contentType:mime'));
+shortcutAssert.ok(!semenceMediaSource.includes('readAsDataURL')&&!semenceMediaSource.includes('canvas'));

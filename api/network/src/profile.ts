@@ -336,11 +336,11 @@ export async function handleTalentDiscovery(request:Request,db:ProfileDatabase,s
 
 
 type PubKind='bible'|'music'|'dream'|'semence';
-type PubRecord={id:string;owner_profile_id:string;kind:PubKind;visibility:string;title:string;payload:string;created_at:string;handle:string;display_name:string;image:string|null;church_name:string|null;show_church:number;profile_visibility:string;audio_object_key:string|null;audio_mime:string|null};
+type PubRecord={id:string;owner_profile_id:string;source_key:string|null;kind:PubKind;visibility:string;title:string;payload:string;created_at:string;handle:string;display_name:string;image:string|null;church_name:string|null;show_church:number;profile_visibility:string;audio_object_key:string|null;audio_mime:string|null};
 type JsonObject=Record<string,unknown>;
 type PublicationBucket=MediaBucket;
 const pubJoin=" FROM net_publications s JOIN net_identity_profiles n ON n.id=s.owner_profile_id "+peerJoin+" WHERE "+activeNetwork;
-const pubSelect="SELECT s.id,s.owner_profile_id,s.kind,s.visibility,s.title,s.payload,s.created_at,s.audio_object_key,s.audio_mime,n.handle,n.display_name,a.image,n.church_name,n.show_church,n.profile_visibility";
+const pubSelect="SELECT s.id,s.owner_profile_id,s.source_key,s.kind,s.visibility,s.title,s.payload,s.created_at,s.audio_object_key,s.audio_mime,n.handle,n.display_name,a.image,n.church_name,n.show_church,n.profile_visibility";
 const acceptedCircle="EXISTS(SELECT 1 FROM net_contacts c WHERE c.status='accepted' AND ((c.profile_a=n.id AND c.profile_b=?) OR (c.profile_b=n.id AND c.profile_a=?)))";
 const pubAccess=" AND (s.owner_profile_id=? OR (n.profile_visibility IN ('public','members') AND (s.visibility IN ('public','members') OR (s.visibility='friends' AND "+acceptedCircle+"))))";
 const uuid="[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
@@ -604,7 +604,7 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
      }
     }
     if(!allowed)throw error(404,'aspiration_media_not_found');
-    return readStoredMedia(bucket,mediaKey(id,asset));
+    return await readStoredMedia(bucket,mediaKey(id,asset));
    }
    if(method!=='POST')throw error(405,'method_not_allowed');
    if(!row)throw error(404,'aspiration_not_found');

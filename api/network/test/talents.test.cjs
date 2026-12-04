@@ -29,7 +29,13 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
   const u=token==='Bearer b'?'b':'a';
   return Response.json({user:{id:u,profile_id:'n'+u,product:token==='Bearer tools'?'tools':'network',account_status:'active',email:u+'@example.test'}});
  }};
- const env={PROFILE_DB:db,SECURITY:security,ALLOWED_ORIGIN:'https://network.jenlow.net'};
+ const objects=new Map();
+ const bucket={
+  async put(key,body,options){const bytes=await new Response(body).arrayBuffer();objects.set(key,{bytes,httpMetadata:options?.httpMetadata});},
+  async get(key){const item=objects.get(key);return item?{body:new Blob([item.bytes]).stream(),size:item.bytes.byteLength,httpMetadata:item.httpMetadata}:null;},
+  async delete(key){objects.delete(key);}
+ };
+ const env={PROFILE_DB:db,SECURITY:security,ALLOWED_ORIGIN:'https://network.jenlow.net',MUSIC_MEDIA:bucket};
  const call=(method,path,token='a',body)=>handle(new Request('https://api-network.jenlow.net'+path,{method,headers:{...(token?{authorization:'Bearer '+token}:{}),origin:'https://network.jenlow.net','x-user-id':'b',...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})}),env);
  const payload={level:3,description:'Piano jazz',canTeach:true,wantsToLearn:false,wantsTandem:true};
  assert.equal((await call('GET','/api/me/talents',null)).status,401);
@@ -117,6 +123,47 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await call('GET','/api/aspirations/'+coverSeed.dream.id,'b')).status,404);
  assert.equal((await call('POST','/api/aspirations','a',{title:'Too large',summary:'',image:cover+'AAAAAAAA',needs:[]})).status,400);
  await response('DELETE','/api/aspirations/'+coverSeed.dream.id,'a',{revision:coverSeed.revision});
+ // Original-sized audio/video is streamed to storage; only a reference enters SQLite.
+ const mediaDream=await response('POST','/api/aspirations','a',{title:'Media aspiration',summary:'',image:'',needs:[]},201);
+ const mediaPath='/api/aspirations/'+mediaDream.dream.id+'/media';
+ const audioBytes=Buffer.alloc(3*1024*1024,73);
+ const mediaBlock={id:'original-audio',kind:'audio',title:'Original.wav',content:'',size:'small',tone:'clear'};
+ const uploadMedia=(token,revision,block=mediaBlock,type='audio/wav',length=audioBytes.length)=>handle(new Request('https://api-network.jenlow.net'+mediaPath+'?'+new URLSearchParams({revision:String(revision),block:JSON.stringify(block)}),{method:'POST',headers:{...(token?{authorization:'Bearer '+token}:{}),'content-type':type,'content-length':String(length)},body:audioBytes}),env);
+ assert.equal((await uploadMedia(null,1)).status,401);
+ assert.equal((await uploadMedia('b',1)).status,404);
+ assert.equal((await uploadMedia('a',1,mediaBlock,'text/html')).status,415);
+ assert.equal((await uploadMedia('a',1,mediaBlock,'audio/wav',100000001)).status,413);
+ assert.equal(objects.size,0);
+ const uploaded=await uploadMedia('a',1);assert.equal(uploaded.status,201,await uploaded.clone().text());
+ const uploadedDream=await uploaded.json();assert.equal(uploadedDream.revision,2);
+ const storedBlock=uploadedDream.dream.blocks[0];assert.match(storedBlock.content,/^aspiration-media:/);
+ assert.ok(JSON.stringify(uploadedDream.dream).length<5000);
+ const mediaRead=mediaPath+'/'+storedBlock.content.split(':').at(-1);
+ assert.equal((await call('GET',mediaRead,'b')).status,404);
+ const original=await call('GET',mediaRead,'a');assert.equal(original.status,200);assert.equal(original.headers.get('content-type'),'audio/wav');
+ assert.deepEqual(Buffer.from(await original.arrayBuffer()),audioBytes);
+ assert.equal((await uploadMedia('a',1)).status,409);
+ // Invalid cross-aspiration references cannot be attached through an ordinary update.
+ const other=await response('POST','/api/aspirations','b',{title:'Other aspiration',summary:'',image:'',needs:[]},201);
+ assert.equal((await call('PATCH','/api/aspirations/'+other.dream.id,'b',{revision:1,dream:{...other.dream,blocks:[storedBlock]}})).status,400);
+ await response('DELETE','/api/aspirations/'+other.dream.id,'b',{revision:1});
+ const shareBody={sourceLocalId:mediaDream.dream.id,title:mediaDream.dream.title,summary:'',blocks:[storedBlock]};
+ const privateMediaShare=await response('POST','/api/semence-shares','a',{...shareBody,visibility:'friends'},201);
+ assert.equal((await call('GET',mediaRead+'?share='+privateMediaShare.item.id,'b')).status,404);
+ const publicMediaShare=await response('POST','/api/semence-shares','a',{...shareBody,visibility:'public'},201);
+ const sharedAudio=await call('GET',mediaRead+'?share='+publicMediaShare.item.id,'b');
+ assert.equal(sharedAudio.status,200);assert.deepEqual(Buffer.from(await sharedAudio.arrayBuffer()),audioBytes);
+ const video=await uploadMedia('a',2,{...mediaBlock,id:'original-video',kind:'video',title:'Original.mp4'},'video/mp4');
+ assert.equal(video.status,201,await video.clone().text());
+ const videoDream=await video.json();assert.equal(videoDream.dream.blocks.length,2);
+ const videoRead=mediaPath+'/'+videoDream.dream.blocks[1].content.split(':').at(-1);
+ const videoResult=await call('GET',videoRead,'a');assert.equal(videoResult.headers.get('content-type'),'video/mp4');assert.deepEqual(Buffer.from(await videoResult.arrayBuffer()),audioBytes);
+ const failedWriteCount=objects.size;failAspirationWrite=true;
+ assert.equal((await uploadMedia('a',3,{...mediaBlock,id:'failed-file'})).status,503);
+ failAspirationWrite=false;assert.equal(objects.size,failedWriteCount);
+ await response('DELETE','/api/aspirations/'+mediaDream.dream.id,'a',{revision:3});
+ assert.equal((await call('GET',mediaRead,'a')).status,404);
+ assert.equal((await call('GET',mediaRead+'?share='+publicMediaShare.item.id,'b')).status,404);
  const seeded=await response('POST','/api/aspirations','a',{title:'A real aspiration',summary:'Public purpose',image:'',needs:[]},201);
  const draftId=seeded.dream.id,publicId='dream-'+draftId.slice(11);
  assert.equal((await call('GET','/api/aspirations/'+draftId,'b')).status,404);
