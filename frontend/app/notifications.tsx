@@ -1,5 +1,5 @@
 import React,{useCallback,useRef,useState} from 'react';
-import {ActivityIndicator,Image,Pressable,ScrollView,Text,View,useWindowDimensions} from 'react-native';
+import {ActivityIndicator,Pressable,ScrollView,Text,View,useWindowDimensions} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {Ionicons} from '@expo/vector-icons';
 import {router,useFocusEffect} from 'expo-router';
@@ -62,7 +62,7 @@ export default function Notifications(){
          {newDay?<Text accessibilityRole="header" style={{fontSize:12,fontWeight:'600',color:theme.muted,marginTop:16}}>{day}</Text>:null}
          <View style={{flexDirection:'row',alignItems:'flex-start',gap:12,paddingVertical:12}}>
            <MemberProfileLink handle={n.actor?.handle} name={n.actor?.name||n.title} onFallback={()=>void act(n)} disabled={!!busy} style={{width:42,height:42,borderRadius:21,backgroundColor:theme.surface,alignItems:'center',justifyContent:'center'}}>
-             {n.actor?.handle||n.actor?.avatarUrl?<MemberAvatar uri={n.actor.avatarUrl} size={42}/>:<Ionicons name={n.category==='contacts'?'person-add-outline':n.category==='agenda'?'calendar-outline':'notifications-outline'} size={21} color={theme.accent}/>}
+             {n.actor?.handle||n.actor?.avatarUrl?<MemberAvatar uri={n.actor?.avatarUrl} size={42}/>:<Ionicons name={n.category==='contacts'?'person-add-outline':n.category==='agenda'?'calendar-outline':'notifications-outline'} size={21} color={theme.accent}/>}
            </MemberProfileLink>
            <View style={{flex:1,gap:7}}>
              <View style={{flexDirection:'row',alignItems:'center',gap:7,flexWrap:'wrap'}}>
