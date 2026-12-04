@@ -94,8 +94,8 @@ export function Provider({children}:{children:React.ReactNode}){
 function AccountProvider({children}:{children:React.ReactNode}){
   const {user,signOut}=useAuth();
   const email=user?.email||'';
-  const contactInbox=useContactInbox(email);
   const [profile,setProfile]=useState<ProfileResponse['user']|null>(null);
+  const contactInbox=useContactInbox(profile?.profileId||null);
   const communication=useCommunication(email,!!profile);
   const profileWrites=useRef<Promise<unknown>>(Promise.resolve());
   const [networkAvatar,setNetworkAvatar]=useState<string|null>(null);
