@@ -121,12 +121,11 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
       </Pressable>
       <View style={{flex:1}}>
         <Text style={{fontWeight:'700',fontSize:PAGE_TITLE_FONT_SIZE,lineHeight:PAGE_TITLE_LINE_HEIGHT,color:theme.foreground}}>{title}</Text>
-        <Text style={{color:theme.muted,fontSize:11}}>Conversation entre membres autorisés</Text>
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Actualiser la discussion"
+      {!direct?<Pressable accessibilityRole="button" accessibilityLabel="Actualiser la discussion"
         onPress={()=>{void reload().catch(e=>setError(e instanceof Error?e.message:'Chargement impossible.'));}}>
         <Ionicons name="refresh-outline" size={20} color={theme.foreground}/>
-      </Pressable>
+      </Pressable>:null}
       <TopActions />
     </View>
     <ScrollView ref={scroll} onContentSizeChange={()=>scroll.current?.scrollToEnd({animated:false})} style={{flex:1}} contentContainerStyle={{...workspaceCanvas(width),paddingTop:16,paddingBottom:30,gap:10}}>
@@ -175,8 +174,7 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
       </Pressable>
     </View>:null}
     {recommendationId?<View style={{...workspaceCanvas(width),paddingTop:10,paddingBottom:4}}><TalentRecommendationCard id={recommendationId} onRemove={busy?undefined:()=>setRecommendationId('')}/></View>:null}
-    <View style={{...workspaceCanvas(width),paddingVertical:12,gap:8,flexDirection:'row',alignItems:'center',
-      borderTopWidth:1,borderColor:theme.border}}>
+    <View style={{...workspaceCanvas(width),paddingVertical:12,gap:8,flexDirection:'row',alignItems:'center'}}>
       <TextInput value={input} onChangeText={setInput} editable={available&&!busy}
         maxLength={recommendationId?talentRecommendationNoteLimit(recommendationId):4000} placeholder={recommendationId?'Ajouter un message…':'Écrire un message…'} style={{flex:1,borderRadius:10,
           padding:12,backgroundColor:theme.surface,color:theme.foreground}}/>
