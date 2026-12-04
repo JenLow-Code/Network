@@ -497,7 +497,8 @@ if(contactSheet.includes('/api/contacts/lookup')||
    !contactSheet.includes("body:{code}")||
    !contactSheet.includes("decide(id,'accept')")||
    !contactSheet.includes("decide(id,'decline')")||
-   !contactSheet.includes("pathname:'/member/[name]'")||
+   !contactSheet.includes('MemberProfileLink handle={member.handle}')||
+   !read('src/components/profile/MemberProfileLink.tsx').includes("pathname:'/member/[name]'")||
    publicProfile.includes("contactAction('contact')")||
    !publicProfileHook.includes("setProfile(projected);setState('ready')")||
    !publicProfile.includes('Publications indisponibles pour le moment.')){
@@ -517,7 +518,8 @@ if(!contactSheet.includes('name="refresh-outline"')||
    !contactSheet.includes("notice!=='Demande envoyée.'")||
    !contactSheet.includes("setTimeout(()=>{setAdd(false);setNotice('');},2200)")||
    !contactSheet.includes('return()=>clearTimeout(timeout)')||
-   !contactSheet.includes("accessibilityLabel={'Voir le profil de '+member.displayName}")||
+   !read('src/components/profile/MemberProfileLink.tsx').includes("'Voir le profil de '+name")||
+   !contactSheet.includes('<MemberAvatar uri={member.avatarUrl}')||
    !contactInbox.includes("'/api/contacts',{auth:'required',signal:abort.signal}")||
    !contactInbox.includes("x.direction==='incoming'&&x.status==='pending'")||
    !contactInbox.includes('clearInterval(timer)')||
