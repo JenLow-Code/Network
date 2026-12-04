@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { handwritingFontMap } from '@/theme/handwriting';
 import { Provider } from '@/context/AppContext';
+import { AndroidPushProvider } from '@/components/notifications/AndroidPushProvider';
 import { DreamProvider, useDreams } from '@/domain/dreamRepository';
 import { MusicWorkspaceProvider } from '@/domain/musicWorkspace';
 import { SharedMusicNavigationProvider } from '@/domain/sharedMusicNavigation';
@@ -231,7 +232,7 @@ export default function Layout() {
           <Provider>
             <DreamProvider>
               <MusicWorkspaceProvider>
-                <SharedMusicNavigationProvider><ThemedStack /></SharedMusicNavigationProvider>
+                <SharedMusicNavigationProvider><AndroidPushProvider><ThemedStack /></AndroidPushProvider></SharedMusicNavigationProvider>
               </MusicWorkspaceProvider>
             </DreamProvider>
           </Provider>

@@ -7,6 +7,7 @@ import {api} from '@/lib/api/client';
 import {personalFeatures,selectShortcut,mobileShortcut,notificationCategories,defaultShortcuts} from '@/domain/personalShortcuts';
 import {MessageIcon} from '@/icons/MessageIcon';
 import { useApp } from '@/context/AppContext';
+import { useAndroidPush } from '@/components/notifications/pushContext';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useLocale, Language, LANGUAGE_KEY } from '@/i18n/locale';
 import { readMusicLibraryLayout, writeMusicLibraryLayout, type MusicLibraryLayout } from '@/domain/musicLibraryPreferences';
@@ -19,6 +20,7 @@ const choices: { id: Language; label: string }[] = [
 export function Settings({onMusicLayoutChange}: {onMusicLayoutChange?:(value:MusicLibraryLayout)=>void}) {
   const { language, setLanguage, t, tr } = useLocale();
   const { logout, email, communication } = useApp();
+  const push=useAndroidPush();
   type Privacy={profileVisibility:'private'|'members'|'public';showChurch:boolean;discoverable:boolean};
   const [privacy,setPrivacy]=useState<Privacy|null>(null);
   const [privacyBusy,setPrivacyBusy]=useState(false),[privacyError,setPrivacyError]=useState('');
@@ -87,7 +89,15 @@ export function Settings({onMusicLayoutChange}: {onMusicLayoutChange?:(value:Mus
             <Text style={{flex:1,fontSize:13,color:foreground}}>{category.label}</Text><Ionicons name={communication.preferences!.alerts[category.id]?'toggle':'toggle-outline'} size={26} color={communication.preferences!.alerts[category.id]?'#CB245C':muted}/>
           </Pressable>)}
         </View>:null}
-        <Text style={{fontSize:11,color:muted,marginTop:8,marginBottom:25}}>Les préférences sont enregistrées pour les futures alertes push. Le fil reste disponible.</Text>
+        {push.available?<View style={{marginTop:10,marginBottom:25}}>
+          <Pressable disabled={push.busy} accessibilityRole="switch" accessibilityState={{checked:push.enabled,disabled:push.busy}}
+            onPress={()=>void push.setEnabled(!push.enabled)}
+            style={{padding:12,borderWidth:1,borderColor:border,borderRadius:10,flexDirection:'row',alignItems:'center',gap:8}}>
+            <Text style={{flex:1,fontSize:13,color:foreground}}>Notifications sur cet appareil</Text>
+            <Ionicons name={push.enabled?'toggle':'toggle-outline'} size={26} color={push.enabled?'#CB245C':muted}/>
+          </Pressable>
+          {!!push.error&&<Text accessibilityRole="alert" style={{fontSize:12,color:'#CB245C',marginTop:6}}>{push.error}</Text>}
+        </View>:<Text style={{fontSize:11,color:muted,marginTop:8,marginBottom:25}}>Les préférences sont enregistrées pour les futures alertes push. Le fil reste disponible.</Text>}
         <Text style={{ color:foreground, fontSize: 16, fontWeight: '700', marginBottom: 12 }}>{t('language')}</Text>
         <View
           style={{ borderWidth: 1, borderColor: border, borderRadius: 12, overflow: 'hidden' }}
