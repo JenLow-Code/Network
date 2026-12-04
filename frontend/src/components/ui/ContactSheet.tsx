@@ -20,7 +20,7 @@ import { MemberAvatar, MemberProfileLink } from '@/components/profile/MemberProf
 import { useApp } from '@/context/AppContext';
 export function ContactSheet({initiallyOpen=false}:{initiallyOpen?:boolean}) {
   const {email,contactInbox,communication}=useApp();
-  const {items:contacts,requests,state,refresh,refreshing}=contactInbox;
+  const {items:contacts,requests,state,failure,refresh,refreshing}=contactInbox;
   const {width,height:viewportHeight}=useWindowDimensions();
   const desktop=Platform.OS==='web'&&workspaceLayout(width).desktop;
   const theme=useAppTheme();
@@ -101,7 +101,7 @@ export function ContactSheet({initiallyOpen=false}:{initiallyOpen?:boolean}) {
           <Pressable onPress={()=>{setAdd(true);setNotice('');setError('');setCode('');}} accessibilityRole="button" style={[styles.contact,{height:44}]}>
             <Ionicons name="person-add-outline" size={20} color={theme.accent}/><Text style={{color:theme.accent,fontSize:13,fontWeight:'600'}}>Ajouter un contact</Text>
           </Pressable>
-          {state==='loading'?<Text style={{padding:12,color:theme.muted}}>Chargement…</Text>:state==='error'?<Text style={{padding:12,color:theme.muted}}>Contacts indisponibles.</Text>:null}
+          {state==='loading'?<Text style={{padding:12,color:theme.muted}}>Chargement…</Text>:state==='error'?<Text accessibilityRole="alert" selectable style={{padding:12,color:theme.muted}}>Contacts indisponibles.{failure?' '+failure.code+(failure.status?' (HTTP '+failure.status+')':'')+(failure.requestId?' · '+failure.requestId:''):''}</Text>:null}
           {!!error&&!add&&<Text accessibilityRole="alert" style={{padding:12,color:'#A51D4F'}}>{error}</Text>}
           {requests.map(({member,id,direction})=><View key={id} style={[styles.contact,{height:'auto',minHeight:61,paddingVertical:8,flexWrap:'wrap'}]}>
             <MemberProfileLink handle={member.handle} name={member.displayName} style={{flex:1,flexDirection:'row',alignItems:'center',gap:11,minWidth:100}}>
