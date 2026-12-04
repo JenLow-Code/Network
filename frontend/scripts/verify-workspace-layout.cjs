@@ -616,6 +616,18 @@ shortcutAssert.ok(discoverScreen.includes("filter === 'Tout' ||"));
 shortcutAssert.ok(discoverScreen.includes("filter !== 'Pour moi' && visibleItems.length === 0"));
 shortcutAssert.ok(discoverScreen.includes("filter === 'Talents' && visibleItems.length === 0"));
 shortcutAssert.ok(!discoverScreen.includes('const personPublications ='));
+// Ownership must be based on stable Network identity, never a display name.
+const ownershipModule={exports:{}};
+new Function('module','exports',shortcutTS.transpileModule(read('src/domain/publication.ts'),{compilerOptions:{module:shortcutTS.ModuleKind.CommonJS}}).outputText)(ownershipModule,ownershipModule.exports);
+const {isOwnTalent}=ownershipModule.exports;
+shortcutAssert.equal(isOwnTalent({type:'talent',isOwner:true,authorProfileId:'other'},null),true);
+shortcutAssert.equal(isOwnTalent({type:'talent',isOwner:false,authorProfileId:'self'},'self'),true);
+shortcutAssert.equal(isOwnTalent({type:'talent',isOwner:false,authorProfileId:'other'},'self'),false);
+shortcutAssert.equal(isOwnTalent({type:'music',authorProfileId:'self'},'self'),false);
+shortcutAssert.ok(read('src/lib/api/hooks.ts').includes('params.includeMine ? items : items.filter(item => !isOwnTalent(item, profileId))'));
+shortcutAssert.ok(read('src/components/talent/TalentActions.tsx').includes('!isOwnTalent(item,profileId)'));
+shortcutAssert.ok(read('src/components/detail/DetailLayout.tsx').includes("paddingHorizontal: item.type === 'talent' ? 0 : isFloraison"));
+shortcutAssert.ok(read('app/person/[name].tsx').includes('<EditorialInline bottomSpace={7} flushEdges>'));
 if(!directOpener.includes("'/api/conversations',{auth:'required',method:'POST',body:{handle}}")||!contactSheet.includes('openDirectConversation(member.handle)')||!contactSheet.includes("accessibilityLabel={'Écrire à '+member.displayName}")||!publicProfile.includes('openDirectConversation(profile.handle)')||!publicProfile.includes('disabled={!personalConnection||busy}')||!chatScreen.includes('!direct&&contextId&&contextTitle')||!chatScreen.includes('!available||!messageBody||messageBody.length>4000')||!discoverScreen.includes('useDiscovery({q:query.trim()})')||!personalSettings.includes('changePrivacy({discoverable:!privacy.discoverable})')){console.error('Direct chat or real talent Discovery regression.');process.exitCode=1;}
 
 // Translation direction is explicit, never inferred from fluency or a country.
