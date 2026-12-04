@@ -84,6 +84,7 @@ const base = (item: ApiFeedItem) => ({
   author: item.author.displayName,
   authorHandle: item.author.handle,
   authorProfileId: item.author.id,
+  isOwner: item.viewer?.isOwner === true,
   avatar: item.author.avatarUrl ?? undefined,
   church: item.author.church ?? undefined,
   source: 'api' as const,

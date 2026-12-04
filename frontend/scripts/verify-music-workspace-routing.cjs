@@ -1,7 +1,7 @@
 /**
  * Regression guard for the exact JenLow Music UX contract:
  * - Never render fabricated collaborations or sample cassettes;
- * - all Mes créations tiles open a three-tab workspace;
+ * - ordinary creations retain three tabs; private adaptation drafts open their dedicated editor;
  * - Ma musique contains actual published music.
  * Application data must originate from authenticated APIs.
  */
@@ -22,7 +22,9 @@ const audioPreview=read('src/components/music/MusicAudioPreview.tsx');
 const hooks=read('src/lib/api/hooks.ts');
 const more=read('src/components/music/MusicMoreDetails.tsx');
 const listener=read('src/components/music/MusicListeningDetail.tsx');
-const outgoing=read('src/components/music/MusicOutgoingCollabDraft.tsx');
+const outgoing=read('app/music-proposal/[id].tsx');
+const review=read('app/music-proposal-review/[id].tsx');
+const adaptation=read('src/components/music/CollaborationDraftScreen.tsx');
 const listenPage=read('app/music-listen/[id].tsx');
 const layout=read('app/_layout.tsx');
 const nav=read('src/components/navigation/Nav.tsx');
@@ -141,24 +143,19 @@ const checks=[
     !listener.includes('Continuer à découvrir')&&
     !listener.includes('related.slice(0,12).map')&&
     !listener.includes('<MusicTile')],
-  ['Right-side collaboration and encouragement controls are preserved',
-    listener.includes("button('Collaborer sur ce morceau'")&&
-    listener.includes("'Encourager l’artiste'")&&
-    listener.includes('<MusicOutgoingCollabDraft song={song}')],
-  ['Only outgoing requests are composed; no received-request inbox here',
-    outgoing.includes("'/api/music/'+encodeURIComponent(song.id)+'/proposals'")&&
-    outgoing.includes('submit:true')&&
-    outgoing.includes('Ma demande de collaboration')&&
-    !outgoing.includes('role=received')],
-  ['Unavailable or unverified composer never sends to a real artist',
-    outgoing.includes('if(!canSend)return;')&&
-    outgoing.includes('canSend=!previewOnly')&&
-    outgoing.includes('Envoi indisponible')],
-  ['Sending requires audio, validated role and description, and a confirmed response',
-    outgoing.includes("credits:[{displayName:app.name,contribution:role.trim()}]")&&
-    outgoing.includes("response.proposal?.status!=='submitted'")&&
-    outgoing.includes('mediaId||')&&
-    outgoing.includes("'/api/media/")===false],
+  ['Right-side collaboration and encouragement controls open the real draft',
+    listener.includes("button('Collaborer sur ce morceau'")&&listener.includes("'Encourager l’artiste'")&&
+    listener.includes("pathname:'/music-proposal/[id]'")&&!listener.includes('<MusicOutgoingCollabDraft')],
+  ['Drafts are persisted and reopened in the private adaptation editor',
+    outgoing.includes('store.create(')&&outgoing.includes('collaborationSourceId:song.id')&&
+    personal.includes('<CollaborationDraftScreen')&&adaptation.includes('store.flush()')],
+  ['Unavailable original and self-collaboration are blocked',
+    outgoing.includes('!song||song.isOwner||!song.audioUrl')&&review.includes("store.roles[p.id]==='owner'")],
+  ['Final review plays the exact submitted audio at the confirmed revision',
+    review.includes('renderReviewedMix(')&&review.includes('audioUrl:mix.uri')&&
+    review.includes('body:mix.blob')&&review.includes('store.confirmedRevision(project.id)!==mix.revision')],
+  ['Adaptation hides capture and collaboration navigation',
+    !adaptation.includes('MusicWorkspaceTabs')&&nav.includes('currentSong&&!currentSong.collaborationSourceId')],
   ['No extra summary panel or duplicated audio player',
     !home.includes('<MusicWaveform key={expandedSong.id}')&&
     !home.includes('borderRadius:15,backgroundColor:theme.surface,gap:14,maxWidth:780')],
@@ -166,8 +163,7 @@ const checks=[
     home.includes('onLearnMore={()=>openPublished(song.id)}')&&
     !home.includes('expandedForMe')],
   ['Real collaboration CTA opens a draft, rather than navigating into an inbox',
-    listener.includes('setComposerOpen(v=>!v)')&&
-    listener.includes('Ouvrir mon brouillon de collaboration')],
+    listener.includes("pathname:'/music-proposal/[id]'")&&outgoing.includes("pathname:'/music-workspace/[id]'")],
   ['Real cassette details retain authorized contact through the dedicated page',
     listener.includes("Contacter l’artiste")&&
     listenPage.includes("api<{conversationId:string}>('/api/conversations'")&&

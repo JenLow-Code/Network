@@ -139,7 +139,7 @@ export function PublicationPrimaryAction({ item }: { item: Publication }) {
   }
 
   if (item.type === 'music') return controls(
-    button('Collaborer sur ce morceau', () => router.push({ pathname: '/music-proposal/[id]', params: { id: item.id } })),
+    !item.isOwner&&item.audioUrl?button('Collaborer sur ce morceau', () => router.push({ pathname: '/music-proposal/[id]', params: { id: item.id } })):null,
     button('Encourager l’artiste', () => contact(undefined, false,
       'Bonjour ' + item.author + ', je voulais vous encourager pour votre morceau « ' + item.title + ' » !'), true),
   );

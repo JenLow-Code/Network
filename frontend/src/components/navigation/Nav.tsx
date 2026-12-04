@@ -130,7 +130,7 @@ export function Nav({ placement = 'page' }: { placement?: 'page' | 'desktop' | '
       icon: 'musical-note-outline' as const, title: t('music'),
       path: '/music-hub' as const,
       active: path === '/music-hub' || path.startsWith('/publish/music') ||
-        path.startsWith('/music-proposal/') || path === '/music/new' || path.startsWith('/music-workspace/') ||
+        path.startsWith('/music-proposal/') || path.startsWith('/music-proposal-review/') || path.startsWith('/music-proposal-inbox/') || path === '/music/new' || path.startsWith('/music-workspace/') ||
         path.startsWith('/music-collaboration/') || path.startsWith('/music-listen/'),
     },
     {
@@ -285,7 +285,7 @@ export function Nav({ placement = 'page' }: { placement?: 'page' | 'desktop' | '
           contentContainerStyle={{gap:4,paddingBottom:12}}>
           {mainLinks.map(item=><React.Fragment key={item.path}>
             {renderEntry(item)}
-            {item.path==='/music-hub'&&currentSong?
+            {item.path==='/music-hub'&&currentSong&&!currentSong.collaborationSourceId?
               <View style={{marginLeft:collapsed?10:35,
                 marginRight:collapsed?8:13,marginBottom:8,
                 borderLeftWidth:collapsed?0:1,

@@ -159,7 +159,7 @@ export default function MusicHub() {
       return piece;
     };
     accepted.forEach(p => ensure(p,false));
-    proposals.filter(p=>p.direction==='sent'&&p.status==='submitted'&&p.workspaceId).forEach(p=>ensure(p,true));
+    proposals.filter(p=>p.direction==='sent'&&['submitted','rejected'].includes(p.status)&&p.workspaceId).forEach(p=>ensure(p,true));
     // Received requests still refer to a song I own, but are not collaborations yet.
     proposals.filter(p => p.direction === 'received' &&
       (p.status === 'submitted' || p.status === 'draft')).forEach(p => ensure(p,true));
