@@ -82,8 +82,8 @@ export function PublicMemberProfileScreen({handle}:{handle:string}){
           <View style={{flexDirection:'row',justifyContent:'center',gap:10}}>
             {([true,false] as const).map(value=><Pressable key={String(value)} onPress={()=>setGrid(value)} accessibilityRole="button" accessibilityLabel={value?'Publications en grille':'Publications en liste'} accessibilityState={{selected:grid===value}} style={{width:44,height:40,alignItems:'center',justifyContent:'center'}}><Ionicons name={value?'grid-outline':'list-outline'} size={21} color={grid===value?'#CB245C':theme.muted}/></Pressable>)}
           </View>
-          {profile.visibility!=='private'?<SemenceSharesFeed handle={profile.handle} publicOnly={self} roundedCards onCountChange={setSemenceCount}/>:null}
-          {profile.visibility==='private'?null:remote.publicationsState==='loading'?<ActivityIndicator color={theme.muted}/>:remote.publicationsState==='error'?<Text style={{fontSize:12,color:theme.muted,textAlign:'center'}}>Publications indisponibles pour le moment.</Text>:remote.posts.length?<ProfilePublicationFeed items={remote.posts} contentWidth={width} grid={grid} roundedCards featuredId={profile.featured?.id}/>:semenceCount===0?<Text style={{fontSize:12,color:theme.muted,textAlign:'center'}}>Aucune publication pour le moment.</Text>:null}
+          {profile.visibility!=='private'?<SemenceSharesFeed handle={profile.handle} publicOnly={self} onCountChange={setSemenceCount}/>:null}
+          {profile.visibility==='private'?null:remote.publicationsState==='loading'?<ActivityIndicator color={theme.muted}/>:remote.publicationsState==='error'?<Text style={{fontSize:12,color:theme.muted,textAlign:'center'}}>Publications indisponibles pour le moment.</Text>:remote.posts.length?<ProfilePublicationFeed items={remote.posts} contentWidth={width} grid={grid} featuredId={profile.featured?.id}/>:semenceCount===0?<Text style={{fontSize:12,color:theme.muted,textAlign:'center'}}>Aucune publication pour le moment.</Text>:null}
         </View>
       </View>}
     </ScrollView>

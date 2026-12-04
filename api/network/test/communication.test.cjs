@@ -84,11 +84,20 @@ test('personal preferences, contact notification events and direct chat: actual 
  assert.equal((await ok('GET','/api/notifications','a')).unread,1);
  const received=(await ok('GET',p,'b')).items;
  assert.equal(received.length,1);assert.equal(received[0].body,'Bonjour');assert.equal(received[0].mine,false);
- assert.equal((await ok('GET',p,'a')).items[0].mine,true);
+ const senderMessagesBeforeRead=await ok('GET',p,'a');
+ assert.equal(senderMessagesBeforeRead.items[0].mine,true);
+ const senderDetailBeforeRead=await ok('GET','/api/conversations/'+cid,'a');
+ const senderListBeforeRead=await ok('GET','/api/conversations','a');
  assert.equal((await call('POST','/api/conversations/'+cid+'/read','c',{through:received[0].seq})).status,404);
  assert.equal((await call('POST','/api/conversations/'+cid+'/read','b',{through:999999})).status,404);
  await ok('POST','/api/conversations/'+cid+'/read','b',{through:received[0].seq});
  assert.equal((await ok('GET','/api/conversations','b')).unread,0);
+ // A recipient reading a message must not change any sender-visible response.
+ assert.deepEqual(await ok('GET',p,'a'),senderMessagesBeforeRead);
+ assert.deepEqual(await ok('GET','/api/conversations/'+cid,'a'),senderDetailBeforeRead);
+ assert.deepEqual(await ok('GET','/api/conversations','a'),senderListBeforeRead);
+ assert.deepEqual(Object.keys(senderMessagesBeforeRead.items[0]).sort(),['body','id','mine','sender','sentAt','seq'].sort());
+ assert.deepEqual(Object.keys(senderDetailBeforeRead.conversation.members[0]).sort(),['avatarUrl','displayName','handle','id'].sort());
  await ok('POST',p,'b',{type:'text',body:'Salut',clientMessageId:'message-1'},201);
  assert.equal((await ok('GET','/api/conversations','a')).unread,1);
  assert.equal((await ok('GET','/api/notifications','a')).unread,1);
