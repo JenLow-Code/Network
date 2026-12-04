@@ -51,11 +51,11 @@ export function DetailLayout({
   const { width: screenWidth } = useWindowDimensions();
   const ws=workspaceLayout(screenWidth);
   const visibleWidth=Math.max(0,screenWidth-(ws.desktop?236:0));
-  const width=Math.min(760,Math.max(0,visibleWidth-2*ws.gutter));
   // Related inspiration belongs to Discovery's grid language, not the
   // narrower publication reading column.
   const relatedWidth=Math.max(0,Math.min(
     ws.maxWidth??visibleWidth,visibleWidth)-ws.contentGutter-ws.gutter);
+  const width=Math.min(760,relatedWidth);
   useEffect(()=>{
     // A publication must open at its beginning, not inherit Discovery scroll.
     if(Platform.OS==='web'&&typeof window!=='undefined')window.scrollTo(0,0);
@@ -91,8 +91,8 @@ export function DetailLayout({
 
           <View style={{
             paddingTop: item.type === 'music' ? 4 : item.type === 'dream' ? 0 : 22,
-            // Match the Germination detail controls to the talent tiles/title inset.
-            paddingHorizontal: isFloraison
+            // Talent actions share the cover edges; other publication insets remain unchanged.
+            paddingHorizontal: item.type === 'talent' ? 0 : isFloraison
               ? (heroWidth < 440 ? 23 : 32) + 16
               : !isSeed ? (heroWidth < 440 ? 0 : 32) : 0,
             marginTop: 0,
