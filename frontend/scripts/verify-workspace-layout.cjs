@@ -510,6 +510,13 @@ if(contactSheet.includes('/api/contacts/lookup')||
 // pending-request count. Unrelated notification services do not gate contacts.
 const contactInbox=read('src/lib/api/useContactInbox.ts');
 const contactSpace=read('app/space.tsx');
+// The chat hit area is a sibling of the two compact member profile links.
+if(!contactSpace.includes('<Pressable onPress={openChat} accessibilityRole="button"')||
+   !contactSpace.includes("position:'absolute',top:0,right:0,bottom:0,left:0,borderRadius:10")||
+   !contactSpace.includes('onFallback={openChat} style={{alignSelf:\'flex-start\',maxWidth:\'100%\'}}')||
+   !contactSpace.includes('<View pointerEvents="box-none" style={{flex:1,minWidth:0}}>')){
+  console.error('Messages cards must open chat across the card, with compact independent profile links.');process.exitCode=1;
+}
 const contactNotifications=read('app/notifications.tsx');
 const contactTopActions=read('src/components/navigation/TopActions.tsx');
 if(!contactSheet.includes('name="refresh-outline"')||
