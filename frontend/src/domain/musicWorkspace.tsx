@@ -199,6 +199,7 @@ export type MusicProject = {
   masterUrl?: string;
   masterMediaId?: string;
   publishedId?: string;
+  collaborationSourceId?: string;
   createdAt: string;
   updatedAt: string;
   sections: MusicSection[];
@@ -219,13 +220,14 @@ export const newMusicId = () => 'music-' + Date.now().toString(36) + '-' + Math.
 export const musicStorageKey = (email: string) => 'jenlow.network.music.workspaces.v1.' + (email || 'guest').trim().toLowerCase();
 export const LYRIC_TEMPLATE = 'Couplet 1\n\nRefrain\n\nCouplet 2\n\nRefrain\n\nPont\n\nRefrain';
 
-export type NewMusicDraft = { title: string; description?: string; biblePassage?:BiblePassage; originalLanguage: string };
+export type NewMusicDraft = { title: string; description?: string; biblePassage?:BiblePassage; originalLanguage: string; collaborationSourceId?:string };
 export function makeMusicProject(draft: NewMusicDraft, email: string, name: string): MusicProject {
   const now = new Date().toISOString();
   return {
     id: newMusicId(), title: draft.title.trim(), ownerEmail: email, ownerName: name,
     description: draft.description?.trim() || '', originalLanguage: draft.originalLanguage.trim() || 'Français',
     ...(draft.biblePassage?{biblePassage:draft.biblePassage}:{}),
+    ...(draft.collaborationSourceId?{collaborationSourceId:draft.collaborationSourceId}:{}),
     instruments: [], musicStyles: [], versions: [], files: [],
     createdAt: now, updatedAt: now,
     // An idea begins without an imposed structure or invented duration.
@@ -243,6 +245,7 @@ type MusicWorkspaceStore = {
   error: string | null;
   create: (draft: NewMusicDraft) => Promise<string | null>;
   flush: () => Promise<boolean>;
+  confirmedRevision:(id:string)=>number|undefined;
   pending: boolean;
   patch: (id: string, changes: EditableProject) => void;
   remove: (id: string) => void;
@@ -353,7 +356,7 @@ function AccountMusicWorkspace({children,email,name}:{children:React.ReactNode;e
    loadingGeneration.current++;
    sync(current.current.map(x=>x.id===id?next:x));dirty.current.add(id);write();
  };
- const store:MusicWorkspaceStore={items,ready,error,pending,flush,patch,roles,refresh,
+ const store:MusicWorkspaceStore={items,ready,error,pending,flush,patch,roles,refresh,confirmedRevision:id=>revisions.current.get(id),
    create:async draft=>{
      if(!live.current||!ready||!email||!draft.title.trim())return null;
      try{

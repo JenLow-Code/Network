@@ -364,7 +364,7 @@ function projectSemence(r:PubRecord,full:boolean){
  const b=pubPayload(r);
  return {id:r.id,title:r.title,summary:b.summary,visibility:r.visibility,coverUrl:b.coverUrl||null,createdAt:r.created_at.replace(' ','T')+'Z',author:publicAuthor(r),previewImages:b.previewImages??[],...(full?{blocks:b.blocks}: {})};
 }
-const findPublication=(db:ProfileDatabase,viewer:string,id:string)=>db.prepare(pubSelect+pubJoin+pubAccess+" AND s.id=?").bind(viewer,viewer,viewer,id).first<PubRecord>();
+export const findPublication=(db:ProfileDatabase,viewer:string,id:string)=>db.prepare(pubSelect+pubJoin+pubAccess+" AND s.id=?").bind(viewer,viewer,viewer,id).first<PubRecord>();
 const ownerTalentFrom=" FROM net_profile_talents t JOIN net_identity_profiles n ON n.id=t.profile_id "+peerJoin+" WHERE "+activeNetwork+" AND t.visibility IN ('public','members')";
 async function findTalentPublication(db:ProfileDatabase,viewer:string,id:string,ownerOnly=false){
  if(!id.startsWith('talent-'))return null;
@@ -539,7 +539,7 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
     if(!/^music-[a-z0-9-]{1,80}$/.test(workspace)||!new RegExp('^'+uuid+'$').test(asset))throw error(400,'invalid_music_asset');
     const w=await db.prepare("SELECT document FROM net_music_workspaces WHERE id=? AND owner_profile_id=?").bind(workspace,viewer).first<{document:string}>();
     if(!w)throw error(404,'music_workspace_not_found');
-    const document=obj(JSON.parse(w.document));const reference='r2:'+workspace+':'+asset;
+    const document=obj(JSON.parse(w.document));if(document.collaborationSourceId)throw error(403,'music_collaboration_draft');const reference='r2:'+workspace+':'+asset;
     const file=Array.isArray(document.files)?document.files.map(obj).find(f=>f.localFileId===reference&&['audio','track'].includes(String(f.kind))):null;
     if(!file)throw error(404,'music_asset_not_found');
     const a=await db.prepare("SELECT mime_type,byte_size FROM net_music_assets WHERE id=? AND workspace_id=? AND state='ready' AND attached=1").bind(asset,workspace).first<{mime_type:string;byte_size:number}>();
@@ -820,6 +820,10 @@ export async function handleCommunication(request:Request,db:ProfileDatabase,sec
      return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:incoming?'Proposition de collaboration':confirmed?'Collaboration acceptée':'Collaboration refusée',body:incoming?actor+' souhaite collaborer avec toi'+(e.talent_name?' autour de ton talent « '+e.talent_name+' »':'')+'.':actor+(confirmed?' a accepté ta proposition de collaboration.':' a refusé ta proposition de collaboration.'),message:incoming?e.talent_message:null,talentPublicationId:e.talent_id?'talent-'+e.talent_id:null,actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:incoming&&e.talent_status==='pending',relationStatus:e.talent_status};
     }
     if(e.event_type==='talent_recommended')return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:'Talent recommandé',body:actor+' te recommande un talent.',conversationId:e.recommendation_conversation_id,actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:false};
+    if(e.event_type==='music_proposal_submitted'||e.event_type==='music_proposal_accepted'||e.event_type==='music_proposal_rejected'){
+     const incoming=e.event_type==='music_proposal_submitted',accepted=e.event_type==='music_proposal_accepted';
+     return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:incoming?'Proposition musicale':accepted?'Collaboration acceptée':'Collaboration refusée',body:incoming?actor+' t’a envoyé une proposition musicale.':actor+(accepted?' a accepté ta proposition.':' a refusé ta proposition.'),actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:false};
+    }
     const musicInvite=e.event_type==='music_invited';
     return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:musicInvite?'Invitation musicale':requested?'Demande de contact':accepted?'Demande acceptée':declined?'Demande refusée':'Notification',body:musicInvite?actor+' t’invite à collaborer sur un morceau.':requested?actor+' souhaite t’ajouter à ses contacts.':accepted?actor+' a accepté ta demande.':declined?actor+' a refusé ta demande.':'Un événement concerne ton espace.',actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:requested&&e.relation_status==='pending',relationStatus:e.relation_status};
    });
