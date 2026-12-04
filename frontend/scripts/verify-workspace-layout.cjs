@@ -610,6 +610,12 @@ shortcutAssert.ok(read('src/components/navigation/openPersonalFeature.ts').inclu
 const backSource=read('src/components/navigation/goBack.ts');
 shortcutAssert.ok(backSource.includes('router.canGoBack()')&&backSource.includes('router.back()')&&backSource.includes('router.replace(fallback)'));
 const discoverScreen=read('app/discover.tsx');
+// A talent-only feed is not empty: both gallery and empty states must use the same result.
+shortcutAssert.ok(discoverScreen.includes('items={visibleItems}'));
+shortcutAssert.ok(discoverScreen.includes("filter === 'Tout' ||"));
+shortcutAssert.ok(discoverScreen.includes("filter !== 'Pour moi' && visibleItems.length === 0"));
+shortcutAssert.ok(discoverScreen.includes("filter === 'Talents' && visibleItems.length === 0"));
+shortcutAssert.ok(!discoverScreen.includes('const personPublications ='));
 if(!directOpener.includes("'/api/conversations',{auth:'required',method:'POST',body:{handle}}")||!contactSheet.includes('openDirectConversation(member.handle)')||!contactSheet.includes("accessibilityLabel={'Écrire à '+member.displayName}")||!publicProfile.includes('openDirectConversation(profile.handle)')||!publicProfile.includes('disabled={!personalConnection||busy}')||!chatScreen.includes('!direct&&contextId&&contextTitle')||!chatScreen.includes('!available||!messageBody||messageBody.length>4000')||!discoverScreen.includes('useDiscovery({q:query.trim()})')||!personalSettings.includes('changePrivacy({discoverable:!privacy.discoverable})')){console.error('Direct chat or real talent Discovery regression.');process.exitCode=1;}
 
 // Translation direction is explicit, never inferred from fluency or a country.
