@@ -633,6 +633,10 @@ shortcutAssert.ok(!talentDetailSource.includes("'RECHERCHE · '")&&!talentDetail
 shortcutAssert.ok(talentDetailSource.includes("person.description.trim()")&&talentDetailSource.includes('title="Ce que je recherche"'));
 shortcutAssert.ok(read('src/context/AppContext.tsx').includes('useContactInbox(profile?.profileId||null)'));
 shortcutAssert.ok(read('src/lib/api/useContactInbox.ts').includes('r.viewerProfileId!==profileId'));
+shortcutAssert.ok(contactInbox.includes('if(controller.current){queued.current=true;return;}'));
+shortcutAssert.ok(contactInbox.includes('while(queued.current&&!abort.signal.aborted&&ticket===epoch.current)'));
+shortcutAssert.ok(contactInbox.includes("new ApiRequestError(200,'invalid_contact_response'"));
+shortcutAssert.ok(contactSheet.includes('failure.requestId')&&contactSheet.includes('failure.code'));
 if(!directOpener.includes("'/api/conversations',{auth:'required',method:'POST',body:{handle}}")||!contactSheet.includes('openDirectConversation(member.handle)')||!contactSheet.includes("accessibilityLabel={'Écrire à '+member.displayName}")||!publicProfile.includes('openDirectConversation(profile.handle)')||!publicProfile.includes('disabled={!personalConnection||busy}')||!chatScreen.includes('!direct&&contextId&&contextTitle')||!chatScreen.includes('!available||!messageBody||messageBody.length>4000')||!discoverScreen.includes('useDiscovery({q:query.trim()})')||!personalSettings.includes('changePrivacy({discoverable:!privacy.discoverable})')){console.error('Direct chat or real talent Discovery regression.');process.exitCode=1;}
 
 // Translation direction is explicit, never inferred from fluency or a country.
