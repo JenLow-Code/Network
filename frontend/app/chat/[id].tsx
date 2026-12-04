@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { Nav } from '@/components/navigation/Nav';
 import { TopActions } from '@/components/navigation/TopActions';
+import { goBack } from '@/components/navigation/goBack';
 import { colors as c } from '@/theme/colors';
 import {useApp} from '@/context/AppContext';
 import { api,ApiRequestError } from '@/lib/api/client';
@@ -119,8 +120,8 @@ function MusicSharedConversation({ conversationId }: { conversationId: string })
   return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
     <View style={{...workspaceCanvas(width),flexDirection:'row',alignItems:'center',gap:12,
       paddingVertical:16,borderBottomWidth:1,borderColor:theme.border,position:'relative',zIndex:30,overflow:'visible'}}>
-      <Pressable onPress={()=>router.back()} accessibilityLabel="Retour"
-        style={{width:44,height:44,alignItems:'center',justifyContent:'center',
+      <Pressable onPress={()=>goBack('/space')} accessibilityRole="button" accessibilityLabel="Retour"
+        style={{width:44,height:44,alignItems:'center',justifyContent:'center',zIndex:6,
           ...(workspaceLayout(width).desktop?{position:'absolute' as const,left:workspaceLayout(width).gutter,top:16}:{})}}>
         <Ionicons name="arrow-back-outline" size={22} color={theme.foreground}/>
       </Pressable>
