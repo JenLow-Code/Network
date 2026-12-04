@@ -1,7 +1,7 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import Svg,{Defs,ClipPath,Rect,Path,Line} from 'react-native-svg';
 import {Platform,View} from 'react-native';
-import {getDraftAttachment} from '@/domain/musicLocalStorage';
+import {getArrangementAudio,isPublicationSource} from '@/domain/musicArrangementAudio';
 import {useAppTheme} from '@/theme/AppTheme';
 import type {MusicProjectFile} from '@/domain/musicWorkspace';
 
@@ -10,7 +10,7 @@ type PeakData={duration:number;peaks:number[]};
 /** Reuse extracted peaks across zoom/trim edits without decoding audio for every drag frame. */
 const cache=new Map<string,Promise<PeakData>>();
 async function extract(id:string):Promise<PeakData>{
-  const blob=await getDraftAttachment(id);
+  const blob=await getArrangementAudio(id);
   if(!blob)throw Error('Audio absent');
   const ctx=new AudioContext();
   try{
@@ -36,6 +36,7 @@ async function extract(id:string):Promise<PeakData>{
   }finally{await ctx.close();}
 }
 function getPeaks(id:string){
+  if(isPublicationSource(id))return extract(id); // Do not retain protected publication peaks across accounts.
   if(!cache.has(id)){
     if(cache.size>=24)cache.delete(cache.keys().next().value!);
     cache.set(id,extract(id).catch(e=>{cache.delete(id);throw e;}));

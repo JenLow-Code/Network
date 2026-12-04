@@ -2,18 +2,14 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Platform,Pressable,Text,View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {useAppTheme} from '@/theme/AppTheme';
-import {getDraftAttachment} from '@/domain/musicLocalStorage';
+import {arrangementClip,finiteSeconds,loadArrangementTrack} from '@/domain/musicArrangementAudio';
 import {musicStampMs} from '@/domain/musicEditing';
 import {isMusicTrackCandidate,musicSourceDuration} from '@/domain/musicNext';
-import {isMidiSource,renderMidiPreviewWav} from '@/domain/musicMidiAudio';
 import {MusicArrangementTimeline} from './MusicArrangementTimeline';
 import type {WorkingMusicTrack,WorkingMusicVersion} from '@/domain/musicNext';
 import type {MusicProjectFile} from '@/domain/musicWorkspace';
 
 const PINK='#CB245C';
-/** Persisted arrangement metadata can contain non-finite numbers from older MIDI imports. */
-const finiteSeconds=(value:number|undefined|null,fallback=0)=>
-  typeof value==='number'&&Number.isFinite(value)?Math.max(0,value):fallback;
 type Voice={source:AudioBufferSourceNode;gain:GainNode};
 type Engine={ctx:AudioContext;voices:Map<string,Voice>;startTime:number;
   from:number;duration:number;interval:ReturnType<typeof setInterval>|null};
@@ -32,19 +28,17 @@ type Props={
   pauseRequest?:number;
   seekRequest?:{at:number;serial:number}|null;
   sections?:{id:string;title:string}[];
+  lockedTrackIds?:readonly string[];
 };
 export function versionLength(version:WorkingMusicVersion,files:MusicProjectFile[]){
   return Math.max(0,...version.tracks.map(t=>{
     const file=files.find(x=>x.id===t.sourceFileId);
-    const length=finiteSeconds(musicSourceDuration(file));
-    const start=Math.min(length,finiteSeconds(t.trimStartSeconds));
-    const end=Math.min(length,finiteSeconds(t.trimEndSeconds,length));
-    return finiteSeconds(t.offsetSeconds)+Math.max(0,end-start);
+    return arrangementClip(t,musicSourceDuration(file)).finish;
   }));
 }
 export function MusicStudioTransport({version,files,onPositionChange,onTrackChange,
   onSelectTrack,selectedTrackId,onMarkTrackRange,onRenameTrack,onEmojiTrack,onRemoveTrack,onDropSource,
-  playbackRequest,pauseRequest,seekRequest,sections=[]}:Props){
+  playbackRequest,pauseRequest,seekRequest,sections=[],lockedTrackIds=[]}:Props){
   const theme=useAppTheme();
   const engine=useRef<Engine|null>(null);
   const playingRef=useRef(false);
@@ -108,20 +102,8 @@ export function MusicStudioTransport({version,files,onPositionChange,onTrackChan
     let ctx:AudioContext|null=null;
     try{
       ctx=new AudioContext();await ctx.resume();
-      const loaded=await Promise.all(active.map(async t=>{
-        const f=files.find(file=>file.id===t.sourceFileId);
-        if(!f)throw Error('Source introuvable : '+t.title);
-        const blob=isMidiSource(f)?await renderMidiPreviewWav(f):f.localFileId?await getDraftAttachment(f.localFileId):null;
-        if(!blob)throw Error('Audio indisponible : '+t.title);
-        const buffer=await ctx!.decodeAudioData(await blob.arrayBuffer());
-        return {track:t,buffer};
-      }));
-      const maximum=Math.max(0,...loaded.map(({track,buffer})=>{
-        const length=finiteSeconds(buffer.duration);
-        const start=Math.min(length,finiteSeconds(track.trimStartSeconds));
-        const end=Math.min(length,finiteSeconds(track.trimEndSeconds,length));
-        return finiteSeconds(track.offsetSeconds)+Math.max(0,end-start);
-      }));
+      const loaded=await Promise.all(active.map(t=>loadArrangementTrack(ctx!,t,files)));
+      const maximum=Math.max(0,...loaded.map(({track,buffer})=>arrangementClip(track,buffer.duration).finish));
       if(maximum<=0)throw Error('Aucun passage écoutable dans les pistes.');
       const requested=finiteSeconds(at);
       const from=requested>=maximum?0:requested;
@@ -131,9 +113,8 @@ export function MusicStudioTransport({version,files,onPositionChange,onTrackChan
       const mix=ctx.createGain();mix.gain.value=1/Math.max(1,loaded.length);mix.connect(ctx.destination);
       for(const {track,buffer} of loaded){
         const length=finiteSeconds(buffer.duration);
-        const clipStart=Math.min(length,finiteSeconds(track.trimStartSeconds));
-        const clipEnd=Math.min(length,finiteSeconds(track.trimEndSeconds,length));
-        const starts=finiteSeconds(track.offsetSeconds);
+        const clip=arrangementClip(track,length);
+        const clipStart=clip.start,clipEnd=clip.end,starts=clip.offset;
         const playAt=Math.max(from,starts);
         const offset=clipStart+Math.max(0,playAt-starts);
         const remaining=clipEnd-offset;
@@ -217,7 +198,7 @@ export function MusicStudioTransport({version,files,onPositionChange,onTrackChan
         Aucune piste écoutable dans cette version.
       </Text>:null}
     </View>
-    <MusicArrangementTimeline version={version} files={files} sections={sections}
+    <MusicArrangementTimeline version={version} files={files} sections={sections} lockedTrackIds={lockedTrackIds}
       duration={duration} position={position} onSeek={seek}
       onChangeTrack={onTrackChange} onSelectTrack={onSelectTrack}
       selectedTrackId={selectedTrackId}

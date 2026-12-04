@@ -172,7 +172,8 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
 /** Same authenticated identity bridge for private binary media. No bearer in URLs. */
 export async function apiBinary(path:string,options:{method?:'GET'|'POST';body?:Blob|FormData;contentType?:string}={}):Promise<Response>{
  const semenceMedia=/^\/api\/aspirations\/aspiration-[a-f0-9-]{36}\/media(?:\/[a-f0-9-]{36})?$/.test(path.split('?')[0]);
- if(!semenceMedia&&!(options.method==='POST'&&path==='/api/music/posts'&&typeof FormData!=='undefined'&&options.body instanceof FormData)&&!/^\/api\/music-workspaces\/music-[a-z0-9-]{1,80}\/assets(?:\/[a-f0-9-]{36})?$/.test(path)&&!((!options.method||options.method==='GET')&&/^\/api\/publications\/music-[a-f0-9-]{36}\/audio$/.test(path)))throw new ApiRequestError(400,'invalid_music_asset_path');
+ const proposalMedia=(options.method==='POST'&&/^\/api\/music\/music-[a-f0-9-]{36}\/proposals$/.test(path.split('?')[0]))||((!options.method||options.method==='GET')&&/^\/api\/music-proposals\/[a-f0-9-]{36}\/audio$/.test(path));
+ if(!proposalMedia&&!semenceMedia&&!(options.method==='POST'&&path==='/api/music/posts'&&typeof FormData!=='undefined'&&options.body instanceof FormData)&&!/^\/api\/music-workspaces\/music-[a-z0-9-]{1,80}\/assets(?:\/[a-f0-9-]{36})?$/.test(path)&&!((!options.method||options.method==='GET')&&/^\/api\/publications\/music-[a-f0-9-]{36}\/audio$/.test(path)))throw new ApiRequestError(400,'invalid_music_asset_path');
  let token=currentAccessToken()??await refreshAccessToken();
  if(!token)throw new ApiRequestError(401,'not_authenticated');
  const send=(bearer:string)=>fetch(API_BASE+path,{method:options.method||'GET',headers:{Authorization:'Bearer '+bearer,...(options.body&&!(typeof FormData!=='undefined'&&options.body instanceof FormData)?{'Content-Type':options.contentType||'application/octet-stream'}:{})},body:options.body});

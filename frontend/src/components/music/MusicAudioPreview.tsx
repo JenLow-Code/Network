@@ -4,6 +4,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { getDraftAudio } from '@/domain/musicLocalStorage';
 import { resolveMusicAudio } from '@/domain/musicMedia';
+import {apiBinary} from '@/lib/api/client';
+import {API_BASE} from '@/lib/authApi';
 import { useAppTheme } from '@/theme/AppTheme';
 import {MusicCapturePlaybackBar} from './MusicCapturePlaybackBar';
 import {MusicPeakBars} from './MusicAudioPeaksNext';
@@ -36,6 +38,11 @@ export function MusicAudioPreview({ source, transcription=false, captureStyle=fa
         const value = await resolveMusicAudio(source.audioMediaId);
         if (!value) throw new Error('Enregistrement inaccessible avec cette session.');
         return value;
+      }
+      if(source.audioUrl?.startsWith(API_BASE+'/api/music-proposals/')&&/^\/api\/music-proposals\/[a-f0-9-]{36}\/audio$/.test(new URL(source.audioUrl).pathname)){
+        const blob=await (await apiBinary(new URL(source.audioUrl).pathname)).blob();
+        if(!live)return null;
+        temporary=URL.createObjectURL(blob);return temporary;
       }
       return source.audioUrl || null;
     };

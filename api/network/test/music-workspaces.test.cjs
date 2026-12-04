@@ -13,7 +13,7 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  raw.exec(readFileSync(join(__dirname,'../migrations/0007_music_assets.sql'),'utf8'));
  raw.exec(readFileSync(join(__dirname,'../migrations/0008_music_asset_references.sql'),'utf8'));
  raw.exec(readFileSync(process.env.NETWORK_CONVERSATIONS_SQL,'utf8'));
- raw.exec(readFileSync(join(__dirname,'../migrations/0009_music_invitation_messages_albums.sql'),'utf8'));
+ raw.exec(readFileSync(join(__dirname,'../migrations/0010_music_invitation_messages_albums.sql'),'utf8'));
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
   const token=r.headers.get('authorization');

@@ -7,6 +7,7 @@
 import {handleOwnAvatar,handleOwnProfile,handleOwnTalents,handleContacts,handleMemberProfile,handleCommunication,handleConversations,handleTalentDiscovery,handleTalentCollaboration,handlePublications,type ProfileDatabase} from './profile';
 import {handleMusicWorkspaces,type MusicBucket} from './musicWorkspaces';
 import {mediaRoute} from './semenceMedia';
+import {musicProposalRoute,handleMusicProposals} from './musicProposals';
 import {deliverPushJobs,handlePushDevice} from './pushDelivery';
 type Fetcher={fetch(request:Request):Promise<Response>};
 type Env={SECURITY?:Fetcher;ALLOWED_ORIGIN?:string;PROFILE_DB?:ProfileDatabase;MUSIC_MEDIA?:MusicBucket;EXPO_PUSH_ENABLED?:string;EXPO_PUSH_ACCESS_TOKEN?:string};
@@ -56,9 +57,10 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   const discoveryRoute=!!env.PROFILE_DB&&(url.pathname==='/api/discovery'||/^\/api\/publications\/talent-[a-f0-9-]{36}$/i.test(url.pathname));
   const publicationRoute=mediaRoute.test(url.pathname)||/^\/api\/(?:bible\/(?:books|posts)|music\/(?:posts|reposts)|me\/(?:publications(?:\/[^/]+)?|featured-post|semence-shares|bible-bookmarks|bible-prayer-verses|bible-fire-verses)|users\/[^/]+\/(?:publications|semence-shares)|semence-shares(?:\/[^/]+)?|aspirations(?:\/[^/]+)?|publications\/(?:bible|music|dream)-[a-f0-9-]{36}(?:\/audio)?)$/.test(url.pathname);
   const workspaceRoute=/^\/api\/music-workspaces(?:\/music-[a-z0-9-]{1,80}(?:\/(?:members|assets|messages)(?:\/[a-f0-9-]{36})?)?|\/(?:invitations|albums)(?:\/[a-f0-9-]{36})?)?$/.test(url.pathname);
+  const proposalRoute=musicProposalRoute.test(url.pathname);
   const route=routes.get(url.pathname);
   if(request.method==='OPTIONS'){
-    if(!route&&!pushDeviceRoute&&!profileRoute&&!avatarRoute&&!talentRoute&&!contactMethod&&!memberRoute&&!communicationMethods&&!conversationMethods&&!discoveryRoute&&!workspaceRoute&&!collaborationMethods&&!publicationRoute)return error('route_not_found',404);
+    if(!route&&!pushDeviceRoute&&!profileRoute&&!avatarRoute&&!talentRoute&&!contactMethod&&!memberRoute&&!communicationMethods&&!conversationMethods&&!discoveryRoute&&!workspaceRoute&&!collaborationMethods&&!publicationRoute&&!proposalRoute)return error('route_not_found',404);
     return finish(new Response(null,{status:204}));
   }
   if(url.pathname==='/health'&&request.method==='GET')return json({status:'ok',product:'network',security:env.SECURITY?'bound':'not_configured',functionalBackend:'not_connected'});
@@ -66,6 +68,10 @@ export async function handle(request:Request,env:Env):Promise<Response>{
     if(request.method!=='POST'&&request.method!=='DELETE')return error('method_not_allowed',405);
     if(!env.SECURITY||!env.PROFILE_DB)return error('push_device_unavailable',503);
     return finish(await handlePushDevice(request,env.PROFILE_DB,env.SECURITY,{enabled:env.EXPO_PUSH_ENABLED,accessToken:env.EXPO_PUSH_ACCESS_TOKEN},requestId));
+  }
+  if(proposalRoute){
+    if(!env.SECURITY||!env.PROFILE_DB)return error('music_proposals_unavailable',503);
+    return finish(await handleMusicProposals(request,env.PROFILE_DB,env.SECURITY,requestId,env.MUSIC_MEDIA));
   }
   if(workspaceRoute){
     if(!env.SECURITY||!env.PROFILE_DB)return error('music_workspace_unavailable',503);

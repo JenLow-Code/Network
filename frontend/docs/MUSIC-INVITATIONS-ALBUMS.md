@@ -9,7 +9,7 @@
 - The cassette summary reuses the landing-page draft and optional existing cover component. Counts exclude pending invitations and are hidden for one participant. No new polling.
 
 ## Release gate
-Apply api/network/migrations/0009_music_invitation_messages_albums.sql after Network 0005–0008 and Core direct conversations migrations. Use the existing Core database migration procedure, not a new database. Verify migration on staging, gateway integration, frontend type/build, consent and multi-account acceptance before production. Existing conversation and invitation data must be retained. No production migration is part of this commit.
+Apply api/network/migrations/0010_music_invitation_messages_albums.sql after Network 0005–0008 and Core direct conversations migrations. Use the existing Core database migration procedure, not a new database. Verify migration on staging, gateway integration, frontend type/build, consent and multi-account acceptance before production. Existing conversation and invitation data must be retained. No production migration is part of this commit.
 
 ## User validation
 MUSIC-COL-01: owner creates a solo project; cassette shows title and start date without a count.
@@ -19,3 +19,5 @@ MUSIC-COL-04: recipient declines or owner revokes; no workspace access; unrelate
 MUSIC-ALB-01: owner creates album, adds and removes songs; existing song data stays intact.
 MUSIC-ALB-02: collaborator sees album title but does not gain access to other songs or album editing.
 MUSIC-COL-05: active participant sends a message; owner reads it on re-opening; passive participant reads but cannot send; revoked participant loses access.
+
+Release reconciliation: migration 0010 follows the separate adaptation-proposal migration 0009. Preserve the existing finished-song publication form (audio or authorized official link); Capture references never publish automatically. Reposts point to eligible original recordings only. Existing collaboration role behavior is unchanged.

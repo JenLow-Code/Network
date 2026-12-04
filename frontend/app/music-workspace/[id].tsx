@@ -6,6 +6,7 @@ import { Nav } from '@/components/navigation/Nav';
 import { PageHeader } from '@/components/navigation/PageHeader';
 import { useMusicWorkspaces } from '@/domain/musicWorkspace';
 import { useAppTheme } from '@/theme/AppTheme';
+import {CollaborationDraftScreen} from '@/components/music/CollaborationDraftScreen';
 import { MusicWorkspaceScreen } from '@/components/music/MusicWorkspaceScreen';
 import { api } from '@/lib/api/client';
 
@@ -42,6 +43,7 @@ export default function MusicWorkspace() {
     </View>
     <Nav/>
   </SafeAreaView>;
+  if(project.collaborationSourceId&&roles[project.id]==='owner')return <CollaborationDraftScreen key={project.id} project={project}/>;
   return <MusicWorkspaceScreen key={project.id} project={project} update={value=>patch(project.id,value)}
     tab={tab} intent={intent} error={error} showEditor={hasCollaborators||roles[project.id]!=='owner'} privateRole={roles[project.id]}/>;
 }

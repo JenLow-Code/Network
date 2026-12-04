@@ -1,6 +1,6 @@
 import {handleMusicWorkspaceMessages} from './musicWorkspaceMessages';
 import {albumTitleForWorkspace,handleMusicAlbums} from './musicAlbums';
-import {authenticate,readJson,InputError,type ProfileDatabase} from './profile';
+import {authenticate,readJson,InputError,findPublication,type ProfileDatabase} from './profile';
 import {readMusicBytes,validateMusicPassage,publishableAudioTypes} from './musicUploads';
 type Security={fetch(request:Request):Promise<Response>};
 export type {MediaBucket as MusicBucket} from './semenceMedia';
@@ -141,6 +141,13 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
     if(!object(input)||!object(input.project)||typeof input.project.id!=='string'||!/^music-[a-z0-9-]{1,80}$/.test(input.project.id))return fail(400,'invalid_music_project');
     const project=validate(input.project,input.project.id,identity.email);
     if(assetRefs(project).size)return fail(422,'music_asset_not_found');
+    if(project.collaborationSourceId!==undefined){
+     if(typeof project.collaborationSourceId!=='string')return fail(400,'invalid_music_source');
+     const source=await findPublication(db,viewer,project.collaborationSourceId);
+     if(!source||source.kind!=='music'||!source.audio_object_key||source.owner_profile_id===viewer)return fail(403,'invalid_music_source');
+     // A private draft is linked to a verified publication, not its editable workspace.
+     project.title=source.title;
+    }
     const count=await db.prepare('SELECT COUNT(*) AS count FROM net_music_workspaces WHERE owner_profile_id=?').bind(identity.profile_id).first<{count:number}>();
     if((count?.count||0)>=100)return fail(409,'music_workspace_limit');
     const doc=encode(project,owner.display_name);
@@ -186,6 +193,7 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
   }
   if(segments[4]==='messages'&&segments.length===5)return await handleMusicWorkspaceMessages(request,db,id,viewer,canEdit(row.role));
   if(segments[4]==='members'){
+    if(JSON.parse(row.document).collaborationSourceId)return fail(403,'music_collaboration_draft');
     if(method==='GET'&&segments.length===5){
       const members=await db.prepare("SELECT n.id AS profileId,n.display_name AS displayName,n.handle,CASE WHEN n.id=? OR n.profile_visibility<>'private' THEN a.image ELSE NULL END AS avatarUrl,'owner' AS role,'accepted' AS status,'' AS id FROM net_music_workspaces w JOIN net_identity_profiles n ON n.id=w.owner_profile_id LEFT JOIN net_profile_avatars a ON a.profile_id=n.id WHERE w.id=? UNION ALL SELECT n.id AS profileId,n.display_name AS displayName,n.handle,CASE WHEN n.id=? OR n.profile_visibility<>'private' THEN a.image ELSE NULL END AS avatarUrl,m.role,m.status,m.id FROM net_music_memberships m JOIN net_identity_profiles n ON n.id=m.profile_id LEFT JOIN net_profile_avatars a ON a.profile_id=n.id WHERE m.workspace_id=? AND (m.status='accepted' OR (?=1 AND m.status='pending')) ORDER BY role").bind(viewer,id,viewer,id,canManage(row.role)?1:0).all<Obj>();
       return Response.json({members:members.results.map(m=>({...m,self:m.profileId===viewer})),role:row.role,albumTitle:await albumTitleForWorkspace(db,id)});
@@ -228,6 +236,7 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
   const original=JSON.parse(row.document);
   if(!object(input.project))return fail(400,'invalid_music_project');
   const project=validate({...input.project,ownerEmail:original.ownerEmail},id,original.ownerEmail);
+  if(project.collaborationSourceId!==original.collaborationSourceId)return fail(403,'invalid_music_source');
   await validateAssetRefs(db,project,id);
   // Client-supplied authorship is never trusted; unchanged files keep their last verified editor.
   const comparable=(f:Obj)=>{const {editedBy,editedByHandle,editedByAvatarUrl,editedByDemo,editedAt,...rest}=f;return JSON.stringify(rest);};

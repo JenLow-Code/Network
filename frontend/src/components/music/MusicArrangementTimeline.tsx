@@ -30,6 +30,7 @@ type Props={
   onRemoveTrack?:(id:string)=>void;
   onReorderTrack?:(fromId:string,toId:string)=>void;
   onDropSource?:(fileId:string,atSeconds:number)=>void;
+  lockedTrackIds?:readonly string[];
 };
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const precise=(x:number)=>Math.round(x*100)/100;
@@ -47,7 +48,7 @@ const clipInfo=(track:WorkingMusicTrack,file?:MusicProjectFile)=>{
  */
 export function MusicArrangementTimeline({version,files,duration,position,onSeek,sections=[],
   onChangeTrack,onSelectTrack,selectedTrackId,onToggleMute,onToggleSolo,onMarkTrackRange,
-  onRenameTrack,onEmojiTrack,onRemoveTrack,onReorderTrack,onDropSource}:Props){
+  onRenameTrack,onEmojiTrack,onRemoveTrack,onReorderTrack,onDropSource,lockedTrackIds=[]}:Props){
   const theme=useAppTheme();
   const {width}=useWindowDimensions();
   const compact=width<650;
@@ -174,7 +175,7 @@ export function MusicArrangementTimeline({version,files,duration,position,onSeek
     const common={position:'absolute' as const,
       left:mode==='start'?0:mode==='end'?Math.max(0,w-grip):grip,
       top:0,bottom:0,width:mode==='move'?Math.max(9,w-2*grip):grip};
-    const editable=!!onChangeTrack;
+    const editable=!!onChangeTrack&&!lockedTrackIds.includes(t.id);
     if(Platform.OS==='web')return React.createElement('div',{
       key:t.id+mode,role:'button',tabIndex:0,
       'aria-label':mode==='move'?'Déplacer '+t.title:
@@ -489,7 +490,7 @@ export function MusicArrangementTimeline({version,files,duration,position,onSeek
             <View style={{flexDirection:'row',alignItems:'center',gap:3}}>
               <Pressable accessibilityRole="button" accessibilityLabel={'Emoji de '+t.title}
                 accessibilityHint="Choisir une icône pour cette piste"
-                onPress={()=>setEmojiOpen(emojiOpen===t.id?null:t.id)}
+                disabled={lockedTrackIds.includes(t.id)} onPress={()=>setEmojiOpen(emojiOpen===t.id?null:t.id)}
                 style={{paddingVertical:5,paddingHorizontal:3,minWidth:28,
                   alignItems:'center',justifyContent:'center'}}>
                 {t.emoji?<Text style={{fontSize:18}}>{t.emoji}</Text>:
@@ -512,15 +513,15 @@ export function MusicArrangementTimeline({version,files,duration,position,onSeek
                       {t.title}
                     </Text>
                   </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel={'Renommer '+t.title}
+                  {!lockedTrackIds.includes(t.id)?<Pressable accessibilityRole="button" accessibilityLabel={'Renommer '+t.title}
                     onPress={()=>{renamingRef.current=t.id;setDraftName(t.title);setRenaming(t.id);}}
                     style={{padding:5}}>
                     <Ionicons name="pencil-outline" size={13} color={theme.muted}/>
-                  </Pressable>
+                  </Pressable>:<Ionicons name="lock-closed-outline" size={13} color={theme.muted}/>}
                 </View>}
             </View>
             <View style={{flexDirection:'row',gap:compact?3:8,alignItems:'center'}}>
-              <Pressable onPress={()=>onToggleMute?.(t.id)} accessibilityRole="button"
+              {!lockedTrackIds.includes(t.id)?<><Pressable onPress={()=>onToggleMute?.(t.id)} accessibilityRole="button"
                 accessibilityLabel={'Muet '+t.title}
                 style={{padding:5,borderRadius:6,
                   backgroundColor:t.muted?theme.border:'transparent'}}>
@@ -537,7 +538,7 @@ export function MusicArrangementTimeline({version,files,duration,position,onSeek
                 accessibilityLabel={'Retirer '+t.title+' de la version'}
                 onPress={()=>setConfirmRemove(t.id)} style={{padding:5}}>
                 <Ionicons name="trash-outline" color={theme.muted} size={16}/>
-              </Pressable>
+              </Pressable></>:null}
               {!musicSourceDuration(file)?<Ionicons name="alert-circle-outline"
                 color={theme.muted} size={15}/>:null}
             </View>
