@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AppState,Platform} from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {readPushConsent,savePushConsent,removePushConsent} from '@/domain/androidPushPreferences';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import {router,useRootNavigationState} from 'expo-router';
@@ -8,7 +8,8 @@ import {useApp} from '@/context/AppContext';
 import {api} from '@/lib/api/client';
 import {AndroidPushContext} from './pushContext';
 
-const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+import {pushDestination} from '@/domain/pushDestination';
+
 const channel='network-activity';
 const configured=Platform.OS==='android'&&Constants.expoConfig?.extra?.androidPushEnabled===true;
 type Action='restore'|'enable'|'disable';
@@ -17,9 +18,10 @@ type PushPayload={recipientId?:unknown;kind?:unknown;conversationId?:unknown};
 export function AndroidPushProvider({children}:{children:React.ReactNode}){
  const {profileId,communication}=useApp();
  const navigation=useRootNavigationState();
- const key=profileId?'jenlow.network.android-push.v1.'+profileId:null;
+ const key=profileId;
  const [enabled,setEnabled]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const lock=useRef(false),generation=useRef(0);
+ const lastOpened=useRef<string|null>(null);
  const controller=useRef<AbortController|null>(null);
  const sync=useCallback(async(action:Action)=>{
   if(!configured||!profileId||!key||lock.current)return;
@@ -28,7 +30,7 @@ export function AndroidPushProvider({children}:{children:React.ReactNode}){
   const current=()=>ticket===generation.current&&!abort.signal.aborted;
   setBusy(true);setError('');
   try{
-   const previous=await AsyncStorage.getItem(key);
+   const previous=await readPushConsent(key);
    if(!current())return;
    const remove=async()=>{
     if(previous){
@@ -36,7 +38,7 @@ export function AndroidPushProvider({children}:{children:React.ReactNode}){
      if(result.registered!==false)throw Error('push_revoke_unconfirmed');
     }
     if(!current())return;
-    await AsyncStorage.removeItem(key);
+    await removePushConsent(key);
     if(current())setEnabled(false);
    };
    if(action==='disable'){await remove();return;}
@@ -55,7 +57,7 @@ export function AndroidPushProvider({children}:{children:React.ReactNode}){
    const token=(await Notifications.getExpoPushTokenAsync({projectId})).data;
    if(!current())return;
    // Persist explicit consent before the network request, allowing retry after a transient outage.
-   await AsyncStorage.setItem(key,token);
+   await savePushConsent(key,token);
    if(!current())return;
    setEnabled(true);
    const result=await api<{registered:boolean}>('/api/me/push-device',{method:'POST',auth:'required',signal:abort.signal,body:{profileId,token}});
@@ -91,13 +93,12 @@ export function AndroidPushProvider({children}:{children:React.ReactNode}){
   let alive=true;
   const open=(response:Notifications.NotificationResponse|null)=>{
    if(!alive||!response)return;
-   const data=response.notification.request.content.data as PushPayload;
-   // Never navigate to an arbitrary URL or display the previous account's event.
-   if(data.recipientId===profileId){
-    if(data.kind==='message'&&typeof data.conversationId==='string'&&uuid.test(data.conversationId))
-     router.push({pathname:'/chat/[id]',params:{id:data.conversationId}});
-    else if(data.kind==='notification')router.push('/notifications');
-   }
+   const id=response.notification.request.identifier;
+   if(lastOpened.current===id)return;
+   lastOpened.current=id;
+   const destination=pushDestination(response.notification.request.content.data,profileId);
+   if(destination?.kind==='message')router.push({pathname:'/chat/[id]',params:{id:destination.conversationId}});
+   else if(destination?.kind==='notification')router.push('/notifications');
    void Notifications.clearLastNotificationResponseAsync().catch(()=>{});
   };
   const sub=Notifications.addNotificationResponseReceivedListener(open);

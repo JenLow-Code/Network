@@ -35,7 +35,10 @@ export async function handlePushDevice(request:Request,db:ProfileDatabase,securi
   if(!body||Object.keys(body).length!==2||typeof body.token!=='string'||!tokenPattern.test(body.token)||typeof body.profileId!=='string')throw new InputError(400,'invalid_push_device');
   if(body.profileId!==identity.profile_id)throw new InputError(409,'push_identity_mismatch');
   if(request.method==='DELETE'){
-   await db.prepare("DELETE FROM net_push_devices WHERE token=? AND profile_id=? AND session_id=?").bind(body.token,identity.profile_id,sid).run();
+   // The authenticated profile may opt out after reauthentication of the same installation.
+   // A token belonging to another profile is never removed.
+   const removed=await db.prepare("DELETE FROM net_push_devices WHERE token=? AND profile_id=?").bind(body.token,identity.profile_id).run();
+   if(!removed.success)throw Error('revocation_failed');
    return Response.json({registered:false});
   }
   if(!pushReady(config))throw new InputError(503,'push_not_configured');

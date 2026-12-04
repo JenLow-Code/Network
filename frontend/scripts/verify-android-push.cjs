@@ -1,0 +1,32 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+const load=(file,dependencies={})=>{
+ const js=ts.transpileModule(read(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+ const mod={exports:{}};
+ new Function('module','exports','require',js)(mod,mod.exports,name=>{if(!(name in dependencies))throw Error('Unexpected dependency '+name);return dependencies[name];});
+ return mod.exports;
+};
+const {pushDestination}=load('src/domain/pushDestination.ts');
+const id='11111111-1111-4111-8111-111111111111';
+assert.deepEqual(pushDestination({kind:'message',recipientId:'a',conversationId:id},'a'),{kind:'message',conversationId:id});
+assert.deepEqual(pushDestination({kind:'notification',recipientId:'a',url:'https://example.test'},'a'),{kind:'notification'});
+assert.equal(pushDestination({kind:'message',recipientId:'b',conversationId:id},'a'),null);
+assert.equal(pushDestination({kind:'message',recipientId:'a',conversationId:'https://example.test'},'a'),null);
+assert.equal(pushDestination(null,'a'),null);
+const storage=new Map();
+const {readPushConsent,savePushConsent,removePushConsent}=load('src/domain/androidPushPreferences.ts',{'@react-native-async-storage/async-storage':{getItem:async k=>storage.get(k)??null,setItem:async(k,v)=>storage.set(k,v),removeItem:async k=>storage.delete(k)}});
+(async()=>{
+ await savePushConsent('a','ExpoPushToken[synthetic-device]');
+ assert.equal(await readPushConsent('b'),null);
+ assert.equal(await readPushConsent('a'),'ExpoPushToken[synthetic-device]');
+ assert.deepEqual([...storage.keys()],['jenlow.network.android-push.v1.a']);
+ await removePushConsent('a');
+ assert.equal(await readPushConsent('a'),null);
+ const native=read('src/components/notifications/AndroidPushProvider.native.tsx');
+ assert.ok(native.includes("action==='enable'&&!permission.granted"));
+ assert.ok(native.includes("if(action==='restore'&&!previous)"));
+ assert.ok(native.includes('pushDestination(response.notification.request.content.data,profileId)'));
+ assert.ok(!read('src/components/notifications/AndroidPushProvider.tsx').includes('expo-notifications'));
+ console.log('PASS Android push: explicit opt-in, account-scoped device preference, safe routing and web isolation');
+})().catch(error=>{console.error(error);process.exitCode=1;});

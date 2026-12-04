@@ -41,6 +41,8 @@ test('Android push: authenticated device, real events, preferences, receipts, lo
  assert.equal((await call('POST','/api/me/push-device','a',{profileId:'na',token:aToken},{EXPO_PUSH_ENABLED:undefined})).status,503);
  assert.deepEqual(await register('a',aToken),{registered:true});
  await register('b',bToken);
+ assert.deepEqual(await ok('DELETE','/api/me/push-device','a',{profileId:'na',token:bToken}),{registered:false});
+ assert.equal(raw.prepare("SELECT count(*) n FROM net_push_devices WHERE token=? AND profile_id='nb'").get(bToken).n,1);
  assert.equal(raw.prepare("SELECT count(*) n FROM net_push_outbox").get().n,0,'No historical alert backfill');
  const sent=[];
  let receiptStatus={status:'ok'};
