@@ -27,14 +27,11 @@ export default function PublicPerson() {
     );
   return (
     <PublicationDetail item={person}>
-      <EditorialInline bottomSpace={7} flushEdges>
-        <View style={{ gap: 8 }}>
-          <Text style={{ fontSize: 10, fontWeight: '700', letterSpacing: 1.35, color: '#746C64' }}>
-            {person.seeking.length ? 'RECHERCHE · ' + person.seeking.join(' / ').toUpperCase() : 'MON TALENT'}
-          </Text>
-          <Text style={{ fontSize: 14, lineHeight: 22, color: '#77716B' }}>{person.description}</Text>
-        </View>
-      </EditorialInline>
+      {person.description.trim() ? (
+        <EditorialInline bottomSpace={7} flushEdges>
+          <Text style={{ fontSize: 14, lineHeight: 22, color: theme.muted }}>{person.description}</Text>
+        </EditorialInline>
+      ) : null}
       <DetailMoreDrawer heading={person.skill} subtitle={'Talent · ' + person.author}>
         <DetailInfoSection title="Qui je suis" text={person.description} />
         <DetailInfoSection title="Expérience" text={person.experience} />
