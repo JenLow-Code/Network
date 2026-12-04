@@ -22,6 +22,8 @@ type PublicationBase = {
   source?: 'api';
   /** Member handle for profile navigation (API items); demo mocks only have a display name. */
   authorHandle?: string;
+  /** Stable Network profile identity from the authenticated API. */
+  authorProfileId?: string;
 };
 
 export type DreamPublication = PublicationBase & {
@@ -132,3 +134,8 @@ export const PHASE_SYMBOLS: Record<DreamPhase, string> = {
   Croissance: '🌿',
   Témoignage: '🌸',
 };
+
+/** Ownership never depends on a mutable or non-unique display name. */
+export function isOwnTalent(item: Publication, profileId: string | null): boolean {
+  return item.type === 'talent' && (item.isOwner === true || (!!profileId && item.authorProfileId === profileId));
+}
