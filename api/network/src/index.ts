@@ -6,8 +6,9 @@
  */
 import {handleOwnAvatar,handleOwnProfile,handleOwnTalents,handleContacts,handleMemberProfile,handleCommunication,handleConversations,handleTalentDiscovery,handleTalentCollaboration,handlePublications,type ProfileDatabase} from './profile';
 import {handleMusicWorkspaces,type MusicBucket} from './musicWorkspaces';
+import {deliverPushJobs,handlePushDevice} from './pushDelivery';
 type Fetcher={fetch(request:Request):Promise<Response>};
-type Env={SECURITY?:Fetcher;ALLOWED_ORIGIN?:string;PROFILE_DB?:ProfileDatabase;MUSIC_MEDIA?:MusicBucket};
+type Env={SECURITY?:Fetcher;ALLOWED_ORIGIN?:string;PROFILE_DB?:ProfileDatabase;MUSIC_MEDIA?:MusicBucket;EXPO_PUSH_ENABLED?:string;EXPO_PUSH_ACCESS_TOKEN?:string};
 const routes=new Map<string,{method:string;path:string}>([
   ['/core/identity',{method:'GET',path:'/v1/auth/me'}],
   ['/core/auth/supabase/exchange',{method:'POST',path:'/v1/auth/supabase/exchange'}],
@@ -39,6 +40,7 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   const json=(data:unknown,status=200)=>finish(Response.json(data,{status}));
   const error=(code:string,status:number)=>json({error:{code,requestId}},status);
   if(origin&&!allowed)return error('origin_not_allowed',403);
+  const pushDeviceRoute=url.pathname==='/api/me/push-device';
   const profileRoute=url.pathname==='/api/me'||(url.pathname==='/network/profile'&&!!env.PROFILE_DB);
   const avatarRoute=url.pathname==='/api/me/avatar';
   const talentCollection=url.pathname==='/api/me/talents';
@@ -55,10 +57,15 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   const workspaceRoute=/^\/api\/music-workspaces(?:\/music-[a-z0-9-]{1,80}(?:\/(?:members|assets)(?:\/[a-f0-9-]{36})?)?|\/invitations(?:\/[a-f0-9-]{36})?)?$/.test(url.pathname);
   const route=routes.get(url.pathname);
   if(request.method==='OPTIONS'){
-    if(!route&&!profileRoute&&!avatarRoute&&!talentRoute&&!contactMethod&&!memberRoute&&!communicationMethods&&!conversationMethods&&!discoveryRoute&&!workspaceRoute&&!collaborationMethods&&!publicationRoute)return error('route_not_found',404);
+    if(!route&&!pushDeviceRoute&&!profileRoute&&!avatarRoute&&!talentRoute&&!contactMethod&&!memberRoute&&!communicationMethods&&!conversationMethods&&!discoveryRoute&&!workspaceRoute&&!collaborationMethods&&!publicationRoute)return error('route_not_found',404);
     return finish(new Response(null,{status:204}));
   }
   if(url.pathname==='/health'&&request.method==='GET')return json({status:'ok',product:'network',security:env.SECURITY?'bound':'not_configured',functionalBackend:'not_connected'});
+  if(pushDeviceRoute){
+    if(request.method!=='POST'&&request.method!=='DELETE')return error('method_not_allowed',405);
+    if(!env.SECURITY||!env.PROFILE_DB)return error('push_device_unavailable',503);
+    return finish(await handlePushDevice(request,env.PROFILE_DB,env.SECURITY,{enabled:env.EXPO_PUSH_ENABLED,accessToken:env.EXPO_PUSH_ACCESS_TOKEN},requestId));
+  }
   if(workspaceRoute){
     if(!env.SECURITY||!env.PROFILE_DB)return error('music_workspace_unavailable',503);
     return finish(await handleMusicWorkspaces(request,env.PROFILE_DB,env.SECURITY,requestId,env.MUSIC_MEDIA));
@@ -123,4 +130,9 @@ export async function handle(request:Request,env:Env):Promise<Response>{
     return finish(upstream);
   }catch{return error('security_service_unavailable',503);}
 }
-export default {fetch:handle};
+export default {
+ fetch:handle,
+ scheduled(_event:unknown,env:Env,ctx:{waitUntil(work:Promise<unknown>):void}){
+  if(env.PROFILE_DB)ctx.waitUntil(deliverPushJobs(env.PROFILE_DB,{enabled:env.EXPO_PUSH_ENABLED,accessToken:env.EXPO_PUSH_ACCESS_TOKEN}));
+ },
+};
