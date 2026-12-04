@@ -4,7 +4,7 @@ import { Alert, Image, Pressable, ScrollView, View, useWindowDimensions } from '
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
-import { Avatar } from '@/components/ui/Avatar';
+import { MemberAvatar, MemberProfileLink } from '@/components/profile/MemberProfileLink';
 import { Nav } from '@/components/navigation/Nav';
 import { Pill } from '@/components/ui/Pill';
 import { PageHeader } from '@/components/navigation/PageHeader';
@@ -40,17 +40,28 @@ export default function Space() {
             ))}
           </View>
           {state==='loading'?<Text style={{color:theme.muted}}>Chargement…</Text>:state==='error'?<Text style={{color:theme.muted}}>Conversations indisponibles actuellement.</Text>:!visible.length?<Text style={{color:theme.muted}}>Aucune conversation dans cette catégorie.</Text>:null}
-          {visible.map(item=><Pressable key={item.id}
-            onPress={()=>router.push({pathname:'/chat/[id]',params:{id:item.id}})}
+          {visible.map(item=>{
+            const peer=item.type==='direct'?item.members?.[0]:undefined;
+            const name=item.title||'Conversation';
+            const openChat=()=>router.push({pathname:'/chat/[id]',params:{id:item.id}});
+            return <View key={item.id}
             style={{paddingHorizontal:14,paddingVertical:12,flexDirection:'row',alignItems:'center',gap:10,minHeight:65,borderWidth:1,borderColor:theme.border,borderRadius:10,backgroundColor:theme.surface,marginBottom:8}}>
-            {item.members?.[0]?.avatarUrl?<Image source={{uri:item.members[0].avatarUrl}} style={{width:39,height:39,borderRadius:20}}/>:<Avatar size={39}/>}
-            <View style={{flex:1}}>
-              <Text style={{color:theme.foreground,fontWeight:'700',fontSize:12}}>{item.title||'Conversation'}</Text>
-              {!!item.lastMessage?.preview&&<Text numberOfLines={2} style={{fontSize:11,color:theme.muted,marginTop:4}}>{parseTalentRecommendation(item.lastMessage.preview)||item.lastMessage.preview.includes('https://network.jenlow.net/person/talent-')?'Talent recommandé':item.lastMessage.preview}</Text>}
+            <MemberProfileLink handle={peer?.handle} name={name} onFallback={openChat}>
+              <MemberAvatar uri={item.members?.[0]?.avatarUrl} size={39}/>
+            </MemberProfileLink>
+            <View style={{flex:1,minWidth:0}}>
+              <MemberProfileLink handle={peer?.handle} name={name} onFallback={openChat}>
+                <Text style={{color:theme.foreground,fontWeight:'700',fontSize:12}}>{name}</Text>
+              </MemberProfileLink>
+              <Pressable onPress={openChat} accessibilityRole="button" accessibilityLabel={'Ouvrir la conversation avec '+name} style={{minHeight:22,justifyContent:'center'}}>
+                {!!item.lastMessage?.preview&&<Text numberOfLines={2} style={{fontSize:11,color:theme.muted,marginTop:4}}>{parseTalentRecommendation(item.lastMessage.preview)||item.lastMessage.preview.includes('https://network.jenlow.net/person/talent-')?'Talent recommandé':item.lastMessage.preview}</Text>}
+              </Pressable>
             </View>
-            {!!item.unread&&<Text style={{fontSize:11,color:theme.muted}}>{item.unread}</Text>}
-            <Ionicons name="chevron-forward" size={18} color={theme.muted}/>
-          </Pressable>)}
+            <Pressable onPress={openChat} accessibilityRole="button" accessibilityLabel={'Ouvrir la conversation avec '+name} style={{flexDirection:'row',alignItems:'center',gap:8,minHeight:44,minWidth:32,justifyContent:'flex-end'}}>
+              {!!item.unread&&<Text style={{fontSize:11,color:theme.muted}}>{item.unread}</Text>}
+              <Ionicons name="chevron-forward" size={18} color={theme.muted}/>
+            </Pressable>
+          </View>})}
         </ScrollView>
         <ContactSheet initiallyOpen={contacts==='1'} />
       </View>
