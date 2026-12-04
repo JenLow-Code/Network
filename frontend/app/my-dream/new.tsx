@@ -1,6 +1,6 @@
 import { Text } from '@/i18n/LocalizedText';
-import React, { useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -10,6 +10,7 @@ import { useApp } from '@/context/AppContext';
 import { Nav } from '@/components/navigation/Nav';
 import { PageHeader } from '@/components/navigation/PageHeader';
 import { pickDreamImage } from '@/lib/pickDreamImage';
+import {ApiRequestError} from '@/lib/api/client';
 import { useAppTheme } from '@/theme/AppTheme';
 import {workspaceCanvas,WORKSPACE_TITLE_GAP} from '@/theme/workspaceLayout';
 import { DreamPhaseButton, DreamPhaseField } from '@/components/dream/DreamPhaseLayout';
@@ -29,11 +30,14 @@ export default function NewDream() {
   const [summary, setSummary] = useState(inspiration ? 'Cette inspiration me donne envie de créer quelque chose de nouveau.' : '');
   const [image, setImage] = useState('');
   const [saving,setSaving] = useState(false);
+  const [preparing,setPreparing]=useState(false);
+  const submitting=useRef(false);
   const [saveError,setSaveError] = useState('');
   const valid = title.trim().length > 2;
 
   const save = async () => {
-    if (!valid || !canSave || saving) return;
+    if (!valid || !canSave || saving || preparing || submitting.current) return;
+    submitting.current=true;
     setSaving(true);
     setSaveError('');
     try {
@@ -45,10 +49,13 @@ export default function NewDream() {
       });
       router.replace({ pathname: '/my-dream/[id]', params: { id, compose: '1' } });
     } catch (error) {
-      setSaveError(error instanceof Error && error.message.includes('chargés')
-        ? error.message
-        : "L’aspiration et son image n’ont pas pu être enregistrées. Réessaie lorsque le service sera disponible.");
+      if(error instanceof ApiRequestError){
+        const code=error.code;
+        const reason=code==='invalid_publication'?'Vérifie le nom, le but ou l’image de couverture.':code==='aspiration_limit'?'La limite de 100 aspirations est atteinte.':error.status===413?'L’image ou le contenu est trop volumineux.':error.status===401?'Reconnecte-toi pour enregistrer cette aspiration.':'L’aspiration n’a pas pu être enregistrée. Réessaie.';
+        setSaveError(reason+' ('+code+(error.requestId?' · '+error.requestId:'')+')');
+      }else setSaveError('Enregistrement non confirmé. Réessaie.');
     } finally {
+      submitting.current=false;
       setSaving(false);
     }
   };
@@ -71,8 +78,10 @@ export default function NewDream() {
             <Text style={{ color: theme.foreground, fontSize: 16, fontWeight: '700', marginBottom: 7 }}>Image de couverture</Text>
             <Pressable
               onPress={() => pickDreamImage(uri=>{setImage(uri);setSaveError('');},
-                message=>{setSaveError(message);Alert.alert('Image', message);})}
+                setSaveError,setPreparing)}
+              disabled={preparing||saving}
               accessibilityRole="button"
+              accessibilityState={{disabled:preparing||saving}}
               accessibilityLabel={image?"Changer l'image":"Choisir une image"}
               style={{
                 borderWidth: 1, borderStyle: 'dashed', borderColor: theme.border,
@@ -81,7 +90,7 @@ export default function NewDream() {
                 alignItems: 'center', justifyContent: 'center',
               }}
             >
-              {image ? (
+              {preparing?<ActivityIndicator color={theme.accent}/>:image ? (
                 <>
                   <Image source={{ uri: image }} resizeMode="cover" style={{ width: '100%', height: 188 }}/>
                   <View style={{ backgroundColor: theme.surface, padding: 11, width: '100%', alignItems: 'center' }}>
@@ -95,7 +104,7 @@ export default function NewDream() {
           </View>
           <View style={{ marginTop: 28 }}>
             <DreamPhaseButton label={saving?'Enregistrement…':'Planter cette semence'}
-              onPress={()=>{void save();}} disabled={!valid||!canSave||saving}/>
+              onPress={()=>{void save();}} disabled={!valid||!canSave||saving||preparing}/>
             {!canSave&&!storageError?<Text style={{color:theme.muted,fontSize:12,marginTop:10}}>
               Chargement de tes aspirations…
             </Text>:null}

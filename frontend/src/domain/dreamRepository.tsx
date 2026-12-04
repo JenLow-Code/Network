@@ -90,7 +90,13 @@ function AccountDreams({children,enabled}:{children:React.ReactNode;enabled:bool
   try{const r=await api<Saved>(endpoint+'/'+encodeURIComponent(id),{method:'PATCH',auth:'required',body:{revision,dream:{...d,...change(d)}}});if(!live.current)throw Error('Compte modifié.');revisions.current.set(id,r.revision);sync(current.current.map(x=>x.id===id?r.dream:x));setError(null);}
   catch(e){throw notify(e);}
  };
- const createPersisted:Repo['createPersisted']=async data=>{try{const r=await api<Saved>(endpoint,{method:'POST',auth:'required',body:data});if(!live.current)throw Error('Compte modifié.');revisions.current.set(r.dream.id,r.revision);sync([r.dream,...current.current]);setError(null);return r.dream.id;}catch(e){throw notify(e);}};
+ const createPersisted:Repo['createPersisted']=async data=>{
+  // A rejected creation must not disable the entire repository or discard the form.
+  const r=await api<Saved>(endpoint,{method:'POST',auth:'required',body:data});
+  if(!live.current)throw Error('Compte modifié.');
+  if(!r?.dream?.id||!Number.isInteger(r.revision))throw Error('Enregistrement non confirmé.');
+  revisions.current.set(r.dream.id,r.revision);sync([r.dream,...current.current]);return r.dream.id;
+ };
  const setResources:Repo['setResources']=(id,resources)=>{const d=get(id);const now=new Date().toISOString();const next=resources.map(r=>({...r,addedAt:r.addedAt||now,...(r.category==='person'?{confirmed:false,acceptedPersonName:undefined,personId:undefined}:{})}));const events=d.phase==='Croissance'?growthResourceEvents(d.resources||[],next).map((e,i)=>({...e,id:'event-'+now+'-'+i})):[];patch(id,{resources:next,needs:next.filter(r=>!r.confirmed).map(r=>r.title),growthEvents:[...(d.growthEvents||[]),...events]});};
  const store:Repo={
   items,ready,storageError,flush,personalHabits:[],

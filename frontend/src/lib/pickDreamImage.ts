@@ -1,32 +1,30 @@
 import { Platform } from 'react-native';
+import {prepareDreamCover,openAvatarPicker,takeAvatarFile} from './avatarPhoto';
 
-/** Web-only local image selection. No server or media service required. */
+/** Prepare a cover within the existing API's encoded image limit before selection is confirmed. */
 export function pickDreamImage(
   onSelected: (uri: string) => void,
   onError?: (message: string) => void,
+  onPreparing?: (busy:boolean)=>void,
 ) {
   if (Platform.OS !== 'web') {
-    onError?.(
-      'Le choix de fichiers sera disponible sur mobile avec le sélecteur natif. Tu peux utiliser une image intégrée pour le moment.',
-    );
+    onError?.('Le choix de fichiers sera disponible sur mobile avec le sélecteur natif. Tu peux utiliser une image intégrée pour le moment.');
     return;
   }
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = 'image/png,image/jpeg,image/webp';
-  input.onchange = () => {
-    const file = input.files?.[0];
-    if (!file) return;
-    if (file.size > 2_000_000) {
-      onError?.('Image trop volumineuse. Limite locale : 2 Mo.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') onSelected(reader.result);
-    };
-    reader.onerror = () => onError?.('Impossible de lire cette image.');
-    reader.readAsDataURL(file);
+  input.onchange = async () => {
+    const file=takeAvatarFile(input);
+    if(!file)return;
+    onPreparing?.(true);
+    try{
+      const cover=await prepareDreamCover(file);
+      onSelected(cover);
+    }catch(error){
+      const code=error instanceof Error?error.message:'invalid_image';
+      onError?.(code==='source_too_large'?'Image trop volumineuse (25 Mo maximum).':code==='cover_too_large'?'Cette image ne peut pas être compressée suffisamment. Choisis une autre image.':'Impossible de préparer cette image. Choisis une image JPG, PNG ou WebP.');
+    }finally{onPreparing?.(false);}
   };
-  input.click();
+  openAvatarPicker(input);
 }

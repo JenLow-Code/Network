@@ -98,6 +98,13 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
   assert.equal((await discovery('b','?type=bible')).items[0].id,b.item.id);
   assert.equal((await response('POST','/api/bible/posts','a',{editionCode:'LSG1910',bookCode:'Gen',chapter:1,startVerse:1,endVerse:1,visibility:'public'})).item.id,b.item.id);await response('DELETE','/api/me/publications/'+b.item.id,'a');
  }finally{global.fetch=original;}
+ const cover='data:image/jpeg;base64,'+'A'.repeat(139972);
+ const coverSeed=await response('POST','/api/aspirations','a',{title:'Covered aspiration',summary:'',image:cover,needs:[]},201);
+ assert.equal(coverSeed.dream.image,cover);
+ assert.equal((await response('GET','/api/aspirations/'+coverSeed.dream.id,'a')).dream.image,cover);
+ assert.equal((await call('GET','/api/aspirations/'+coverSeed.dream.id,'b')).status,404);
+ assert.equal((await call('POST','/api/aspirations','a',{title:'Too large',summary:'',image:cover+'AAAAAAAA',needs:[]})).status,400);
+ await response('DELETE','/api/aspirations/'+coverSeed.dream.id,'a',{revision:coverSeed.revision});
  const seeded=await response('POST','/api/aspirations','a',{title:'A real aspiration',summary:'Public purpose',image:'',needs:[]},201);
  const draftId=seeded.dream.id,publicId='dream-'+draftId.slice(11);
  assert.equal((await call('GET','/api/aspirations/'+draftId,'b')).status,404);
