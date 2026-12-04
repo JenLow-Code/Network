@@ -45,8 +45,10 @@ export function DreamTalentSquare({
       >
         {resource.illustration
           ? <TalentArt kind={resource.illustration} size={illustrationSize}/>
-          : <Ionicons name={role==='Traducteur'?'language-outline':'person-outline'}
-              size={illustrationSize * .65} color={theme.foreground}/>}
+          : role === 'Traducteur'
+            ? <TalentArt kind="translator" size={illustrationSize * .65}/>
+            : <Ionicons name="person-outline"
+                size={illustrationSize * .65} color={theme.foreground}/>}
         <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.75}
           style={{ color: theme.foreground, fontSize: size < 80 ? 9 : 10, fontWeight: '700', textAlign: 'center', width: '100%' }}>
           {role}
