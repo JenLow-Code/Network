@@ -597,6 +597,11 @@ console.log('PASS all 30 ordered shortcut pairs and 360 replacement cases; one s
 // Actual direct chat entry points and authorized Discovery integration.
 const directOpener=read('src/lib/api/directConversation.ts');
 const chatScreen=read('app/chat/[id].tsx');
+shortcutAssert.ok(chatScreen.includes("goBack('/space')"));
+shortcutAssert.ok(read('src/components/navigation/PageHeader.tsx').includes('onBack || (()=>goBack())'));
+shortcutAssert.ok(read('src/components/navigation/openPersonalFeature.ts').includes("case 'messages':router.navigate('/space')"));
+const backSource=read('src/components/navigation/goBack.ts');
+shortcutAssert.ok(backSource.includes('router.canGoBack()')&&backSource.includes('router.back()')&&backSource.includes('router.replace(fallback)'));
 const discoverScreen=read('app/discover.tsx');
 if(!directOpener.includes("'/api/conversations',{auth:'required',method:'POST',body:{handle}}")||!contactSheet.includes('openDirectConversation(member.handle)')||!contactSheet.includes("accessibilityLabel={'Écrire à '+member.displayName}")||!publicProfile.includes('openDirectConversation(profile.handle)')||!publicProfile.includes('disabled={!personalConnection||busy}')||!chatScreen.includes('!direct&&contextId&&contextTitle')||!chatScreen.includes('!available||!messageBody||messageBody.length>4000')||!discoverScreen.includes('useDiscovery({q:query.trim()})')||!personalSettings.includes('changePrivacy({discoverable:!privacy.discoverable})')){console.error('Direct chat or real talent Discovery regression.');process.exitCode=1;}
 
