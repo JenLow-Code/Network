@@ -72,7 +72,7 @@ export default function Profile(){
           <Pressable onPress={()=>router.push('/profile-preview')} accessibilityRole="button" style={{alignSelf:'center',minHeight:40,paddingHorizontal:14,borderWidth:1,borderColor:theme.border,borderRadius:22,flexDirection:'row',alignItems:'center',gap:8}}>
             <Ionicons name="eye-outline" size={17} color={theme.foreground}/><Text style={{fontSize:13,fontWeight:'600',color:theme.foreground}}>Voir mon profil public</Text><Ionicons name="chevron-forward" size={13} color={theme.muted}/>
           </Pressable>
-          <View style={{borderTopWidth:1,borderColor:theme.border,paddingTop:17,gap:12,marginTop:5}}>
+          <View style={{paddingTop:17,gap:12,marginTop:5}}>
             <Text accessibilityRole="header" style={{fontSize:20,fontWeight:'700',color:theme.foreground}}>Mon espace personnel</Text>
             <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>
               {personal.map(item=>{const unread=item.id==='notifications'?app.communication.feed.unread:item.id==='messages'?app.communication.messages.unread:0;return <Pressable key={item.id} onPress={()=>openPersonalFeature(item.id)} accessibilityRole="button" accessibilityLabel={item.title}
