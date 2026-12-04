@@ -590,8 +590,14 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    const now=new Date().toISOString();
    const dream={id,serverDreamId:id,viewerRole:'creator',title,summary,image,phase:'Rêve',visibility:'private',needs:[],notes:[],additions:[],blocks:[],createdAt:now,ownerIds:[viewer]};
    const result=await db.prepare("INSERT INTO net_aspiration_workspaces(id,owner_profile_id,document) SELECT ?,?,? WHERE (SELECT COUNT(*) FROM net_aspiration_workspaces WHERE owner_profile_id=?)<100").bind(id,viewer,JSON.stringify(dream),viewer).run();
-   if(!result.success||result.meta?.changes!==1)throw error(409,'aspiration_limit');
-   return Response.json({dream,revision:1},{status:201});
+   if(!result.success)throw error(503,'aspiration_unavailable');
+   // D1 may count writes from the initial phase-history trigger as well.
+   // Confirm the owner-scoped persisted row instead of requiring exactly one change.
+   const saved=await aspirationRow(db,viewer,id);
+   if(saved)return Response.json(aspirationProjection(saved),{status:201});
+   const count=await db.prepare("SELECT COUNT(*) AS count FROM net_aspiration_workspaces WHERE owner_profile_id=?").bind(viewer).first<{count:number}>();
+   if(count&&count.count>=100)throw error(409,'aspiration_limit');
+   throw error(503,'aspiration_unavailable');
   }
   const aspiration=/^\/api\/aspirations\/([^/]+)$/.exec(path);
   if(aspiration){
@@ -601,7 +607,8 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    if(method==='DELETE'){
     const b=obj(await readJson(request,512));keys(b,['revision']);if(b.revision!==r.revision)throw error(409,'revision_conflict');
     const result=await db.prepare("DELETE FROM net_aspiration_workspaces WHERE id=? AND owner_profile_id=? AND revision=?").bind(id,viewer,r.revision).run();
-    if(!result.success||result.meta?.changes!==1)throw error(409,'revision_conflict');
+    if(!result.success)throw error(503,'aspiration_unavailable');
+    if(await aspirationRow(db,viewer,id))throw error(409,'revision_conflict');
     return Response.json({deleted:true});
    }
    if(method!=='PATCH')throw error(405,'method_not_allowed');
@@ -629,8 +636,11 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    const document=JSON.stringify(next);if(new TextEncoder().encode(document).length>850000)throw error(413,'aspiration_too_large');
    const projection=await buildAspirationPublication(db,r,next);
    const result=await db.prepare("UPDATE net_aspiration_workspaces SET document=?,public_payload=?,public_visibility=?,public_search_text=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_profile_id=? AND revision=?").bind(document,projection.payload,projection.visibility,projection.searchText,id,viewer,r.revision).run();
-   if(!result.success||result.meta?.changes!==1)throw error(409,'revision_conflict');
+   if(!result.success)throw error(503,'aspiration_unavailable');
    const saved=await aspirationRow(db,viewer,id);if(!saved)throw error(503,'aspiration_unavailable');
+   // Zero direct writes means the optimistic revision predicate did not match.
+   // For successful writes, D1 may report multiple changes due to triggers.
+   if(result.meta?.changes===0||saved.revision!==r.revision+1)throw error(409,'revision_conflict');
    return Response.json(aspirationProjection(saved));
   }
   const deletion=/^\/api\/me\/publications\/([^/]+)$/.exec(path);

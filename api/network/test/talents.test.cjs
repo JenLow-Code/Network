@@ -15,7 +15,14 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  INSERT INTO product_profiles VALUES('na','a','network','active'),('nb','b','network','active');
  INSERT INTO net_identity_profiles(id,user_id,handle,display_name) VALUES('na','a','alice','Alice'),('nb','b','bob','Bob');
  `);raw.exec(migration);raw.exec(readFileSync(process.env.NETWORK_CONTACT_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_PUBLICATIONS_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_BIBLE_BOOKMARKS_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_BIBLE_PRAYERS_SQL,'utf8'));raw.exec(readFileSync(process.env.NETWORK_BIBLE_FIRE_SQL,'utf8'));
- const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
+ let failAspirationWrite=false;
+ const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>{
+ const aspirationWrite=/^(INSERT INTO|UPDATE|DELETE FROM) net_aspiration_workspaces\b/.test(sql);
+ if(aspirationWrite&&failAspirationWrite)return {success:false,meta:{changes:0}};
+ const before=aspirationWrite?Number(raw.prepare('SELECT total_changes() AS n').get().n):0;
+ const changes=Number(stmt.run(...values).changes);
+ return {success:true,meta:{changes:aspirationWrite?Number(raw.prepare('SELECT total_changes() AS n').get().n)-before:changes}};
+ }}}}}};
  const security={fetch:async r=>{
   const token=r.headers.get('authorization');
   if(token!=='Bearer a'&&token!=='Bearer b'&&token!=='Bearer tools')return new Response(null,{status:401});
@@ -99,7 +106,12 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
   assert.equal((await response('POST','/api/bible/posts','a',{editionCode:'LSG1910',bookCode:'Gen',chapter:1,startVerse:1,endVerse:1,visibility:'public'})).item.id,b.item.id);await response('DELETE','/api/me/publications/'+b.item.id,'a');
  }finally{global.fetch=original;}
  const cover='data:image/jpeg;base64,'+'A'.repeat(139972);
+ failAspirationWrite=true;
+ const failedCreate=await call('POST','/api/aspirations','a',{title:'Failed write',summary:'',image:'',needs:[]});
+ assert.equal(failedCreate.status,503);assert.equal((await failedCreate.json()).error.code,'aspiration_unavailable');
+ failAspirationWrite=false;
  const coverSeed=await response('POST','/api/aspirations','a',{title:'Covered aspiration',summary:'',image:cover,needs:[]},201);
+ assert.equal(raw.prepare("SELECT count(*) AS n FROM net_aspiration_phase_history WHERE aspiration_id=?").get(coverSeed.dream.id).n,1);
  assert.equal(coverSeed.dream.image,cover);
  assert.equal((await response('GET','/api/aspirations/'+coverSeed.dream.id,'a')).dream.image,cover);
  assert.equal((await call('GET','/api/aspirations/'+coverSeed.dream.id,'b')).status,404);
