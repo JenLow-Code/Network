@@ -81,6 +81,7 @@ export function makeWorkingTrack(file:MusicProjectFile):WorkingMusicTrack {
     instrument:file.instrument,muted:false,solo:false,offsetSeconds:0};
 }
 export function isPlayableMusicFile(file:MusicProjectFile) {
+  if(/^publication:music-[a-f0-9-]{36}$/.test(file.localFileId||''))return file.kind==='audio';
   const name=file.originalFilename||'';
   // MIDI is an instruction file, never directly decodable by Web Audio.
   // In particular, browsers may report .mid as audio/midi or audio/x-midi.

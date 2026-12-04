@@ -1,9 +1,8 @@
-import React, {useMemo,useState} from 'react';
+import React, {useMemo} from 'react';
 import {PanResponder,Pressable,Text,View,useWindowDimensions} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {router} from 'expo-router';
 import {useApp} from '@/context/AppContext';
-import {MusicOutgoingCollabDraft} from '@/components/music/MusicOutgoingCollabDraft';
 import type {MusicPublication} from '@/domain/publication';
 import {CassetteArtwork} from '@/components/publication/PublicationGallery';
 import {MusicWaveform} from '@/components/music/MusicWaveform';
@@ -36,7 +35,6 @@ export function MusicListeningDetail({
 }){
   const theme=useAppTheme();
   const app=useApp();
-  const [composerOpen,setComposerOpen]=useState(false);
   const {width:screenWidth}=useWindowDimensions();
   const mobile=screenWidth<700;
   const available=Math.max(0,Math.min(contentWidth,960));
@@ -153,7 +151,7 @@ export function MusicListeningDetail({
         alignSelf:mobile?'stretch':'flex-start',
       }}>
         {button('Collaborer sur ce morceau',
-          ()=>setComposerOpen(v=>!v),true)}
+          ()=>router.push({pathname:'/music-proposal/[id]',params:{id:song.id}}),true,previewOnly||!canPlay||!!song.isOwner)}
         {button(app.encouragementIds.includes(song.id)
             ?'Encouragement ajouté':'Encourager l’artiste',
           ()=>app.encourage(song.id),false,previewOnly)}
@@ -165,26 +163,7 @@ export function MusicListeningDetail({
         {!!contactError?<Text style={{fontSize:11,lineHeight:18,color:PINK}}>
           {contactError}
         </Text>:null}
-        {composerOpen?<MusicOutgoingCollabDraft song={song}
-          previewOnly={previewOnly}/>:<Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Ouvrir mon brouillon de collaboration"
-          onPress={()=>setComposerOpen(true)}
-          style={{padding:13,borderRadius:12,
-            borderColor:theme.border,borderWidth:1,
-            backgroundColor:theme.surface,gap:7}}>
-          <Text style={{fontSize:12,fontWeight:'700',
-            color:theme.foreground}}>Mon brouillon de collaboration</Text>
-          <Text numberOfLines={3} style={{fontSize:11,
-            lineHeight:18,color:theme.muted}}>
-            Bonjour {song.author}, je souhaiterais collaborer sur
-            « {song.title} ». Voici ce que je pourrais apporter…
-          </Text>
-          <Text style={{fontSize:11,fontWeight:'700',color:PINK}}>
-            {previewOnly?'Demande indisponible':
-              'Compléter et envoyer ma demande'}
-          </Text>
-        </Pressable>}
+
       </View>
     </View>
     <View style={{paddingTop:mobile?0:5}}>

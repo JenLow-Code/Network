@@ -31,22 +31,7 @@ export async function punchInAudio(previous: File | null, take: File, atSeconds:
       if(end < original.length) result.set(before.subarray(end),end);
       return result;
     });
-    const buffer = new ArrayBuffer(44 + total * channels * 2);
-    const view = new DataView(buffer);
-    const ascii=(at:number,str:string)=>{
-      for(let i=0;i<str.length;i++)view.setUint8(at+i,str.charCodeAt(i));
-    };
-    ascii(0,'RIFF');view.setUint32(4,36+total*channels*2,true);ascii(8,'WAVE');
-    ascii(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);
-    view.setUint16(22,channels,true);view.setUint32(24,sampleRate,true);
-    view.setUint32(28,sampleRate*channels*2,true);view.setUint16(32,channels*2,true);
-    view.setUint16(34,16,true);ascii(36,'data');view.setUint32(40,total*channels*2,true);
-    let ptr=44;
-    for(let i=0;i<total;i++)for(let c=0;c<channels;c++){
-      const v=Math.max(-1,Math.min(1,pcm[c][i]||0));
-      view.setInt16(ptr,v<0?Math.round(v*32768):Math.round(v*32767),true);
-      ptr+=2;
-    }
+    const buffer=encodePcmWav(pcm,sampleRate);
     return {file:new File([buffer],'prise-retouchee-'+Date.now()+'.wav',{type:'audio/wav'}),
       durationSeconds:total/sampleRate};
   } finally {await ctx.close();}
@@ -69,4 +54,28 @@ export function musicStampMs(time: number): string {
   return String(minutes).padStart(2, '0') + ':' +
     String(seconds).padStart(2, '0') + '.' +
     String(milliseconds).padStart(3, '0');
+}
+
+/** Shared PCM encoder for recorded takes and reviewed arrangements. */
+export function encodePcmWav(pcm:Float32Array[],sampleRate:number):ArrayBuffer{
+ const channels=pcm.length,total=pcm[0]?.length||0;
+ if(!channels||channels>2||!total||!Number.isFinite(sampleRate)||sampleRate<=0||pcm.some(c=>c.length!==total))throw Error('Audio PCM invalide.');
+ const buffer = new ArrayBuffer(44 + total * channels * 2);
+ const view = new DataView(buffer);
+ const ascii=(at:number,str:string)=>{
+   for(let i=0;i<str.length;i++)view.setUint8(at+i,str.charCodeAt(i));
+ };
+ ascii(0,'RIFF');view.setUint32(4,36+total*channels*2,true);ascii(8,'WAVE');
+ ascii(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);
+ view.setUint16(22,channels,true);view.setUint32(24,sampleRate,true);
+ view.setUint32(28,sampleRate*channels*2,true);view.setUint16(32,channels*2,true);
+ view.setUint16(34,16,true);ascii(36,'data');view.setUint32(40,total*channels*2,true);
+ let ptr=44;
+ for(let i=0;i<total;i++)for(let c=0;c<channels;c++){
+   const v=Math.max(-1,Math.min(1,pcm[c][i]||0));
+   view.setInt16(ptr,v<0?Math.round(v*32768):Math.round(v*32767),true);
+   ptr+=2;
+ }
+
+ return buffer;
 }
