@@ -27,7 +27,7 @@ export default function PublicPerson() {
     );
   return (
     <PublicationDetail item={person}>
-      <EditorialInline bottomSpace={7}>
+      <EditorialInline bottomSpace={7} flushEdges>
         <View style={{ gap: 8 }}>
           <Text style={{ fontSize: 10, fontWeight: '700', letterSpacing: 1.35, color: '#746C64' }}>
             {person.seeking.length ? 'RECHERCHE · ' + person.seeking.join(' / ').toUpperCase() : 'MON TALENT'}
