@@ -71,6 +71,20 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await call('PATCH','/api/me','a',{profileVisibility:'public'})).status,200);
  // Publication routes share the verified identity and maintain separate private workspace rows.
  const response=async(method,path,token,body,status=200)=>{const r=await call(method,path,token,body);assert.equal(r.status,status,await r.clone().text());return r.json();};
+ const passage={bookCode:'John',bookName:'Jean',chapter:3,verse:16,text:'Car Dieu a tant aimé le monde.'};
+ const sourceOnly=await response('POST','/api/music/posts','a',{title:'Official release',creator:'Alice',source:'https://example.test/official-release',rightsConfirmed:true,biblePassage:passage},201);
+ assert.equal(sourceOnly.item.songAuthor,'Alice');assert.equal(sourceOnly.item.sourceUrl,'https://example.test/official-release');assert.equal(sourceOnly.item.playback.url,null);assert.deepEqual(sourceOnly.item.biblePassage,passage);
+ assert.equal((await call('POST','/api/music/posts','a',{title:'Missing source',creator:'Alice',rightsConfirmed:true})).status,400);
+ assert.equal((await call('POST','/api/music/posts','a',{title:'No consent',creator:'Alice',source:'https://example.test/official-release-2'})).status,400);
+ const wav=Buffer.alloc(64);wav.write('RIFF',0);wav.write('WAVE',8);
+ const uploadRecording=(id,source)=>{const form=new FormData();form.append('audio',new Blob([wav],{type:'audio/wav'}),'recording.wav');form.append('uploadId',id);form.append('title','My finished song');form.append('creator','Alice & choir');form.append('rightsConfirmed','true');form.append('biblePassage',JSON.stringify(passage));if(source!==undefined)form.append('source',source);return handle(new Request('https://api-network.jenlow.net/api/music/posts',{method:'POST',headers:{authorization:'Bearer a'},body:form}),env);};
+ const recordingResponse=await uploadRecording('music-finished-one','https://example.test/finished');assert.equal(recordingResponse.status,201,await recordingResponse.clone().text());
+ const recording=(await recordingResponse.json()).item;
+ assert.equal(recording.title,'My finished song');assert.equal(recording.songAuthor,'Alice & choir');assert.equal(recording.sourceUrl,'https://example.test/finished');assert.deepEqual(recording.biblePassage,passage);assert.ok(recording.playback.url);
+ const recordedBytes=await call('GET',new URL(recording.playback.url).pathname,'a');assert.equal(recordedBytes.status,200);assert.deepEqual(Buffer.from(await recordedBytes.arrayBuffer()),wav);
+ const withoutLink=await uploadRecording('music-finished-two');assert.equal(withoutLink.status,201,await withoutLink.clone().text());const noLink=(await withoutLink.json()).item;assert.equal(noLink.sourceUrl,null);
+ assert.equal((await uploadRecording('music-finished-invalid','http://example.test/invalid')).status,400);
+ for(const id of [sourceOnly.item.id,recording.id,noLink.id])await response('DELETE','/api/me/publications/'+id,'a');
  const music=await response('POST','/api/music/posts','a',{title:'Original recording',creator:'Alice',source:'https://example.test/recording',rights:'Creator authorized',credits:'Alice'},201);
  assert.equal(music.item.playback.url,null);assert.equal(music.item.sourceUrl,'https://example.test/recording');
  assert.equal((await discovery('b','?type=music')).items[0].id,music.item.id);

@@ -1,4 +1,4 @@
-import { Text, TextInput } from '@/i18n/LocalizedText';
+import { Text } from '@/i18n/LocalizedText';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,10 +11,17 @@ import {useAppTheme} from '@/theme/AppTheme';
 import { Nav } from '@/components/navigation/Nav';
 import { PageHeader } from '@/components/navigation/PageHeader';
 import {workspaceCanvas} from '@/theme/workspaceLayout';
+import {FinishedMusicUpload} from '@/components/music/FinishedMusicUpload';
+import {MusicPublicationField} from '@/components/music/MusicPublicationField';
 export default function MusicSubmission() {
+  const {workspaceId,assetId}=useLocalSearchParams<{workspaceId?:string;assetId?:string}>();
+  return workspaceId?<WorkspaceMusicSubmission workspaceId={workspaceId} assetId={assetId}/>:<FinishedMusicUpload/>;
+}
+
+// Existing project-to-publication workflow remains separate from Ma musique.
+function WorkspaceMusicSubmission({workspaceId,assetId}:{workspaceId:string;assetId?:string}){
   const {width}=useWindowDimensions();
   const theme=useAppTheme();
-  const {workspaceId,assetId}=useLocalSearchParams<{workspaceId?:string;assetId?:string}>();
   const workspaces=useMusicWorkspaces();
   const project=workspaces.items.find(x=>x.id===workspaceId&&workspaces.roles[x.id]==='owner');
   const [asset,setAsset]=useState(assetId||''),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -25,25 +32,8 @@ export default function MusicSubmission() {
     [rights, setRights] = useState(''),
     [credit, setCredit] = useState('');
   const publish=async()=>{if(busy)return;setBusy(true);setError('');try{if(workspaceId&&(!project||!asset||!await workspaces.flush()))throw new Error('Sélectionne un enregistrement synchronisé.');const response=await api<{item:{id:string}}>('/api/music/posts',{method:'POST',auth:'required',body:{title:title.trim(),creator:creator.trim(),rights:rights.trim(),credits:credit.trim(),...(workspaceId?{workspaceId,assetId:asset}:{source:source.trim()})}});if(!response.item?.id)throw Error('Publication non confirmée.');router.replace({pathname:'/music/[id]',params:{id:response.item.id}});}catch(e){setError(e instanceof ApiRequestError?(e.code==='profile_private'?'Rends ton profil visible pour publier.':'La publication n’a pas été confirmée ('+e.code+').'):e instanceof Error?e.message:'Publication non confirmée.');}finally{setBusy(false);}};
-  function field(label: string, value: string, set: (x: string) => void, placeholder: string) {
-    return (
-      <View style={{ marginBottom: 15 }}>
-        <Text style={{ fontSize: 12, fontWeight: '600', marginBottom: 6,color:theme.foreground }}>{label}</Text>
-        <TextInput
-          value={value}
-          onChangeText={set}
-          placeholder={placeholder}
-          style={{
-            borderWidth: 1,
-            borderColor: theme.border,
-            color:theme.foreground,backgroundColor:theme.surface,
-            borderRadius: 8,
-            padding: 12,
-            fontSize: 13,
-          }}
-        />
-      </View>
-    );
+  function field(label:string,value:string,set:(x:string)=>void,placeholder:string){
+    return <View style={{marginBottom:15}}><MusicPublicationField label={label} value={value} onChange={set} placeholder={placeholder} disabled={busy}/></View>;
   }
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>

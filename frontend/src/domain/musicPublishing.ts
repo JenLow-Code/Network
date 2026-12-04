@@ -22,3 +22,12 @@ export function validateFinishedMusicFile(file:{name:string;size:number}):string
  if(!importedMusicTitle('',file.name))return 'Le fichier audio doit avoir un nom.';
  return null;
 }
+
+/** A file or an official HTTPS link is sufficient; both may be supplied. */
+export function canPublishFinishedMusic(input:{title:string;creator:string;source:string;hasAudio:boolean;busy:boolean}){
+ const title=input.title.trim(),creator=input.creator.trim(),source=input.source.trim();
+ if(input.busy||!title||!creator||title.length>200||creator.length>200)return false;
+ if(!source)return input.hasAudio;
+ if(source.length>2048)return false;
+ try{const u=new URL(source);return u.protocol==='https:'&&!!u.hostname.includes('.')&&!u.username&&!u.password;}catch{return false;}
+}

@@ -42,12 +42,21 @@ export async function readFinishedMusic(request:Request){
  let form:FormData;
  try{form=await new Response(body,{headers:{'Content-Type':type}}).formData();}catch{return fail(400,'invalid_music_upload');}
  const seen=new Set<string>();
- form.forEach((_value,key)=>{if(seen.has(key)||!['audio','biblePassage','uploadId','rightsConfirmed'].includes(key))fail(400,'invalid_music_upload');seen.add(key);});
+ form.forEach((_value,key)=>{if(seen.has(key)||!['audio','biblePassage','uploadId','rightsConfirmed','title','creator','source'].includes(key))fail(400,'invalid_music_upload');seen.add(key);});
  const file=form.get('audio'),id=form.get('uploadId'),confirmed=form.get('rightsConfirmed');
  if(confirmed!=='true')return fail(400,'music_rights_confirmation_required');
  if(typeof id!=='string'||!/^music-[a-z0-9-]{1,80}$/.test(id))return fail(400,'invalid_music_upload');
  if(!file||typeof file==='string'||!file.size||file.size>musicAssetLimit)return fail(400,'invalid_music_upload');
- const title=file.name.replace(/\.[^.]+$/,'').trim().slice(0,200);
+ const fallbackTitle=file.name.replace(/\.[^.]+$/,'').trim().slice(0,200);
+ const suppliedTitle=form.get('title'),suppliedCreator=form.get('creator'),suppliedSource=form.get('source');
+ const metadata=(value:FormDataEntryValue|null,max:number,code:string)=>{
+  if(value===null)return undefined;
+  if(typeof value!=='string'||!value.trim()||value.trim().length>max||/[\u0000-\u001f]/.test(value))return fail(400,code);
+  return value.trim();
+ };
+ const title=metadata(suppliedTitle,200,'invalid_music_title')??fallbackTitle;
+ const creator=metadata(suppliedCreator,200,'invalid_music_creator');
+ const source=metadata(suppliedSource,2048,'invalid_publication_link');
  if(!title||/[\u0000-\u001f]/.test(title))return fail(400,'invalid_music_title');
  const extension=file.name.split('.').pop()?.toLowerCase()||'';
  if(!Object.hasOwn(extensionMime,extension))return fail(415,'music_asset_not_playable');
@@ -57,5 +66,5 @@ export async function readFinishedMusic(request:Request){
  let passage:unknown;
  const raw=form.get('biblePassage');
  if(raw!==null){if(typeof raw!=='string'||raw.length>12000)return fail(400,'invalid_music_bible_passage');try{passage=JSON.parse(raw);}catch{return fail(400,'invalid_music_bible_passage');}validateMusicPassage(passage);}
- return {title,mime,bytes,sourceKey:'upload:'+id,biblePassage:passage};
+ return {title,creator,source,mime,bytes,sourceKey:'upload:'+id,biblePassage:passage};
 }

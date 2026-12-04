@@ -267,7 +267,6 @@ export default function MusicHub() {
         </View>
         {library.length?musicShelf(library.map(song=><MusicTile key={song.id} width={tileWidth} layout={layout} mode="cassette" title={song.title} byline={song.songAuthor||song.author} artwork={song.coverArt||song.image} audioUrl={song.audioUrl} onPress={()=>openPublished(song.id)} onLearnMore={()=>openPublished(song.id)}/>)):libraryState==='loading'?<ActivityIndicator color={PINK}/>:libraryState==='error'?<Text style={{color:theme.muted,fontSize:12}}>Ma musique est momentanément indisponible.</Text>:<Text style={{color:theme.muted,fontSize:12}}>Tes morceaux publiés apparaîtront ici.</Text>}
         <View style={{flexDirection:'row',flexWrap:'wrap',gap:15}}>
-          <Pressable accessibilityRole="button" onPress={()=>router.push('/publish/music')}><Text style={{color:PINK,fontWeight:'600',fontSize:12}}>Partager un lien musical</Text></Pressable>
           <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/discover',params:{filter:'Musique'}})}><Text style={{color:PINK,fontWeight:'600',fontSize:12}}>Découvrir des musiques →</Text></Pressable>
         </View>
       </View>

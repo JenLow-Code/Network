@@ -1,5 +1,5 @@
 import {mediaRoute,mediaRef,mediaKey,isMediaRef,isMediaKind,hasMedia,mediaBlocks,validateMediaChanges,validateUpload,readStoredMedia,type MediaBucket} from './semenceMedia';
-import {readFinishedMusic,uploadRights,publishableAudioTypes} from './musicUploads';
+import {readFinishedMusic,uploadRights,publishableAudioTypes,validateMusicPassage} from './musicUploads';
 /** Network-owned profile presentation. Shared identity is verified by Core first. */
 type Value=string|number|null;
 type Statement={bind(...values:Value[]):Statement;first<T>():Promise<T|null>;all<T>():Promise<{results:T[]}>;run():Promise<{success:boolean;meta?:{changes?:number}}>};
@@ -517,18 +517,21 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    if(/^multipart\/form-data\s*;/i.test(request.headers.get('content-type')||'')){
     if(!bucket)throw error(503,'music_media_unavailable');
     const upload=await readFinishedMusic(request);
+    const creator=upload.creator??own.display_name,sourceUrl=upload.source?safeLink(upload.source):null;
     const old=await db.prepare(pubSelect+pubJoin+" AND s.owner_profile_id=? AND s.kind='music' AND s.source_key=?").bind(viewer,upload.sourceKey).first<PubRecord>();
     if(old)return Response.json({item:projectPublication(old,viewer)});
     const key='publication-audio/'+crypto.randomUUID();
     try{
      await bucket.put(key,upload.bytes,{httpMetadata:{contentType:upload.mime}});
-     const result=await writePublication(db,viewer,'music','public',upload.title,{songAuthor:null,rights:uploadRights,biblePassage:upload.biblePassage,description:'',requestedTalents:[]},upload.sourceKey,upload.title,{key,mime:upload.mime});
+     const result=await writePublication(db,viewer,'music','public',upload.title,{songAuthor:creator,sourceUrl,rights:uploadRights,biblePassage:upload.biblePassage,description:'',requestedTalents:[]},upload.sourceKey,upload.title+' '+creator,{key,mime:upload.mime});
      if(!result.created)await bucket.delete(key).catch(()=>{});
      return Response.json({item:projectPublication(result.row,viewer)},{status:result.created?201:200});
     }catch(e){await bucket.delete(key).catch(()=>{});throw e;}
    }
-   const b=obj(await readJson(request,24000));keys(b,['title','creator','source','rights','credits','workspaceId','assetId']);
-   const title=str(b.title,200,1),creator=str(b.creator,200,1),rights=str(b.rights,2000,3),credits=str(b.credits??'',2000);
+   const b=obj(await readJson(request,24000));keys(b,['title','creator','source','rights','credits','workspaceId','assetId','rightsConfirmed','biblePassage']);
+   const title=str(b.title,200,1),creator=str(b.creator,200,1);
+   const rights=b.rightsConfirmed===true?uploadRights:str(b.rights,2000,3),credits=str(b.credits??'',2000);
+   const biblePassage=validateMusicPassage(b.biblePassage);
    let sourceUrl:string|null=null,sourceKey:string|null=null,audio:{key:string;mime:string}|undefined,requestedTalents:string[]=[],description='';
    if(b.workspaceId||b.assetId){
     if(!bucket)throw error(503,'music_media_unavailable');
@@ -551,7 +554,7 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
     if(Array.isArray(document.needs))requestedTalents=document.needs.slice(0,30).map(obj).map(n=>n.audience==='public'&&typeof n.label==='string'?str(n.label,100):'').filter(Boolean);
    }else{sourceUrl=safeLink(b.source);sourceKey='external:'+sourceUrl;}
    try{
-    const result=await writePublication(db,viewer,'music','public',title,{songAuthor:creator,sourceUrl,rights,credits,description,requestedTalents},sourceKey,title+' '+creator+' '+description+' '+requestedTalents.join(' '),audio);
+    const result=await writePublication(db,viewer,'music','public',title,{songAuthor:creator,sourceUrl,rights,credits,biblePassage,description,requestedTalents},sourceKey,title+' '+creator+' '+description+' '+requestedTalents.join(' '),audio);
     if(audio&&!result.created)await bucket?.delete(audio.key).catch(()=>{});
     return Response.json({item:projectPublication(result.row,viewer)},{status:result.created?201:200});
    }catch(e){if(audio)await bucket?.delete(audio.key).catch(()=>{});throw e;}
