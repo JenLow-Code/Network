@@ -1,3 +1,4 @@
+import type {BiblePassage} from '@/domain/bibleLibrary';
 /**
  * The single mapping point between the JenLow API contract (middleware/src/contracts/dto.ts)
  * and the existing UI types (src/domain/publication.ts). Components keep their current props;
@@ -50,6 +51,7 @@ export type ApiFeedItem = {
   // music
   description?: string | null;
   songAuthor?: string | null;
+  biblePassage?:BiblePassage;
   sourceUrl?:string|null;
   rights?:string|null;
   credits?:string|null;
@@ -153,6 +155,7 @@ export function toPublication(item: ApiFeedItem): Publication | null {
         audioIndex: 0,
         audioUrl: item.playback?.url ?? undefined,
         songAuthor: item.songAuthor || 'Auteur non renseigné',
+        biblePassage:item.biblePassage,
         lyrics: item.lyrics,
         sourceUrl:item.sourceUrl??undefined,rights:item.rights??undefined,credits:item.credits??undefined,requestedTalents:item.requestedTalents,
         description: item.description ?? '',

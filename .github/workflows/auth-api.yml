@@ -33,6 +33,7 @@ jobs:
           cp api/network/src/profile.ts .core/middleware/test/fixtures/profile.ts
           cp api/network/src/musicWorkspaces.ts .core/middleware/test/fixtures/musicWorkspaces.ts
           cp api/network/src/pushDelivery.ts .core/middleware/test/fixtures/pushDelivery.ts
+          cp api/network/src/musicUploads.ts .core/middleware/test/fixtures/musicUploads.ts
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

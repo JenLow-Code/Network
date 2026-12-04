@@ -1,3 +1,4 @@
+import type {BiblePassage} from './bibleLibrary';
 /**
  * Publication domain types and dream-phase constants.
  *
@@ -69,6 +70,7 @@ export type MusicPublication = PublicationBase & {
   /** Streaming URL from the API; when absent the bundled demo clip `audioIndex` plays. */
   audioUrl?: string;
   songAuthor: string;
+  biblePassage?:BiblePassage;
   sourceUrl?:string;
   rights?:string;
   credits?:string;
