@@ -19,5 +19,5 @@ export function MusicSongCard({ song, layout, width, participants = [], pendingC
     byline="" participants={participants}
     status={pendingCount ? pendingCount + ' proposition' + (pendingCount > 1 ? 's' : '') + ' à examiner' : undefined}
     onPress={() => router.push({pathname: '/music-workspace/[id]',
-      params:{id:song.id,...(pendingCount ? {tab:'collaborate'} : {})}})}/>;
+      params:{id:song.id,...(song.collaborationSourceId?{tab:'create'}:pendingCount ? {tab:'collaborate'} : {})}})}/>;
 }

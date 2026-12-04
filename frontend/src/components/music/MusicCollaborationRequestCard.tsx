@@ -82,7 +82,7 @@ export function MusicCollaborationRequestCard({
         Retour automatique le {new Date(request.archiveUntil).toLocaleDateString('fr-FR')}
       </Text>
     </View>:null}
-    <View style={{paddingHorizontal:15,paddingVertical:14,gap:6,
+    {request.description?<View style={{paddingHorizontal:15,paddingVertical:14,gap:6,
       borderRadius:12,borderLeftWidth:2,borderLeftColor:PINK,
       backgroundColor:theme.dark?'rgba(255,255,255,.05)':'#F9F6F2'}}>
       <Text style={{fontSize:10,letterSpacing:.5,color:theme.muted,
@@ -90,7 +90,7 @@ export function MusicCollaborationRequestCard({
       <Text style={{fontSize:13,lineHeight:22,color:theme.foreground}}>
         {request.description}
       </Text>
-    </View>
+    </View>:null}
     <View style={{gap:8}}>
         <Pressable accessibilityRole="button"
           accessibilityLabel={'Ouvrir et écouter la piste proposée pour '+request.trackTitle}

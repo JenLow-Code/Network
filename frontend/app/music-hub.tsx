@@ -26,6 +26,7 @@ type Proposal = {
   id: string;
   trackTitle: string;
   trackPublicationId: string;
+  workspaceId?:string;
   description: string;
   status: string;
   createdAt?: string;
@@ -90,7 +91,7 @@ export default function MusicHub() {
     return () => { active = false; };
   }, [app.email]));
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let live = true;
     setSent([]); setReceived([]); setRequestsError(false);
     void Promise.allSettled([
@@ -104,10 +105,10 @@ export default function MusicHub() {
 
     });
     return () => { live = false; };
-  }, [app.email]);
+  }, [app.email]));
 
-  const songs = useMemo(() => [...items].sort((a,b) =>
-    (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt)), [items]);
+  const songs = useMemo(() => items.filter(p=>!sent.some(s=>s.workspaceId===p.id)).sort((a,b) =>
+    (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt)), [items,sent]);
   const proposals = useMemo<ProposalItem[]>(() => [
     ...received.map(p => ({...p, direction:'received' as const})),
     ...sent.map(p => ({...p, direction:'sent' as const})),
@@ -158,6 +159,7 @@ export default function MusicHub() {
       return piece;
     };
     accepted.forEach(p => ensure(p,false));
+    proposals.filter(p=>p.direction==='sent'&&p.status==='submitted'&&p.workspaceId).forEach(p=>ensure(p,true));
     // Received requests still refer to a song I own, but are not collaborations yet.
     proposals.filter(p => p.direction === 'received' &&
       (p.status === 'submitted' || p.status === 'draft')).forEach(p => ensure(p,true));
@@ -169,6 +171,7 @@ export default function MusicHub() {
   // A personal music tile is ALWAYS a workspace entry, never the Discovery
   // player. The latter is exclusively for music the viewer is exploring.
   const openMyPiece = (p: ProposalItem) => {
+    if(p.workspaceId){router.push({pathname:'/music-proposal-inbox/[id]',params:{id:p.trackPublicationId}});return;}
     const project=items.find(song=>song.publishedId===p.trackPublicationId);
     if(project){
       router.push({pathname:'/music-workspace/[id]',
@@ -249,7 +252,7 @@ export default function MusicHub() {
             title={piece.title} mode="draft" layout={layout}
             byline=""
             participants={piece.participants}
-            status={piece.pending?'À examiner':undefined}
+            status={piece.pending?(piece.primary.direction==='sent'?'Envoyée':'À examiner'):undefined}
             onPress={() => openMyPiece(piece.primary)}/>)
         ]) : ready && !error ? empty('Ton premier morceau commence ici.',
           'Créer un morceau',() => router.push('/music/new')) : null}
