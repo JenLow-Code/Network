@@ -223,18 +223,23 @@ export function DreamPhaseButton({ label, onPress, secondary = false, disabled =
   );
 }
 
-export function DreamPhaseField({ label, value, onChange, placeholder, multiline = false }: {
+export function DreamPhaseField({ label, value, onChange, placeholder, labelNotice, multiline = false }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  labelNotice?: string;
   multiline?: boolean;
 }) {
   const theme = useAppTheme();
   return (
     <View style={{ marginBottom: 15 }}>
-      <Text style={{ color: theme.foreground, fontSize: 12, fontWeight: '600', marginBottom: 8 }}>{label}</Text>
+      <View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'baseline',justifyContent:'space-between',columnGap:12,rowGap:4,marginBottom:8}}>
+        <Text style={{ color: theme.foreground, fontSize: 12, fontWeight: '600' }}>{label}</Text>
+        {labelNotice?<Text style={{color:theme.dark?'#FF98AD':'#B24753',fontSize:11,fontWeight:'600',flexShrink:1}}>{labelNotice}</Text>:null}
+      </View>
       <TextInput
+        accessibilityLabel={label}
         value={value} onChangeText={onChange} placeholder={placeholder}
         placeholderTextColor={theme.muted} multiline={multiline}
         style={{

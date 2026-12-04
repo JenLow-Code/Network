@@ -679,3 +679,13 @@ shortcutAssert.ok(read('src/components/detail/DetailLayout.tsx').includes('conte
 shortcutAssert.ok(contactTopActions.includes('<BlurView intensity={22}')&&contactTopActions.includes('StyleSheet.absoluteFill'));
 const newMusic=read('app/music/new.tsx');
 shortcutAssert.ok(newMusic.includes('saveDraftAudio(pendingAudio,id)')&&newMusic.includes('saveDraftAttachment(pendingCover,id)')&&newMusic.indexOf('await create({title')<newMusic.indexOf('saveDraftAudio(pendingAudio,id)'));
+
+// Approved new aspiration form: no phase marker, redundant placeholders or cover/footer copy.
+const newAspirationForm=read('app/my-dream/new.tsx');
+for(const removed of ['SEMENCE · 01 / 04','Qu\'aimerais-tu accomplir ?','Décris simplement ce que tu souhaites réaliser','Facultative. Tu peux choisir une image','Ta Semence ne figure pas dans Discovery','borderTopWidth: 1'])shortcutAssert.ok(!newAspirationForm.includes(removed),removed);
+shortcutAssert.ok(newAspirationForm.includes('labelNotice="Le nom sera conservé lors des étapes suivantes."'));
+shortcutAssert.ok(newAspirationForm.includes('<Ionicons name="add"')&&newAspirationForm.includes('accessibilityLabel={image?'));
+shortcutAssert.ok(newAspirationForm.includes('createPersisted({')&&newAspirationForm.includes('Planter cette semence'));
+const aspirationField=read('src/components/dream/DreamPhaseLayout.tsx').split('export function DreamPhaseField(')[1];
+shortcutAssert.ok(aspirationField.indexOf('{labelNotice?')<aspirationField.indexOf('<TextInput'));
+shortcutAssert.ok(aspirationField.includes("theme.dark?'#FF98AD':'#B24753'")&&aspirationField.includes("flexWrap:'wrap'"));
