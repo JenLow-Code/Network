@@ -1,10 +1,10 @@
 export const personalFeatures=[
  {id:'settings',title:'Paramètres',subtitle:'Personnaliser mon expérience',icon:'settings-outline',color:'#777777'},
  {id:'bible',title:'Ma Bible',subtitle:'Lire, étudier et méditer',icon:'book-outline',color:'#B88962'},
- {id:'prayers',title:'Mes prières',subtitle:'Mon cheminement spirituel',icon:'heart-outline',color:'#C83D77'},
+ {id:'prayers',title:'Mes prières',subtitle:'Mon cheminement spirituel',icon:'heart-outline',color:'#3984B2'},
  {id:'notifications',title:'Notifications',subtitle:'Suivre mes activités',icon:'notifications-outline',color:'#CB245C'},
- {id:'fire',title:'Ma Fire List',subtitle:'Retrouver mes inspirations',icon:'flame-outline',color:'#CB245C'},
- {id:'messages',title:'Messages',subtitle:'Mes conversations et contacts',icon:'chatbubbles-outline',color:'#CB245C'},
+ {id:'fire',title:'Ma Fire List',subtitle:'Retrouver mes inspirations',icon:'flame-outline',color:'#D45730'},
+ {id:'messages',title:'Messages',subtitle:'Mes conversations et contacts',icon:'chatbubbles-outline',color:'#27865C'},
 ] as const;
 export type ShortcutId=typeof personalFeatures[number]['id'];
 export type ShortcutPair=[ShortcutId,ShortcutId];
