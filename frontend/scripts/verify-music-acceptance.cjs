@@ -33,3 +33,24 @@ assert.equal(hasArrangedRecording([{tracks:[{sourceFileId:'score'}]}],files),fal
 assert.equal(hasArrangedRecording([{tracks:[{sourceFileId:'recording'}]}],files),true);
 assert.equal(hasArrangedRecording([{tracks:[{sourceFileId:'deleted'}]}],files),false);
 console.log('PASS music language typeahead, safe revision merge, and publication gate');
+
+const {importedMusicTitle,canCreateMusic,validateFinishedMusicFile}=load('musicPublishing');
+assert.equal(importedMusicTitle('','akkordfolge_final_korrekt.wav'),'akkordfolge_final_korrekt');
+assert.equal(importedMusicTitle('My approved title','other.mp3'),'My approved title');
+assert.equal(importedMusicTitle('  ','song.final.wav'),'song.final');
+assert.equal(importedMusicTitle('','a'.repeat(160)+'.wav').length,120);
+const imported={ready:true,busy:false,title:importedMusicTitle('','finished.wav'),language:'Português',mode:'upload',hasAudio:true};
+assert.equal(canCreateMusic(imported),true);
+assert.equal(canCreateMusic({...imported,hasAudio:false}),false);
+assert.equal(canCreateMusic({...imported,busy:true}),false);
+assert.equal(canCreateMusic({...imported,storageError:'unavailable'}),false);
+assert.equal(validateFinishedMusicFile({name:'finished.wav',size:128}),null);
+assert.ok(validateFinishedMusicFile({name:'bad.pdf',size:128}));
+assert.ok(validateFinishedMusicFile({name:'finished.wav',size:16777217}));
+const read=rel=>fs.readFileSync(path.join(__dirname,'..',rel),'utf8');
+const direct=read('src/components/music/FinishedMusicUpload.tsx');
+assert.ok(read('app/music/new.tsx').includes("params.publish==='1'?<FinishedMusicUpload/>"));
+assert.ok(direct.includes('<MusicAudioImportField')&&direct.includes('<MusicBibleReference'));
+assert.ok(!/MusicLanguageField|MusicTitleInput|selectCover|useMusicWorkspaces|TextInput/.test(direct));
+assert.ok(direct.includes("apiBinary('/api/music/posts'")&&direct.includes("form.append('rightsConfirmed','true')"));
+console.log('PASS finished recording has only audio and optional verse; private import derives missing title');
