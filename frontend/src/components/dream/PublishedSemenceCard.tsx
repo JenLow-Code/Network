@@ -4,29 +4,35 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/theme/AppTheme';
 import { PROFILE_PUBLICATION_CARD_RADIUS } from '@/theme/workspaceLayout';
 import type { PublishedSemence } from './SemencePublishActions';
+import {SemencePreviewCell} from './SemencePreviewCell';
+import type {DreamBlock} from '@/domain/dreamWorkspace';
 
-type Props={item:Pick<PublishedSemence,'title'|'visibility'|'coverUrl'|'previewImages'>;
+type Props={item:Pick<PublishedSemence,'title'|'visibility'|'coverUrl'|'previewImages'|'previewBlocks'> & {id?:string};
   width?:number;onPress?:()=>void;preview?:boolean;rounded?:boolean};
 /** A Semence is an editorial publication, not a dark cover-image dream tile. */
 export default function PublishedSemenceCard({item,width,onPress,preview=false,rounded=false}:Props){
  const theme=useAppTheme();
- const pictures=(item.previewImages||[]).slice(0,3);
- const images=pictures.length?pictures:item.coverUrl?[item.coverUrl]:[];
- const art=(uri:string,index:number,style:object)=>
-   <Image key={index} source={{uri}} resizeMode="cover" style={style}/>;
- const gallery=images.length===1
-   ?art(images[0],0,{width:'100%',height:138,borderRadius:3})
-   :images.length===2
+ // New responses use the published snapshot, never the live private workspace.
+ // Keep the old image-only representation only for older API deployments.
+ const entries:(DreamBlock|string)[]=item.previewBlocks!==undefined
+   ?item.previewBlocks.slice(0,3)
+   :(item.previewImages?.length?item.previewImages:item.coverUrl?[item.coverUrl]:[]).slice(0,3);
+ const art=(entry:DreamBlock|string,index:number,height:number,wide=false)=>
+   typeof entry==='string'?<Image key={index} source={{uri:entry}} resizeMode="cover"
+     style={{...(wide?{width:'100%' as const}:{flex:1}),height,borderRadius:2}}/>:
+     <SemencePreviewCell key={entry.id} block={entry} height={height} wide={wide} shareId={item.id}/>;
+ const gallery=entries.length===1
+   ?art(entries[0],0,138,true)
+   :entries.length===2
      ?<View style={{flexDirection:'row',gap:3}}>
-        {images.map((uri,i)=>art(uri,i,{flex:1,height:129,borderRadius:2}))}
+        {entries.map((entry,i)=>art(entry,i,129))}
        </View>
-     :images.length>=3
+     :entries.length>=3
        ?<View style={{gap:3}}>
          <View style={{flexDirection:'row',gap:3}}>
-           {images.slice(0,2).map((uri,i)=>art(uri,i,{
-             flex:1,height:94,borderRadius:2}))}
+           {entries.slice(0,2).map((entry,i)=>art(entry,i,94))}
          </View>
-         {art(images[2],2,{width:'100%',height:88,borderRadius:2})}
+         {art(entries[2],2,88,true)}
        </View>
        :<View style={{height:98,alignItems:'center',justifyContent:'center'}}>
          <Ionicons name="leaf-outline" size={27} color="#B88962"/>

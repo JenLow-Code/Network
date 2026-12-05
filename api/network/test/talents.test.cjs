@@ -269,7 +269,7 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  const draftId=seeded.dream.id,publicId='dream-'+draftId.slice(11);
  assert.equal((await call('GET','/api/aspirations/'+draftId,'b')).status,404);
  assert.equal((await call('GET','/api/publications/'+publicId,'b')).status,404);
- const privateDraft={...seeded.dream,privateDiary:'KEEP PRIVATE',blocks:[{id:'one',kind:'text',content:'Selected inspiration',size:'small',tone:'neutral'},{id:'two',kind:'text',content:'HIDDEN BLOCK',size:'small',tone:'neutral'}]};
+ const privateDraft={...seeded.dream,privateDiary:'KEEP PRIVATE',blocks:[{id:'one',kind:'text',content:'Selected inspiration',size:'small',tone:'neutral'},{id:'two',kind:'text',content:'HIDDEN BLOCK',size:'small',tone:'neutral'},{id:'verse',kind:'bible-verse',title:'Jean 3:16',content:'Verse text',size:'small',tone:'neutral'},{id:'quote',kind:'quote',title:'Auteur',content:'Citation',size:'small',tone:'neutral'},{id:'link',kind:'link',title:'Reference',content:'https://example.test/',size:'small',tone:'neutral'}]};
  const saved=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:seeded.revision,dream:privateDraft});
  const shareRequest={sourceLocalId:draftId,title:privateDraft.title,summary:privateDraft.summary,visibility:'public',blocks:[privateDraft.blocks[0]]};
  const concurrent=await Promise.all([call('POST','/api/semence-shares','a',shareRequest),call('POST','/api/semence-shares','a',shareRequest)]);
@@ -290,10 +290,20 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await call('POST','/api/semence-shares','b',shareRequest)).status,404);
  const publicShare=await response('GET','/api/semence-shares/'+shared.item.id,'b');
  assert.equal(publicShare.item.blocks.length,1);assert.ok(!JSON.stringify(publicShare).includes('HIDDEN BLOCK'));assert.equal((await discovery('b','?type=dream')).items.length,0);
+ const mixedBlocks=[privateDraft.blocks[0],...privateDraft.blocks.slice(2)];
+ const mixed=await response('POST','/api/semence-shares','a',{...shareRequest,blocks:mixedBlocks},200);
+ assert.equal(mixed.item.id,shared.item.id);
+ assert.deepEqual(mixed.item.previewBlocks.map(b=>b.id),['one','verse','quote']);
+ for(const [path,token] of [['/api/me/semence-shares','a'],['/api/users/alice/semence-shares','b']]){
+  const list=await response('GET',path,token),card=list.items.find(x=>x.id===shared.item.id);
+  assert.deepEqual(card.previewBlocks.map(b=>b.kind),['text','bible-verse','quote']);
+  assert.ok(!('blocks' in card));assert.ok(!JSON.stringify(card).includes('HIDDEN BLOCK'));
+ }
  const friends=await response('POST','/api/semence-shares','a',{sourceLocalId:draftId,title:privateDraft.title,summary:privateDraft.summary,visibility:'friends',blocks:[privateDraft.blocks[0]]},200);
  assert.equal(friends.item.id,shared.item.id);
  assert.equal((await call('GET','/api/semence-shares/'+shared.item.id,'b')).status,404);
  assert.equal((await call('GET','/api/semence-shares/'+friends.item.id,'b')).status,404);
+ assert.ok(!(await response('GET','/api/users/alice/semence-shares','b')).items.some(x=>x.id===friends.item.id));
  assert.equal((await call('PATCH','/api/aspirations/'+draftId,'a',{revision:seeded.revision,dream:privateDraft})).status,409);
  const germ=await response('PATCH','/api/aspirations/'+draftId,'a',{revision:saved.revision,dream:{...saved.dream,phase:'Initiation',visibility:'public'}});
  const publicDream=await response('GET','/api/publications/'+publicId,'b');assert.equal(publicDream.item.phase,'germination');assert.ok(!JSON.stringify(publicDream).includes('KEEP PRIVATE'));assert.ok(!JSON.stringify(publicDream).includes('HIDDEN BLOCK'));

@@ -5,7 +5,7 @@ import type { DreamBlock, DreamEntry } from '@/domain/dreamWorkspace';
 export type Visibility='public'|'friends';
 export type PublishedSemence={
  id:string;title:string;summary:string;visibility:Visibility;
- coverUrl:string|null;createdAt:string;previewImages?:string[];
+ coverUrl:string|null;createdAt:string;previewImages?:string[];previewBlocks?:DreamBlock[];
  author:{handle:string;displayName:string};
  blocks?:DreamBlock[];
 };

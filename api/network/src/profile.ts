@@ -394,7 +394,7 @@ const semenceOrder=(alias:string)=>"CASE WHEN "+alias+".source_key="+semenceSour
 const canonicalSemence=" AND (s.kind<>'semence' OR s.id=(SELECT c.id FROM net_publications c WHERE c.owner_profile_id=s.owner_profile_id AND c.kind='semence' AND "+semenceSource('c')+"="+semenceSource('s')+" ORDER BY "+semenceOrder('c')+" LIMIT 1))";
 function projectSemence(r:PubRecord,full:boolean){
  const b=pubPayload(r);
- return {id:r.id,title:r.title,summary:b.summary,visibility:r.visibility,coverUrl:b.coverUrl||null,createdAt:r.created_at.replace(' ','T')+'Z',author:publicAuthor(r),previewImages:b.previewImages??[],...(full?{blocks:b.blocks}: {})};
+ return {id:r.id,title:r.title,summary:b.summary,visibility:r.visibility,coverUrl:b.coverUrl||null,createdAt:r.created_at.replace(' ','T')+'Z',author:publicAuthor(r),previewImages:b.previewImages??[],previewBlocks:Array.isArray(b.blocks)?b.blocks.slice(0,3):[],...(full?{blocks:b.blocks}: {})};
 }
 export const findPublication=(db:ProfileDatabase,viewer:string,id:string)=>db.prepare(pubSelect+pubJoin+pubAccess+canonicalSemence+" AND s.id=?").bind(viewer,viewer,viewer,id).first<PubRecord>();
 const ownerTalentFrom=" FROM net_profile_talents t JOIN net_identity_profiles n ON n.id=t.profile_id "+peerJoin+" WHERE "+activeNetwork+" AND t.visibility IN ('public','members')";

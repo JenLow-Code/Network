@@ -12,8 +12,8 @@ export function inspirationPhotoSource(block:DreamBlock):string{
 }
 
 /** The same uncropped photo in cards, the editor and detail. */
-export function InspirationPhoto({uri,label,minHeight,maxHeight=420,fixedHeight}:{
- uri:string;label:string;minHeight?:number;maxHeight?:number;fixedHeight?:number;
+export function InspirationPhoto({uri,label,minHeight,maxHeight=420,fixedHeight,resizeMode='contain'}:{
+ uri:string;label:string;minHeight?:number;maxHeight?:number;fixedHeight?:number;resizeMode?:'contain'|'cover';
 }){
  const theme=useAppTheme();
  const [width,setWidth]=useState(0);
@@ -31,7 +31,7 @@ export function InspirationPhoto({uri,label,minHeight,maxHeight=420,fixedHeight}
    {failed?<View style={{alignItems:'center',gap:8}}>
     <Ionicons name="image-outline" size={24} color={theme.muted}/>
     <Text style={{fontSize:12,color:theme.muted}}>Image indisponible</Text>
-   </View>:<Image source={{uri}} accessibilityLabel={label} resizeMode="contain"
+   </View>:<Image source={{uri}} accessibilityLabel={label} resizeMode={resizeMode}
     onError={()=>setFailed(true)} style={{width:'100%',height:'100%'}}/>}
  </View>;
 }

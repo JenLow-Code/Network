@@ -13,7 +13,7 @@ export const linkHost=(url:string)=>{
 /** Compact preview in the board: direct, passive website embed with a stable identity fallback.
  * No external preview provider; sandbox disables scripts, forms and navigation.
  */
-export function SemenceLinkCard({block,height}:{block:DreamBlock;height:number}){
+export function SemenceLinkCard({block,height,embed=true}:{block:DreamBlock;height:number;embed?:boolean}){
  const theme=useAppTheme(),url=inspirationLink(block.content);
  const host=linkHost(block.content);
  return <View style={{height,padding:12,gap:8,overflow:'hidden'}}>
@@ -22,7 +22,7 @@ export function SemenceLinkCard({block,height}:{block:DreamBlock;height:number})
    <Text numberOfLines={1} style={{flex:1,fontSize:11,color:theme.muted}}>{host}</Text>
   </View>
   {!!block.title?<Text numberOfLines={1} style={{fontSize:14,fontWeight:'600',color:theme.foreground}}>{block.title}</Text>:null}
-  {url&&Platform.OS==='web'?<View pointerEvents="none" style={{flex:1,minHeight:0,overflow:'hidden',borderRadius:8,backgroundColor:theme.surface}}>
+  {embed&&url&&Platform.OS==='web'?<View pointerEvents="none" style={{flex:1,minHeight:0,overflow:'hidden',borderRadius:8,backgroundColor:theme.surface}}>
    {React.createElement('iframe' as any,{src:url,title:'Aperçu de '+host,loading:'lazy',referrerPolicy:'no-referrer',sandbox:'',tabIndex:-1,
     style:{width:'100%',height:'100%',border:0,pointerEvents:'none',background:'transparent'}})}
   </View>:null}

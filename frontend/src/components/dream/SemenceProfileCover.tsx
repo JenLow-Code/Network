@@ -7,8 +7,8 @@ import {NetworkContactCode} from '@/components/profile/NetworkContactCode';
 
 type Profile={handle:string;displayName:string;avatarUrl?:string|null;isSelf?:boolean};
 /** A profile is a person, not a full-bleed publication cover. */
-export default function SemenceProfileCover({handle,height=165}:{
- handle:string;name?:string;avatar?:string;height?:number;
+export default function SemenceProfileCover({handle,height=165,showContactCode=true}:{
+ handle:string;name?:string;avatar?:string;height?:number;showContactCode?:boolean;
 }){
  const theme=useAppTheme();
  const [member,setMember]=useState<Profile|null>(null);
@@ -30,6 +30,6 @@ export default function SemenceProfileCover({handle,height=165}:{
  return <View style={{minHeight:height,width:'100%',padding:Math.min(14,height*.08),alignItems:'center',justifyContent:'center',gap:Math.min(9,height*.05)}}>
   <MemberAvatar uri={current.avatarUrl} size={Math.min(96,Math.round(height*(current.isSelf?.33:.46)))}/>
   <Text numberOfLines={2} style={{fontSize:15,lineHeight:20,fontWeight:'700',color:theme.foreground,textAlign:'center'}}>{current.displayName}</Text>
-  {current.isSelf?<NetworkContactCode compact/>:null}
+  {showContactCode&&current.isSelf?<NetworkContactCode compact/>:null}
  </View>;
 }

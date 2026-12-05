@@ -46,9 +46,6 @@ export default function SemenceShare({dream,initialIds,onClose}:{
    }).catch(()=>{if(active)setLookup('error');});
    return()=>{active=false;};
  },[dream.id]);
- const images=(picked:DreamBlock[])=>(picked.filter(b=>
-   b.kind==='image'||b.kind==='gallery')
-   .map(b=>b.media?.[0]||b.content).filter(Boolean)).slice(0,3);
  const preview=()=>{
    if(lookup!=='ready')return;
    setPublishError('');setStage('preview');
@@ -125,7 +122,7 @@ export default function SemenceShare({dream,initialIds,onClose}:{
          <View style={{alignItems:'flex-start'}}>
            <PublishedSemenceCard preview item={{
              title:dream.title,visibility,coverUrl:dream.image||null,
-             previewImages:images(picked),
+             previewBlocks:picked,
            }} width={260}/>
          </View>
          <View style={{gap:9}}>
