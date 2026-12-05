@@ -359,7 +359,8 @@ const aspirationBranding=[
   ['src/i18n/locale.tsx', "dreamsNav: 'Aspirations'"],
   ['src/i18n/uiCopy.ts', "'Créer une aspiration'"],
   ['src/components/detail/PublicationPrimaryAction.tsx','Créer une aspiration inspirée'],
-  ['src/components/dream/PublicationSearchPicker.tsx', "'ASPIRATION'"],
+  ['src/components/dream/PublicationSearchPicker.tsx', '<PublicationTile item={item}'],
+  ['src/components/publication/DreamPhaseCard.tsx', 'PHASE_LABELS[item.phase].toUpperCase()'],
   ['src/domain/publication.ts', "'Rêve' | 'Initiation' | 'Croissance' | 'Témoignage'"],
 ];
 for(const [path,text] of aspirationBranding){
@@ -701,3 +702,5 @@ shortcutAssert.ok(semenceEditor.includes("fontSize:PAGE_TITLE_FONT_SIZE,lineHeig
 const semenceMediaSource=read('src/domain/semenceMedia.ts');
 shortcutAssert.ok(semenceMediaSource.includes('body:file,contentType:mime'));
 shortcutAssert.ok(!semenceMediaSource.includes('readAsDataURL')&&!semenceMediaSource.includes('canvas'));
+
+require('./verify-semence.cjs');

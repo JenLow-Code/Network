@@ -46,14 +46,15 @@ function balancedColumns(blocks:DreamBlock[],measurements:Record<string,number>)
  for(const i of unfixed){
    const next=new Map<number,{previous:number;left:boolean}>();
    for(const sum of reachable.keys()){
-     if(!next.has(sum))next.set(sum,{previous:sum,left:false});
+     // For equally balanced solutions, keep the earliest unpinned card on the left.
      if(!next.has(sum+heights[i]))next.set(sum+heights[i],
        {previous:sum,left:true});
+     if(!next.has(sum))next.set(sum,{previous:sum,left:false});
    }
    stages.push(next);reachable=next;
  }
  const total=heights.reduce((a,b)=>a+b,0);
- let best=0;
+ let best=reachable.keys().next().value??0;
  for(const sum of reachable.keys()){
    if(Math.abs(total-2*(fixedLeft+sum))<
       Math.abs(total-2*(fixedLeft+best)))best=sum;

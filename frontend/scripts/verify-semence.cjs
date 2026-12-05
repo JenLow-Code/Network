@@ -1,0 +1,47 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const ts=require('typescript');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+const load=p=>{
+ const mod={exports:{}};
+ new Function('module','exports',ts.transpileModule(read(p),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(mod,mod.exports);
+ return mod.exports;
+};
+const {layoutInspirations,reorderInspiration,tileSizeOf,isWideTile,isTallTile}=load('src/domain/inspirationLayout.ts');
+const {PHASE_LABELS}=load('src/domain/publication.ts');
+assert.deepEqual(Object.values(PHASE_LABELS),['Semence','Germination','Croissance','Floraison']);
+const card=(id,extra={})=>({id,kind:'quote',content:'Contenu '+id,size:'small',tone:'clear',...extra});
+const a=card('a'),b=card('b'),c=card('c',{masonryLane:'right'}),wide=card('w',{tileSize:'2x1'});
+assert.deepEqual(layoutInspirations([a])[0],{type:'columns',left:[a],right:[]});
+assert.deepEqual(layoutInspirations([a,b],{a:150,b:150})[0],{type:'columns',left:[a],right:[b]});
+const ordered=[a,b,c,wide];
+const moved=reorderInspiration(ordered,'a','c',true);
+assert.deepEqual(moved.map(x=>x.id),['b','c','a','w']);
+assert.equal(moved[2],a);
+assert.equal(reorderInspiration(ordered,'a','a'),ordered);
+assert.equal(reorderInspiration(ordered,'missing','a'),ordered);
+for(const measurements of [{a:150,b:150,c:150},{a:300,b:90,c:200}]){
+ const groups=layoutInspirations(ordered,measurements);
+ assert.ok(groups[0].right.includes(c));
+ assert.deepEqual(groups[1],{type:'wide',block:wide});
+ assert.equal(new Set([...groups[0].left,...groups[0].right,groups[1].block].map(x=>x.id)).size,4);
+}
+for(const size of ['1x1','1x2','2x1','2x2']){
+ const block=card(size,{tileSize:size});
+ assert.equal(tileSizeOf(block),size);
+ assert.equal(isWideTile(block),size.startsWith('2'));
+ assert.equal(isTallTile(block),size.endsWith('x2'));
+}
+// Verify both consumers use the actual shared artwork, not independent mock cards.
+const picker=read('src/components/dream/PublicationSearchPicker.tsx');
+const reference=read('src/components/dream/SemencePublicationCover.tsx');
+const gallery=read('src/components/publication/PublicationGallery.tsx');
+const editor=read('src/components/dream/SemenceInspirations.tsx');
+assert.ok(picker.includes('<PublicationTile item={item}')&&picker.includes('onOpen={()=>onSelect(item)}'));
+assert.ok(reference.includes('<PublicationTile item={item}')&&reference.includes('onOpen={null}'));
+assert.ok(gallery.includes('<BibleVerseCard item={item}')&&gallery.includes('<CassetteArtwork')&&gallery.includes('<DreamPhaseCard item={item}')&&gallery.includes('<TalentArt'));
+assert.ok(editor.includes("kind:'publication-ref',content:item.id"));
+assert.ok(!reference.includes('fallbackImage'));
+assert.ok(editor.includes('if(!await flush())'));
+console.log('PASS Semence: left-first layout, persistent lanes, all four sizes, reorder, canonical publication types and confirmed saving.');
