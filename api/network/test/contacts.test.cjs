@@ -74,12 +74,12 @@ test('contact codes and consent: real SQLite, two accounts, privacy and cross-pr
  assert.equal(full.talents[0].levelLabel,'Intermédiaire');
  assert.equal((await ok('GET','/api/users/bob','b')).profile.isSelf,true);
  assert.equal((await call('GET','/api/users','a')).status,404);
- // Searching by name is authenticated and respects discoverability and consent.
+ // Profile search follows profile visibility, independently of talent discovery.
  assert.equal((await call('GET','/api/users?q=bob',null)).status,401);
  assert.equal((await call('GET','/api/users?q=bob','tools')).status,403);
  assert.equal((await call('GET','/api/users?q=','a')).status,400);
  assert.deepEqual((await ok('GET','/api/users?q=BO','a')).items.map(x=>x.handle),['bob']);
- assert.deepEqual((await ok('GET','/api/users?q=bob','c')).items,[]);
+ assert.deepEqual((await ok('GET','/api/users?q=B','c')).items.map(x=>x.handle),['bob']);
  await ok('PATCH','/api/me','b',{discoverable:true});
  const found=await ok('GET','/api/users?q=bOb','c');
  assert.equal(found.viewerProfileId,'nc');assert.equal(found.nextCursor,null);

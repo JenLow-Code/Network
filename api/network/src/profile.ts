@@ -276,7 +276,7 @@ export async function handleContacts(request:Request,db:ProfileDatabase,security
 // Public profile projection: private fields stay private even after contact consent.
 const levelLabels=['','Débutant','Notions','Intermédiaire','Avancé','Professionnel'];
 function talentIllustration(name:string){const s=talentKey(name);return s==='traducteur'?'translator':/piano/.test(s)?'piano':/chant/.test(s)?'singing':/batt/.test(s)?'drums':/bass/.test(s)?'bass':/guit/.test(s)?'guitar':/violoncell/.test(s)?'cello':/violon/.test(s)?'violin':/tromp/.test(s)?'trumpet':/saxo/.test(s)?'saxophone':/photo/.test(s)?'camera':null;}
-/** Name search exposes only discoverable profiles or already accepted contacts. */
+/** Name search follows profile visibility, independently of talent discovery. */
 async function searchMemberProfiles(db:ProfileDatabase,viewer:string,url:URL){
  const query=(url.searchParams.get('q')||'').trim().replace(/^@/,'');
  const cursor=url.searchParams.get('cursor')||'';
@@ -285,7 +285,7 @@ async function searchMemberProfiles(db:ProfileDatabase,viewer:string,url:URL){
  const limit=30;
  const rows=await db.prepare("SELECT "+peerColumns+" FROM net_identity_profiles n "+peerJoin+
    " WHERE "+activeNetwork+" AND n.id>? AND (instr(lower(n.display_name),lower(?))>0 OR instr(lower(n.handle),lower(?))>0)"+
-   " AND ((n.discoverable=1 AND n.profile_visibility IN ('public','members')) OR EXISTS(SELECT 1 FROM net_contacts c WHERE c.status='accepted' AND ((c.profile_a=n.id AND c.profile_b=?) OR (c.profile_b=n.id AND c.profile_a=?))))"+
+   " AND (n.profile_visibility IN ('public','members') OR EXISTS(SELECT 1 FROM net_contacts c WHERE c.status='accepted' AND ((c.profile_a=n.id AND c.profile_b=?) OR (c.profile_b=n.id AND c.profile_a=?))))"+
    " ORDER BY n.id LIMIT ?").bind(cursor,query,query,viewer,viewer,limit+1).all<ContactPeer>();
  const page=rows.results.slice(0,limit);
  return Response.json({items:page.map(contactPeer),nextCursor:rows.results.length>limit?page[page.length-1].id:null,viewerProfileId:viewer});
