@@ -5,6 +5,8 @@ import { router } from 'expo-router';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDreams } from '@/domain/dreamRepository';
 import {SemencePhotoEditor} from './SemencePhotoEditor';
+import {InspirationSourceEditor,inspirationLink} from './InspirationSourceEditor';
+import {SemenceDocumentPreview} from './SemenceDocumentPreview';
 import {inspirationPhotoSource} from './InspirationPhoto';
 import {isStoredSemenceMedia,pickSemenceMedia,semenceMediaMime,downloadSemenceFile} from '@/domain/semenceMedia';
 import {PAGE_TITLE_FONT_SIZE,PAGE_TITLE_LINE_HEIGHT} from '@/theme/workspaceLayout';
@@ -271,8 +273,10 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
     if(draft.kind==='publication-ref'&&(!content||currentPub.item?.id!==content))return showError('Sélectionne une publication disponible.');
     if(draft.kind==='profile-ref'&&!/^[a-zA-Z0-9_.-]{2,80}$/.test(content.replace(/^@/,'')))
       return showError('Sélectionne un profil JenLow valide.');
-    if(['link','bookmark','embed'].includes(draft.kind)&&!isRemote(content))
-      return showError('Utilise un lien qui commence par https:// ou http://.');
+    if(['link','bookmark','embed'].includes(draft.kind)&&!inspirationLink(content))
+      return showError('Saisis une URL HTTPS valide.');
+    if(['document','pdf'].includes(draft.kind)&&!pendingMedia&&!isStoredSemenceMedia(content)&&!content.startsWith('data:')&&!inspirationLink(content))
+      return showError('Ajoute un document ou une URL HTTPS valide.');
     if(['image','gallery','document','pdf','video','audio','music'].includes(draft.kind)&&!content&&!pendingMedia)
       return showError('Ajoute un fichier ou un lien avant d’enregistrer.');
     const saved={...draft,title,content};
@@ -299,7 +303,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
   const pickDocument=()=>{
     pickSemenceMedia(file=>{
       setPendingMedia(file);setMessage('');
-      patchBlock({kind:'document',title:file.name.slice(0,160),content:'',media:[]});
+      patchBlock({kind:'document',title:draft?.title?.trim()||'',caption:file.name.slice(0,160),content:'',media:[]});
     },showError,true);
   };
   const pickMedia=()=>{
@@ -562,23 +566,22 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
                   </Pressable>:null}
                 </View>:null}
               </>:null}
-              {draft.kind==='document'||draft.kind==='pdf'?<>
-                <Pressable onPress={pickDocument} disabled={!editable} accessibilityRole="button"
-                  style={{borderRadius:11,borderWidth:1,borderColor:theme.border,
-                    padding:14,flexDirection:'row',alignItems:'center',gap:11}}>
-                  <Ionicons name="document-attach-outline" size={23} color={palette}/>
-                  <Text style={{fontSize:13,fontWeight:'600',color:theme.foreground}}>
-                    {pendingMedia||isStoredSemenceMedia(draft.content)||draft.content.startsWith('data:')?'Remplacer le fichier':'Importer un document'}
-                  </Text>
-                </Pressable>
-                {input(draft.title||'',title=>patchBlock({title}),'Nom du document')}
-                {input(pendingMedia||isStoredSemenceMedia(draft.content)||draft.content.startsWith('data:')?'':draft.content,
-                   content=>{setPendingMedia(null);patchBlock({content,media:[]});}, 'Ou coller un lien vers le fichier')}
-              </>:null}
-              {['link','bookmark','embed'].includes(draft.kind)?<>
-                {input(draft.title||'',title=>patchBlock({title}),'Nom de la référence')}
-                {input(draft.content,content=>patchBlock({content}),'https://…')}
-              </>:null}
+              {draft.kind==='document'||draft.kind==='pdf'?<InspirationSourceEditor
+                selected={!!pendingMedia||!!draft.content} editable={editable&&!savingMedia}
+                uploadLabel="Importer un document" replaceLabel="Remplacer le document" urlLabel="URL du document"
+                onError={showError} onBusyChange={setPhotoBusy}
+                onUpload={(accept,fail)=>pickSemenceMedia(file=>{
+                  setPendingMedia(file);patchBlock({kind:'document',title:draft.title||'',caption:file.name.slice(0,160),content:'',media:[]});accept();
+                },fail,true)}
+                onUrl={async content=>{setPendingMedia(null);patchBlock({content,caption:undefined,media:[]});}}
+                preview={pendingMedia||draft.content?<SemenceDocumentPreview block={draft} localFile={pendingMedia||undefined} compact/>:null}
+                nameField={input(draft.title||'',title=>patchBlock({title}),'Nom du document')}/>:null}
+              {['link','bookmark','embed'].includes(draft.kind)?<InspirationSourceEditor
+                selected={!!draft.content} editable={editable&&!savingMedia} replaceLabel="Modifier le lien" urlLabel="URL du lien"
+                onError={showError} onBusyChange={setPhotoBusy}
+                onUrl={async content=>patchBlock({content})}
+                preview={draft.content?<Text numberOfLines={2} style={{padding:14,fontSize:13,color:palette}}>{draft.content}</Text>:null}
+                nameField={input(draft.title||'',title=>patchBlock({title}),'Nom de la référence')}/>:null}
               {['video','audio','music'].includes(draft.kind)?<>
                 <Pressable accessibilityRole="button" onPress={pickMedia} disabled={savingMedia}
                   style={{borderRadius:11,padding:13,borderWidth:1,borderColor:theme.border,
@@ -599,7 +602,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
               </>:null}
               {!!message?<Text accessibilityRole="alert"
                 style={{fontSize:12,color:'#BD3858',lineHeight:18}}>{message}</Text>:null}
-              {editable&&(!['image','gallery'].includes(draft.kind)||!!inspirationPhotoSource(draft))?<View style={{gap:10,marginTop:5}}>
+              {editable&&(!['image','gallery'].includes(draft.kind)||!!inspirationPhotoSource(draft))&&(!['document','pdf','link','bookmark','embed'].includes(draft.kind)||!!pendingMedia||!!draft.content)?<View style={{gap:10,marginTop:5}}>
                 <Pressable accessibilityRole="button" onPress={()=>void save()} disabled={savingMedia||photoBusy}
                   style={{backgroundColor:theme.foreground,opacity:savingMedia||photoBusy ? .6 : 1,
                     paddingVertical:14,borderRadius:11,alignItems:'center'}}>
@@ -613,11 +616,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
                   <Text style={{fontSize:12,color:'#B04C60'}}>Supprimer l’inspiration</Text>
                 </Pressable>:null}
               </View>:null}
-              {draft.content&&(draft.kind==='document'||draft.kind==='pdf'||draft.kind==='link')?
-                <Pressable onPress={openReference}
-                  style={{alignItems:'center',padding:9}} accessibilityRole="button">
-                  <Text style={{fontSize:12,color:theme.muted}}>Ouvrir le fichier / lien</Text>
-                </Pressable>:null}
+
             </>:null}
           </ScrollView>
         </View>

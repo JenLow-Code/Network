@@ -59,4 +59,7 @@ assert.ok(studio.includes('stickyHeaderIndices={[2]}')&&studio.includes('addRequ
 assert.ok(editor.includes('<SemencePhotoEditor')&&tile.includes('<InspirationPhoto')&&detail.includes('<InspirationPhoto'));
 assert.ok(editor.indexOf("'Auteur ou source (facultatif)'")<editor.indexOf("'Écris ta citation ou ton poème…'"));
 assert.ok(!tile.includes('minHeight:tall?300:120')&&!tile.includes('minHeight:tall?300:110'));
+assert.ok(picker.includes('<DiscoveryFilters')&&!picker.includes("containerWidth>0&&discovery.state==='ready'"));
+assert.ok(tile.includes('<SemenceDocumentPreview block={block} shareId={shareId} compact/>'));
+assert.ok(editor.includes('<InspirationSourceEditor')&&editor.includes('caption:file.name.slice(0,160)'));
 console.log('PASS Semence: left-first layout, persistent lanes, all four sizes, reorder, canonical publication types and confirmed saving.');

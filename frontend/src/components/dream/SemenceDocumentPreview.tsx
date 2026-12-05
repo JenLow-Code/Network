@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/theme/AppTheme';
 import type { DreamBlock } from '@/domain/dreamWorkspace';
@@ -9,7 +9,7 @@ import {fetchSemenceMedia,isStoredSemenceMedia,downloadSemenceFile} from '@/doma
 type Format='pdf'|'text'|'image'|'word'|'other';
 function detect(block:DreamBlock):Format{
  const src=block.content.trim();
- const name=(block.title||'').toLowerCase();
+ const name=(block.caption||block.title||'').toLowerCase();
  if(/^data:application\/pdf/i.test(src)||/\.pdf($|[?#])/i.test(name)||/\.pdf($|[?#])/i.test(src))return 'pdf';
  if(/^data:text\/plain/i.test(src)||/\.(txt|md|csv)($|[?#])/i.test(name)||/\.(txt|md|csv)($|[?#])/i.test(src))return 'text';
  if(/^data:image\//i.test(src)||/\.(png|jpg|jpeg|webp)($|[?#])/i.test(name))return 'image';
@@ -18,57 +18,71 @@ function detect(block:DreamBlock):Format{
 }
 export const documentKind=detect;
 export const documentLabel=(block:DreamBlock)=>(
- block.title?.trim()||'Document joint'
+ block.title?.trim()||block.caption?.trim()||'Document joint'
 );
-export function SemenceDocumentPreview({block,shareId}: {block:DreamBlock;shareId?:string}){
+export function SemenceDocumentPreview({block,shareId,compact=false,localFile}: {block:DreamBlock;shareId?:string;compact?:boolean;localFile?:File}){
  const theme=useAppTheme();
  const [previewUrl,setPreviewUrl]=useState('');
  const [textPreview,setTextPreview]=useState('');
  const [failed,setFailed]=useState(false);
- const format=detect(block);
+ const [resolvedFormat,setResolvedFormat]=useState<Format|null>(null);
+ const [loading,setLoading]=useState(false);
+ const format=resolvedFormat||detect(localFile?{...block,caption:localFile.name}:block);
  const content=block.content;
  const stored=isStoredSemenceMedia(content);
  useEffect(()=>{
-  let live=true;
-  let objectUrl='';
-  setTextPreview('');setPreviewUrl('');setFailed(false);
+  let live=true,objectUrl='';
+  const controller=new AbortController();
+  setTextPreview('');setPreviewUrl('');setFailed(false);setResolvedFormat(null);setLoading(false);
   if(Platform.OS!=='web')return;
-  if(stored){
-   // Only request previews for formats we can render; other files download on demand.
-   if(format==='pdf'||format==='text'||(format==='word'&&/\.docx$/i.test(block.title||''))){
-    void fetchSemenceMedia(content,shareId).then(async response=>{
-     if(format==='text'){const value=await response.text();if(live)setTextPreview(value.slice(0,24000));}
-     else if(format==='word'){const value=await textFromDocx(await response.arrayBuffer());if(live)setTextPreview(value);}
-     else {const blob=await response.blob();if(live){objectUrl=URL.createObjectURL(blob);setPreviewUrl(objectUrl);}}
-    }).catch(()=>{if(live)setFailed(true);});
+  const fromMime=(mime:string):Format=>mime==='application/pdf'?'pdf':mime==='application/vnd.openxmlformats-officedocument.wordprocessingml.document'?'word':mime.startsWith('text/')?'text':mime.startsWith('image/')?'image':'other';
+  const limit=3_000_000;
+  const build=async()=>{
+   let blob:Blob|undefined=localFile;
+   const known=detect(localFile?{...block,caption:localFile.name}:block);
+   if(!blob&&stored){
+    // Compact cards request bounded bytes, not an unrestricted download per card.
+    const response=await fetchSemenceMedia(content,shareId,{signal:controller.signal,...(compact?{range:'bytes=0-'+(limit-1)}:{})});
+    if(!live)return;
+    const mime=(response.headers.get('content-type')||'').split(';')[0];
+    const actual=fromMime(mime);setResolvedFormat(actual==='other'?known:actual);
+    const total=Number(response.headers.get('content-range')?.split('/').pop()||response.headers.get('content-length')||0);
+    if(actual==='other'&&known==='other'||compact&&total>limit&&actual!=='text'){
+     void response.body?.cancel();return;
+    }
+    blob=await response.blob();
+   }else if(!blob&&content.startsWith('data:')){
+    blob=await (await fetch(content,{signal:controller.signal})).blob();
+   }else if(!blob&&!compact&&known==='pdf'&&/^https:\/\//i.test(content)){
+    setPreviewUrl(content);return;
    }
-   return ()=>{live=false;if(objectUrl)URL.revokeObjectURL(objectUrl);};
+   if(!blob||!live)return;
+   const actual=fromMime(blob.type),kind=actual==='other'?known:actual;
+   setResolvedFormat(kind);
+   if(kind==='text'){const value=await blob.slice(0,24000).text();if(live)setTextPreview(value);}
+   else if(kind==='word'&&blob.size<=limit&&(blob.type==='application/vnd.openxmlformats-officedocument.wordprocessingml.document'||/\.docx$/i.test(localFile?.name||block.caption||block.title||''))){
+    const value=await textFromDocx(await blob.arrayBuffer());if(live)setTextPreview(value);
+   }else if((kind==='pdf'||kind==='image')&&(!compact||blob.size<=limit)){
+    if(live){objectUrl=URL.createObjectURL(blob);setPreviewUrl(objectUrl);}
+   }
+  };
+  if(localFile||stored||content.startsWith('data:')||(!compact&&detect(block)==='pdf')){
+   setLoading(true);void build().catch(()=>{if(live)setFailed(true);}).finally(()=>{if(live)setLoading(false);});
   }
-  if(format==='text'&&content.startsWith('data:')){
-   void fetch(content).then(response=>response.text()).then(text=>{
-     if(live)setTextPreview(text.slice(0,24000));
-   }).catch(()=>{if(live)setFailed(true);});
-  }
-  if(format==='word'&&/\.docx($|[?#])/i.test(block.title||'')&&content.startsWith('data:')){
-   void fetch(content).then(response=>response.arrayBuffer())
-     .then(textFromDocx).then(text=>{if(live)setTextPreview(text);})
-     .catch(()=>{if(live)setFailed(true);});
-  }
-  if(format==='pdf'&&content.startsWith('data:')){
-   void fetch(content).then(response=>response.blob()).then(blob=>{
-     if(!live)return;
-     objectUrl=URL.createObjectURL(blob);
-     setPreviewUrl(objectUrl);
-   }).catch(()=>{if(live)setFailed(true);});
-  }else if(format==='pdf'&&/^https:\/\//i.test(content)){
-   setPreviewUrl(content);
-  }else{
-   setPreviewUrl('');
-  }
-  return ()=>{live=false;if(objectUrl)URL.revokeObjectURL(objectUrl);};
- },[block.id,block.title,content,format,stored,shareId]);
+  return()=>{live=false;controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};
+ },[block.id,block.caption,block.title,content,stored,shareId,compact,localFile]);
+
+ if(compact)return <View style={{gap:8,padding:12}} pointerEvents="none">
+  <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
+   <Ionicons name="document-text-outline" size={18} color="#A5713D"/>
+   <Text numberOfLines={2} style={{flex:1,fontSize:13,fontWeight:'600',color:theme.foreground}}>{localFile?.name||documentLabel(block)}</Text>
+  </View>
+  {format==='pdf'&&previewUrl&&Platform.OS==='web'?<View style={{height:140,borderRadius:8,overflow:'hidden'}}>
+   {React.createElement('iframe' as any,{src:previewUrl+'#page=1&toolbar=0&navpanes=0',title:'Aperçu du document',tabIndex:-1,style:{width:'100%',height:'100%',border:0,pointerEvents:'none',background:'#fff'}})}
+  </View>:format==='image'&&previewUrl?<Image source={{uri:previewUrl}} resizeMode="contain" style={{width:'100%',height:140}}/>:textPreview?<Text numberOfLines={6} style={{fontSize:12,lineHeight:18,color:theme.foreground}}>{textPreview}</Text>:loading?<ActivityIndicator size="small" color={theme.muted}/>:null}
+ </View>;
  const open=()=>{
-   if(stored){void downloadSemenceFile(content,documentLabel(block),shareId).catch(()=>setFailed(true));return;}
+   if(stored){void downloadSemenceFile(content,block.caption||documentLabel(block),shareId).catch(()=>setFailed(true));return;}
    if(Platform.OS==='web'&&typeof document!=='undefined'){
      if(content.startsWith('data:')){
        const a=document.createElement('a');a.href=content;

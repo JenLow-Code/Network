@@ -35,7 +35,7 @@ export default function PublishedSemenceScreen(){
  const blocks=(item?.blocks||[]).map(b=>({...b,
    size:b.size||'small',tone:b.tone||'clear',
  })) as DreamBlock[];
- const tile=(b:DreamBlock)=><InspirationTile key={b.id} block={b}
+ const tile=(b:DreamBlock)=><InspirationTile key={b.id} block={b} shareId={item?.id}
    onPress={()=>setSelected({...b})} onLongPress={()=>setSelected({...b})}/>;
  return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
    <ScrollView keyboardShouldPersistTaps="handled"

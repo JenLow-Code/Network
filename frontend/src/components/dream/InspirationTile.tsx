@@ -10,11 +10,11 @@ import {InspirationPhoto,inspirationPhotoSource} from './InspirationPhoto';
 import {SemenceMediaCover} from './SemenceMediaCover';
 import SemencePublicationCover from './SemencePublicationCover';
 import SemenceProfileCover from './SemenceProfileCover';
-import {documentKind,documentLabel} from './SemenceDocumentPreview';
+import {SemenceDocumentPreview} from './SemenceDocumentPreview';
 
 /** Shared inspiration card; height follows content unless a tall size is selected. */
-export function InspirationTile({block,onPress,onLongPress,hasFooter=false}:{
- block:DreamBlock;onPress:()=>void;onLongPress:()=>void;hasFooter?:boolean;
+export function InspirationTile({block,onPress,onLongPress,hasFooter=false,shareId}:{
+ block:DreamBlock;onPress:()=>void;onLongPress:()=>void;hasFooter?:boolean;shareId?:string;
 }) {
  const theme=useAppTheme();
  const image=inspirationPhotoSource(block);
@@ -56,28 +56,7 @@ export function InspirationTile({block,onPress,onLongPress,hasFooter=false}:{
       {!!block.title?<Text numberOfLines={2} style={{paddingHorizontal:11,
         paddingVertical:9,fontSize:13,fontWeight:'600',
         color:theme.foreground}}>{block.title}</Text>:null}
-    </View>:['audio','music','video'].includes(block.kind)&&isStoredSemenceMedia(block.content)?<SemenceMediaCover block={block} height={tall?260:wide?158:120}/>:document?<View style={{
-      paddingHorizontal:wide?15:12,paddingVertical:14,
-      flexDirection:wide?'row':'column',alignItems:wide?'center':'flex-start',
-      gap:11,minHeight:tall?300:wide?126:165}}>
-      <View style={{width:wide?54:49,height:wide?64:59,
-        borderRadius:9,backgroundColor:theme.dark?'#38383A':'#EDE3D9',
-        justifyContent:'center',alignItems:'center',gap:3}}>
-        <Ionicons name="document-text-outline" size={23} color="#A5713D"/>
-        <Text style={{fontSize:9,color:'#A5713D',fontWeight:'700'}}>
-          {documentKind(block).toUpperCase()}
-        </Text>
-      </View>
-      <View style={{flex:wide?1:undefined,alignSelf:'stretch',gap:6}}>
-        <Text style={{fontSize:9,letterSpacing:.7,fontWeight:'700',
-          color:'#A5713D'}}>DOCUMENT</Text>
-        <Text numberOfLines={tall?8:wide?3:5}
-          style={{fontSize:wide?14:12,lineHeight:wide?20:18,
-            fontWeight:'600',color:theme.foreground}}>
-          {documentLabel(block)}
-        </Text>
-      </View>
-    </View>:
+    </View>:['audio','music','video'].includes(block.kind)&&isStoredSemenceMedia(block.content)?<SemenceMediaCover block={block} height={tall?260:wide?158:120}/>:document?<View style={{minHeight:tall?300:undefined}}><SemenceDocumentPreview block={block} shareId={shareId} compact/></View>:
     <View style={{padding:12,gap:8,minHeight:tall?300:undefined}}>
       <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
         <Ionicons name={typeIcon(block.kind)} size={14} color="#A5713D"/>
