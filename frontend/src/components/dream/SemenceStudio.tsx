@@ -37,7 +37,7 @@ export default function SemenceStudio({dream,onBack,onNavigate}:{
    ]);
  };
  const footer = editable?<View style={{width:'100%',maxWidth:ws.maxWidth,
-    alignSelf:'center',paddingLeft:ws.contentGutter,paddingRight:ws.gutter,
+    alignSelf:'center',paddingLeft:ws.desktop?ws.contentGutter:0,paddingRight:ws.desktop?ws.gutter:0,
     paddingTop:10,paddingBottom:ws.desktop?17:10,
     backgroundColor:theme.background}}>
     {confirm?<View style={{backgroundColor:theme.surface,padding:16,marginTop:12,
@@ -63,7 +63,7 @@ export default function SemenceStudio({dream,onBack,onNavigate}:{
          <Text style={{color:theme.muted,textAlign:'center'}}>Pas encore</Text>
        </Pressable>
      </View>:null}
-    <DreamMilestoneActions anchored equalUtilityButtons secondaryFirst
+    <DreamMilestoneActions anchored={ws.desktop} equalUtilityButtons secondaryFirst
       nextStage="Germination"
       primaryLabel="Faire germer cette semence" primaryColor="#A1BA44"
       primaryTextColor="#242322" onPrimary={()=>setConfirm(true)}
@@ -92,8 +92,9 @@ export default function SemenceStudio({dream,onBack,onNavigate}:{
    {shareOpen?<SemenceShare key={(shareIds||[]).join('-')||'all'}
      dream={dream} initialIds={shareIds}
      onClose={()=>{setShareOpen(false);setShareIds(null);}}/>:null}
+   {!ws.desktop?footer:null}
   </ScrollView>
-  {footer}
+  {ws.desktop?footer:null}
 
 
  </View>;
