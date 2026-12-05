@@ -51,7 +51,7 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   const talentCatalogue=url.pathname==='/api/talents';
   const talentRoute=talentCollection||talentDetail||talentCatalogue;
   const contactMethod=url.pathname==='/api/me/contact-code'||url.pathname==='/api/contacts/requests'?'POST':url.pathname==='/api/contacts'?'GET':/^\/api\/contacts\/requests\/[0-9a-f-]{36}$/.test(url.pathname)?'PATCH':null;
-  const memberRoute=/^\/api\/users\/[^/]+$/.test(url.pathname);
+  const memberRoute=/^\/api\/users\/[^/]+$/.test(url.pathname)||(url.pathname==='/api/users'&&url.searchParams.has('q'));
   const communicationMethods=url.pathname==='/api/me/preferences'?['GET','PATCH']:url.pathname==='/api/notifications'?['GET']:/^\/api\/notifications\/[^/]+\/read$/.test(url.pathname)?['POST']:null;
   const conversationMethods=url.pathname==='/api/conversations'?['GET','POST']:/^\/api\/conversations\/[0-9a-f-]{36}\/messages$/.test(url.pathname)?['GET','POST']:/^\/api\/conversations\/[0-9a-f-]{36}\/read$/.test(url.pathname)?['POST']:/^\/api\/conversations\/[0-9a-f-]{36}$/.test(url.pathname)?['GET']:null;
   const collaborationMethods=/^\/api\/publications\/talent-[a-f0-9-]{36}\/collaboration$/i.test(url.pathname)?['GET','POST']:/^\/api\/talent-collaborations\/[a-f0-9-]{36}$/i.test(url.pathname)?['PATCH']:null;

@@ -74,6 +74,25 @@ test('contact codes and consent: real SQLite, two accounts, privacy and cross-pr
  assert.equal(full.talents[0].levelLabel,'Intermédiaire');
  assert.equal((await ok('GET','/api/users/bob','b')).profile.isSelf,true);
  assert.equal((await call('GET','/api/users','a')).status,404);
+ // Searching by name is authenticated and respects discoverability and consent.
+ assert.equal((await call('GET','/api/users?q=bob',null)).status,401);
+ assert.equal((await call('GET','/api/users?q=bob','tools')).status,403);
+ assert.equal((await call('GET','/api/users?q=','a')).status,400);
+ assert.deepEqual((await ok('GET','/api/users?q=BO','a')).items.map(x=>x.handle),['bob']);
+ assert.deepEqual((await ok('GET','/api/users?q=bob','c')).items,[]);
+ await ok('PATCH','/api/me','b',{discoverable:true});
+ const found=await ok('GET','/api/users?q=bOb','c');
+ assert.equal(found.viewerProfileId,'nc');assert.equal(found.nextCursor,null);
+ assert.deepEqual(found.items.map(x=>x.handle),['bob']);
+ assert.equal(found.items[0].displayName,'Bob');
+ assert.equal('email' in found.items[0],false);
+ assert.equal('bio' in found.items[0],false);
+ assert.deepEqual((await ok('GET','/api/users?q=car','b')).items,[]);
+ assert.deepEqual((await ok('GET','/api/users?q=%25','a')).items,[]);
+ await ok('PATCH','/api/me','b',{profileVisibility:'private'});
+ assert.deepEqual((await ok('GET','/api/users?q=bob','c')).items,[]);
+ assert.equal((await ok('GET','/api/users?q=bob','a')).items[0].avatarUrl,null);
+ await ok('PATCH','/api/me','b',{profileVisibility:'members'});
  assert.deepEqual((await ok('GET','/api/users/bob/publications','a')).items,[]);
  const cc=await ok('POST','/api/me/contact-code','c');
  const second=await ok('POST','/api/contacts/requests','a',{code:cc.code},201);
