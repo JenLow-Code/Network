@@ -76,4 +76,16 @@ assert.ok(discoveryHook.includes('request !== requestId.current')&&discoveryHook
 assert.ok(read('src/components/dream/SemenceProfileCover.tsx').includes('<MemberAvatar uri={current.avatarUrl}')&&read('src/components/dream/SemenceProfileCover.tsx').includes('current.isSelf?<NetworkContactCode compact/>'));
 assert.ok(tile.includes('<SemenceDocumentPreview block={block} shareId={shareId} compact/>'));
 assert.ok(editor.includes('<InspirationSourceEditor')&&editor.includes('caption:file.name.slice(0,160)'));
+const share=read('src/components/dream/SemenceShare.tsx');
+const shareGrid=read('src/components/dream/SemenceShareGrid.tsx');
+const exportChoices=read('src/components/dream/SemenceExportChoices.tsx');
+assert.ok(shareGrid.includes('ws.desktop?3:ws.tablet?2:1')&&shareGrid.includes('accessibilityState={{checked}}'));
+assert.ok(share.includes('<SemenceShareGrid blocks={blocks} selected={selected} onToggle={toggle}/>')&&share.includes('<SemenceShareGrid blocks={picked}/>'));
+assert.ok(share.includes("setStage('export')")&&share.includes("stage==='export'?<SemenceExportChoices"));
+assert.ok(share.includes("if(stage==='export'){setStage('select');setNotice('');}")&&share.includes("maxWidth:420"));
+assert.ok(share.includes("disabled={!picked.length}"));
+
+for(const format of ['PDF','Word (.doc)','HTML'])assert.ok(exportChoices.includes(format));
+for(const removed of ['Comment la partager ?','Partager à l’extérieur','Prévisualisation et confirmation avant la publication.'])assert.ok(!share.includes(removed));
+assert.ok(share.includes('publishSemenceSnapshot(dream,picked,visibility)')&&share.includes('if(!await flush())'));
 console.log('PASS Semence: left-first layout, persistent lanes, all four sizes, reorder, canonical publication types and confirmed saving.');
