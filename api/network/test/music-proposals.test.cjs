@@ -44,7 +44,7 @@ test('real SQLite: private adaptation, exact mix delivery, author approval and d
  raw.exec("UPDATE net_identity_profiles SET profile_visibility='public',discoverable=1");
  const ok=async(method,path,token,body,status=200)=>{const r=await call(method,path,token,body);assert.equal(r.status,status,await r.clone().text());return r.json();};
  const wav=Buffer.alloc(64);wav.write('RIFF',0);wav.write('WAVE',8);
- const form=new FormData();form.append('audio',new Blob([wav],{type:'audio/wav'}),'original.wav');form.append('uploadId','adaptation-original');form.append('title','Original');form.append('creator','Alice');form.append('rightsConfirmed','true');
+ const form=new FormData();form.append('audio',new Blob([wav],{type:'audio/wav'}),'original.wav');form.append('uploadId','music-adaptation-original');form.append('title','Original');form.append('creator','Alice');form.append('rightsConfirmed','true');
  const publication=await handle(new Request('https://api-network.jenlow.net/api/music/posts',{method:'POST',headers:{authorization:'Bearer a'},body:form}),env);
  assert.equal(publication.status,201,await publication.clone().text());
  const original=(await publication.json()).item; const source=original.id;
