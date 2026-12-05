@@ -81,12 +81,12 @@ export default function SemenceStudio({dream,onBack,onNavigate}:{
      paddingBottom:24,maxWidth:ws.maxWidth,width:'100%',alignSelf:'center'}}>
    <DreamPhaseHeader dream={dream} phase="Rêve"
      onBack={onBack} onNavigate={onNavigate} readOnly={!editable}/>
-   <View style={{alignSelf:'flex-end',width:244,maxWidth:'65%',marginTop:-10,marginBottom:6}}>
+   <View style={{alignSelf:'flex-end',width:244,maxWidth:'65%',marginTop:-10,marginBottom:24}}>
      <DreamWorkspaceShortcuts dream={dream}/>
    </View>
    {/* The private Semence moodboard must always be part of this workspace.
        Keep persisted blocks and the existing add-document/link/photo/verse menu. */}
-   <View style={{marginTop:18,paddingVertical:8,flexDirection:'row',alignItems:'center',gap:9,backgroundColor:theme.background,zIndex:100}}>
+   <View style={{paddingVertical:8,flexDirection:'row',alignItems:'center',gap:9,backgroundColor:theme.background,zIndex:100}}>
      <Text accessibilityRole="header" style={{fontSize:width<700?20:22,fontWeight:'800',letterSpacing:-0.5,color:theme.foreground}}>Inspirations</Text>
      {editable?<Pressable accessibilityRole="button" accessibilityLabel="Ajouter une inspiration"
        onPress={()=>setAddRequestToken(value=>value+1)}

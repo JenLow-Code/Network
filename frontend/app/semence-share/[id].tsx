@@ -8,7 +8,7 @@ import {workspaceCanvas} from '@/theme/workspaceLayout';
 import { api } from '@/lib/api/client';
 import { Nav } from '@/components/navigation/Nav';
 import { PageHeader } from '@/components/navigation/PageHeader';
-import { layoutInspirations } from '@/domain/inspirationLayout';
+import { layoutInspirations, INSPIRATION_GAP } from '@/domain/inspirationLayout';
 import { InspirationTile } from '@/components/dream/SemenceInspirations';
 import SemenceInspirationDetail from '@/components/dream/SemenceInspirationDetail';
 import type { DreamBlock } from '@/domain/dreamWorkspace';
@@ -69,13 +69,13 @@ export default function PublishedSemenceScreen(){
              {' · '}{item.author.displayName}
            </Text>
          </View>
-         <View style={{gap:11,marginTop:7}}>
+         <View style={{gap:INSPIRATION_GAP,marginTop:7}}>
            {layoutInspirations(blocks).map((group,index)=>
              group.type==='wide'?tile(group.block):
-               <View key={'g-'+index} style={{flexDirection:'row',gap:11,
+               <View key={'g-'+index} style={{flexDirection:'row',gap:INSPIRATION_GAP,
                  alignItems:'flex-start'}}>
-                 <View style={{flex:1,gap:11}}>{group.left.map(tile)}</View>
-                 <View style={{flex:1,gap:11}}>{group.right.map(tile)}</View>
+                 <View style={{flex:1,gap:INSPIRATION_GAP}}>{group.left.map(tile)}</View>
+                 <View style={{flex:1,gap:INSPIRATION_GAP}}>{group.right.map(tile)}</View>
                </View>)}
          </View>
          {!blocks.length?<Text style={{fontSize:12,color:theme.muted}}>

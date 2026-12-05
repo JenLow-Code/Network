@@ -27,8 +27,8 @@ export default function SemenceProfileCover({handle,height=165}:{
  if(!current)return <View style={{minHeight:height,width:'100%',alignItems:'center',justifyContent:'center',padding:12}}>
   {failed?<Text style={{fontSize:12,color:theme.muted}}>Profil indisponible</Text>:<ActivityIndicator color={theme.muted}/>}
  </View>;
- return <View style={{minHeight:height,width:'100%',padding:14,alignItems:'center',justifyContent:'center',gap:9}}>
-  <MemberAvatar uri={current.avatarUrl} size={Math.min(96,Math.round(height*.46))}/>
+ return <View style={{minHeight:height,width:'100%',padding:Math.min(14,height*.08),alignItems:'center',justifyContent:'center',gap:Math.min(9,height*.05)}}>
+  <MemberAvatar uri={current.avatarUrl} size={Math.min(96,Math.round(height*(current.isSelf?.33:.46)))}/>
   <Text numberOfLines={2} style={{fontSize:15,lineHeight:20,fontWeight:'700',color:theme.foreground,textAlign:'center'}}>{current.displayName}</Text>
   {current.isSelf?<NetworkContactCode compact/>:null}
  </View>;

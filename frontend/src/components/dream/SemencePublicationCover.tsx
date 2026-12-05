@@ -13,7 +13,7 @@ export default function SemencePublicationCover({publicationId,large=false,tileH
  const [width,setWidth]=useState(0);
  const height=tileHeight??(large?268:168);
  return <View onLayout={event=>setWidth(Math.floor(event.nativeEvent.layout.width))}
-  style={{width:'100%',minHeight:height,overflow:'hidden',backgroundColor:theme.surface}}>
+  style={{width:'100%',...(tileHeight!==undefined?{height}:{minHeight:height}),overflow:'hidden',backgroundColor:theme.surface}}>
   {item&&state==='ready'&&width>0?
    <PublicationTile item={item} width={width} imageHeight={height} onOpen={null}/>:
    <View style={{minHeight:height,alignItems:'center',justifyContent:'center',padding:12}}>

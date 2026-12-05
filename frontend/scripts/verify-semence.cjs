@@ -8,7 +8,7 @@ const load=p=>{
  new Function('module','exports',ts.transpileModule(read(p),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(mod,mod.exports);
  return mod.exports;
 };
-const {layoutInspirations,reorderInspiration,tileSizeOf,isWideTile,isTallTile,inspirationPhotoHeight}=load('src/domain/inspirationLayout.ts');
+const {layoutInspirations,reorderInspiration,tileSizeOf,isWideTile,isTallTile,inspirationPhotoHeight,inspirationTileHeight,INSPIRATION_GAP}=load('src/domain/inspirationLayout.ts');
 assert.equal(inspirationPhotoHeight(320,{width:800,height:400}),160);
 assert.equal(inspirationPhotoHeight(320,{width:400,height:800}),420);
 assert.equal(inspirationPhotoHeight(320,{width:800,height:400},560,300),300);
@@ -18,15 +18,15 @@ assert.deepEqual(Object.values(PHASE_LABELS),['Semence','Germination','Croissanc
 const card=(id,extra={})=>({id,kind:'quote',content:'Contenu '+id,size:'small',tone:'clear',...extra});
 const a=card('a'),b=card('b'),c=card('c',{masonryLane:'right'}),wide=card('w',{tileSize:'2x1'});
 assert.deepEqual(layoutInspirations([a])[0],{type:'columns',left:[a],right:[]});
-assert.deepEqual(layoutInspirations([a,b],{a:150,b:150})[0],{type:'columns',left:[a],right:[b]});
+assert.deepEqual(layoutInspirations([a,b])[0],{type:'columns',left:[a],right:[b]});
 const ordered=[a,b,c,wide];
 const moved=reorderInspiration(ordered,'a','c',true);
 assert.deepEqual(moved.map(x=>x.id),['b','c','a','w']);
 assert.equal(moved[2],a);
 assert.equal(reorderInspiration(ordered,'a','a'),ordered);
 assert.equal(reorderInspiration(ordered,'missing','a'),ordered);
-for(const measurements of [{a:150,b:150,c:150},{a:300,b:90,c:200}]){
- const groups=layoutInspirations(ordered,measurements);
+for(const input of [ordered,[{...a,tileSize:'1x2'},b,c,wide]]){
+ const groups=layoutInspirations(input);
  assert.ok(groups[0].right.includes(c));
  assert.deepEqual(groups[1],{type:'wide',block:wide});
  assert.equal(new Set([...groups[0].left,...groups[0].right,groups[1].block].map(x=>x.id)).size,4);
@@ -36,6 +36,13 @@ for(const size of ['1x1','1x2','2x1','2x2']){
  assert.equal(tileSizeOf(block),size);
  assert.equal(isWideTile(block),size.startsWith('2'));
  assert.equal(isTallTile(block),size.endsWith('x2'));
+}
+for(const boardWidth of [320,768,1100]){
+ const unit=(boardWidth-INSPIRATION_GAP)/2;
+ assert.equal(inspirationTileHeight(unit,'1x1'),unit);
+ assert.equal(inspirationTileHeight(boardWidth,'2x1'),unit);
+ assert.equal(inspirationTileHeight(unit,'1x2'),2*unit+INSPIRATION_GAP);
+ assert.equal(inspirationTileHeight(boardWidth,'2x2'),2*unit+INSPIRATION_GAP);
 }
 // Verify both consumers use the actual shared artwork, not independent mock cards.
 const picker=read('src/components/dream/PublicationSearchPicker.tsx');
@@ -58,7 +65,10 @@ assert.ok(tile.includes('<SemenceMediaCover block={block}'));
 assert.ok(studio.includes('stickyHeaderIndices={[2]}')&&studio.includes('addRequestToken={addRequestToken}'));
 assert.ok(editor.includes('<SemencePhotoEditor')&&tile.includes('<InspirationPhoto')&&detail.includes('<InspirationPhoto'));
 assert.ok(editor.indexOf("'Auteur ou source (facultatif)'")<editor.indexOf("'Écris ta citation ou ton poème…'"));
-assert.ok(!tile.includes('minHeight:tall?300:120')&&!tile.includes('minHeight:tall?300:110'));
+assert.ok(tile.includes('inspirationTileHeight(width,tileSizeOf(block))')&&tile.includes('INSPIRATION_FOOTER_HEIGHT'));
+assert.ok(tile.includes('<SemenceLinkCard block={block} height={height}/>')&&tile.includes('fixedHeight={Math.max(1,height-captionHeight)}'));
+assert.ok(read('src/components/dream/SemenceMediaCover.tsx').includes('resizeMode="contain"'));
+assert.ok(!studio.includes('marginTop:18,paddingVertical:8'));
 assert.ok(picker.includes('<DiscoveryFilters')&&!picker.includes("containerWidth>0&&discovery.state==='ready'"));
 const discoveryHook=read('src/lib/api/hooks.ts').split('export function useDiscovery')[1].split('export function usePublication')[0];
 assert.ok(discoveryHook.includes('snapshot.profileId===profileId')&&!discoveryHook.includes('setItems([])'));

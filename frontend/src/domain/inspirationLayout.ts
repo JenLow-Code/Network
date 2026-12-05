@@ -16,28 +16,21 @@ export function inspirationPhotoHeight(width:number,dimensions:{width:number;hei
  return Math.max(minHeight,Math.min(maxHeight,Math.max(1,natural)));
 }
 
-function estimateHeight(block:DreamBlock):number{
- const wide=isWideTile(block),tall=isTallTile(block);
- if(['image','gallery'].includes(block.kind))
-   return (tall?wide?305:294:wide?190:157)+(block.title?34:0);
- if(block.kind==='publication-ref'||block.kind==='profile-ref')
-   return tall?wide?315:305:wide?190:165;
- if(block.kind==='document'||block.kind==='pdf')return tall?300:wide?126:165;
- const length=block.kind==='note'&&block.noteBlocks?.length?
-   block.noteBlocks.map(b=>b.text).join('\n').length:block.content.length;
- const approximateLineWidth=wide?44:21;
- const maxLines=tall?15:wide?7:9;
- const lines=Math.min(maxLines,Math.max(1,Math.ceil(length/approximateLineWidth)));
- return Math.max(tall?300:0,12+14+8+lines*(['quote','poem'].includes(block.kind)?24:19)+12);
+export const INSPIRATION_GAP=11;
+export const INSPIRATION_FOOTER_HEIGHT=31;
+/** All tile dimensions include the editing footer and the common inter-cell gap. */
+export function inspirationTileHeight(width:number,size:TileSize):number{
+ const columns=size.startsWith('2')?2:1,rows=size.endsWith('x2')?2:1;
+ const unit=Math.max(1,(width-(columns-1)*INSPIRATION_GAP)/columns);
+ return unit*rows+(rows-1)*INSPIRATION_GAP;
 }
 
-function balancedColumns(blocks:DreamBlock[],measurements:Record<string,number>):{
+function balancedColumns(blocks:DreamBlock[]):{
  left:DreamBlock[];right:DreamBlock[];
 }{
- // Measure after layout on this device, then balance the remaining cards.
+ // Every tile occupies exactly one or two rows, independently of its content.
  // Manual drag preferences are respected instead of being undone by balancing.
- const heights=blocks.map(b=>Math.max(1,Math.round(
-   (measurements[b.id]??estimateHeight(b)+11)/12)));
+ const heights=blocks.map(b=>isTallTile(b)?2:1);
  const unfixed:number[]=[];
  let fixedLeft=0;
  const isLeft=new Array<boolean>(blocks.length).fill(false);
@@ -46,8 +39,7 @@ function balancedColumns(blocks:DreamBlock[],measurements:Record<string,number>)
      isLeft[i]=true;fixedLeft+=heights[i];
    }else if(blocks[i].masonryLane!=='right')unfixed.push(i);
  }
- // Discretized subset-sum gives an even height split for unpinned cards,
- // including very different text, portraits and manual tile sizes.
+ // Balance whole row units for unpinned cards.
  const stages:Array<Map<number,{previous:number;left:boolean}>>=[];
  let reachable=new Map<number,{previous:number;left:boolean}>([[0,{previous:0,left:false}]]);
  for(const i of unfixed){
@@ -79,16 +71,13 @@ function balancedColumns(blocks:DreamBlock[],measurements:Record<string,number>)
  };
 }
 
-/** Balanced masonry, with full-width cards retaining their position.
- * Measurements update after the actual cards render on each screen size.
- */
-export function layoutInspirations(blocks:DreamBlock[],
- measurements:Record<string,number>={}):InspirationLayoutGroup[]{
+/** Two-column modular board, preserving full-width cards and manual lanes. */
+export function layoutInspirations(blocks:DreamBlock[]):InspirationLayoutGroup[]{
  const result:InspirationLayoutGroup[]=[];
  let segment:DreamBlock[]=[];
  const flush=()=>{
    if(segment.length){
-     result.push({type:'columns',...balancedColumns(segment,measurements)});
+     result.push({type:'columns',...balancedColumns(segment)});
      segment=[];
    }
  };

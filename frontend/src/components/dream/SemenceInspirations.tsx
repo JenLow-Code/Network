@@ -16,7 +16,7 @@ import SemenceInspirationDetail from './SemenceInspirationDetail';
 import SemencePublicationCover from './SemencePublicationCover';
 import SemenceProfileCover from './SemenceProfileCover';
 import SemenceProfilePicker from './SemenceProfilePicker';
-import { layoutInspirations, reorderInspiration, tileSizeOf, type TileSize } from '@/domain/inspirationLayout';
+import { layoutInspirations, reorderInspiration, tileSizeOf, INSPIRATION_GAP, INSPIRATION_FOOTER_HEIGHT, type TileSize } from '@/domain/inspirationLayout';
 import RichInspirationNote from './RichInspirationNote';
 import DreamSaveError from './DreamSaveError';
 import SavedBiblePassagePicker from '@/components/bible/SavedBiblePassagePicker';
@@ -38,10 +38,10 @@ type MeasurableTile={measureInWindow:(fn:(x:number,y:number,width:number,height:
  * PanResponder provides true touch dragging on mobile; on a simple tap,
  * arrows offer keyboard/screen-reader-friendly reordering.
  */
-function SortableInspirationCard({block,editable,onOpen,onMenu,onResize,onMeasure,
+function SortableInspirationCard({block,editable,onOpen,onMenu,onResize,
  registerRef,onStartDrag,onFinishDrag,onDrop,onStep}:{
  block:DreamBlock;editable:boolean;onOpen:()=>void;onMenu:()=>void;
- onResize:(size:TileSize)=>void;onMeasure:(id:string,height:number)=>void;
+ onResize:(size:TileSize)=>void;
  registerRef:(id:string,view:MeasurableTile|null)=>void;
  onStartDrag:(id:string)=>void;onFinishDrag:()=>void;
  onDrop:(id:string,x:number,y:number)=>void;
@@ -90,12 +90,11 @@ function SortableInspirationCard({block,editable,onOpen,onMenu,onResize,onMeasur
  ];
  return <Animated.View
    ref={ref=>registerRef(block.id,ref as unknown as MeasurableTile|null)}
-   onLayout={event=>onMeasure(block.id,event.nativeEvent.layout.height)}
    style={{position:'relative',zIndex:moving||sizeOpen||moveOpen?30:1,
      elevation:moving?14:0,opacity:moving?0.88:1,
      transform:offset.getTranslateTransform()}}>
    <InspirationTile block={block} onPress={onOpen} onLongPress={onMenu} hasFooter={editable}/>
-   {editable?<View style={{minHeight:31,paddingRight:8,paddingBottom:4,
+   {editable?<View style={{height:INSPIRATION_FOOTER_HEIGHT,paddingRight:8,paddingBottom:4,
      flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:6,
      borderBottomLeftRadius:12,borderBottomRightRadius:12,
      backgroundColor:theme.dark?'#2A2B2D':'#F5F1ED'}}>
@@ -170,15 +169,9 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
   const [selectedMenu,setSelectedMenu]=useState(false);
   const [message,setMessage]=useState('');
   const [picker,setPicker]=useState<'bible'|'publication'|'profile'|null>(null);
-  const [heights,setHeights]=useState<Record<string,number>>({});
   const tileRefs=useRef<Record<string,MeasurableTile|null>>({});
   const dropRegions=useRef<Record<string,{x:number;y:number;width:number;height:number}>>({});
   const [draggingId,setDraggingId]=useState<string|null>(null);
-  const onMeasure=(id:string,height:number)=>{
-    if(!Number.isFinite(height)||height<=0)return;
-    setHeights(current=>Math.abs((current[id]||0)-height)<4?
-      current:{...current,[id]:height});
-  };
   const beginDrag=(id:string)=>{
     setDraggingId(id);
     dropRegions.current={};
@@ -228,14 +221,13 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
     const reordered=reorderInspiration(original,id,target.id,direction===1);
     if(reordered!==original)patch(dream.id,{blocks:reordered});
   };
-  const visibleGroups=useMemo(()=>layoutInspirations(blocks,heights),[blocks,heights]);
+  const visibleGroups=useMemo(()=>layoutInspirations(blocks),[blocks]);
   const renderTile=(block:DreamBlock)=><SortableInspirationCard key={block.id}
     block={block} editable={editable}
     onOpen={()=>{setSelectedBlock({...block});setSelectedMenu(false);setMessage('');}}
     onMenu={()=>{setSelectedBlock({...block});setSelectedMenu(true);setMessage('');}}
     onResize={size=>patch(dream.id,{blocks:(dream.blocks||[]).map(b=>
       b.id===block.id?{...b,tileSize:size}:b)})}
-    onMeasure={onMeasure}
     registerRef={(id,node)=>{tileRefs.current[id]=node;}}
     onStartDrag={beginDrag} onFinishDrag={endDrag}
     onDrop={onDrop} onStep={onStep}/>;
@@ -345,18 +337,18 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
         <Ionicons name="add" size={25} color="#A5713D"/>
       </Pressable>:null}
     </View>:null}
-    {blocks.length?<View style={{gap:11}}>
+    {blocks.length?<View style={{gap:INSPIRATION_GAP}}>
       {visibleGroups.map((group,index)=>group.type==='wide'?
         <View key={'w-'+group.block.id} style={{zIndex:draggingId===group.block.id?60:1}}>
           {renderTile(group.block)}
         </View>:
         <View key={'group-'+index} style={{flexDirection:'row',
-          alignItems:'flex-start',gap:11,
+          alignItems:'flex-start',gap:INSPIRATION_GAP,
           zIndex:draggingId&&[...group.left,...group.right].some(b=>b.id===draggingId)?60:1}}>
-          <View style={{flex:1,gap:11}}>
+          <View style={{flex:1,gap:INSPIRATION_GAP}}>
             {group.left.map(renderTile)}
           </View>
-          <View style={{flex:1,gap:11}}>
+          <View style={{flex:1,gap:INSPIRATION_GAP}}>
             {group.right.map(renderTile)}
           </View>
         </View>)}

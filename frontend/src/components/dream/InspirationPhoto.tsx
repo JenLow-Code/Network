@@ -12,8 +12,8 @@ export function inspirationPhotoSource(block:DreamBlock):string{
 }
 
 /** The same uncropped photo in cards, the editor and detail. */
-export function InspirationPhoto({uri,label,minHeight,maxHeight=420}:{
- uri:string;label:string;minHeight?:number;maxHeight?:number;
+export function InspirationPhoto({uri,label,minHeight,maxHeight=420,fixedHeight}:{
+ uri:string;label:string;minHeight?:number;maxHeight?:number;fixedHeight?:number;
 }){
  const theme=useAppTheme();
  const [width,setWidth]=useState(0);
@@ -25,7 +25,7 @@ export function InspirationPhoto({uri,label,minHeight,maxHeight=420}:{
     ()=>{if(active)setFailed(true);});
   return()=>{active=false;};
  },[uri]);
- const height=inspirationPhotoHeight(width,dimensions?.uri===uri?dimensions:null,maxHeight,minHeight);
+ const height=fixedHeight??inspirationPhotoHeight(width,dimensions?.uri===uri?dimensions:null,maxHeight,minHeight);
  return <View onLayout={e=>setWidth(Math.round(e.nativeEvent.layout.width))}
    style={{width:'100%',height,alignItems:'center',justifyContent:'center',overflow:'hidden'}}>
    {failed?<View style={{alignItems:'center',gap:8}}>
