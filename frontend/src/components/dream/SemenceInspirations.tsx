@@ -18,7 +18,7 @@ import { linkHost } from './SemenceLinkPreview';
 import { layoutInspirations, isTallTile, isWideTile, reorderInspiration, tileSizeOf, type TileSize } from '@/domain/inspirationLayout';
 import RichInspirationNote from './RichInspirationNote';
 import DreamSaveError from './DreamSaveError';
-import BiblePassagePicker from '@/components/bible/BiblePassagePicker';
+import SavedBiblePassagePicker from '@/components/bible/SavedBiblePassagePicker';
 import { bibleReference } from '@/domain/bibleLibrary';
 import { publicationPath } from '@/components/publication/PublicationGallery';
 import { QUOTE_POEM_LABEL, type DreamBlock, type DreamBlockKind, type DreamEntry } from '@/domain/dreamWorkspace';
@@ -569,11 +569,10 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
               <Ionicons name="chevron-forward" size={17} color={theme.muted}/>
             </Pressable>):null}
 
-            {draft&&picker==='bible'?<BiblePassagePicker compact
-              title="Chercher un passage dans la Bible"
-              onSelect={verse=>{patchBlock({
+            {draft&&picker==='bible'?<SavedBiblePassagePicker
+              onSelect={(verse,edition)=>{patchBlock({
                 title:bibleReference(verse),content:verse.text,
-                caption:'Louis Segond 1910',
+                caption:edition,
               });setPicker(null);}}/>:null}
             {draft&&picker==='profile'?<SemenceProfilePicker
               onSelect={member=>{patchBlock({content:member.handle,

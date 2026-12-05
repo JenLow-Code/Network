@@ -2,27 +2,14 @@ import React,{useState} from 'react';
 import {Modal,Pressable,ScrollView,Text,View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {useAppTheme} from '@/theme/AppTheme';
-import BiblePassagePicker from '@/components/bible/BiblePassagePicker';
-import {bibleBookName,type BiblePassage} from '@/domain/bibleLibrary';
-import {useApp} from '@/context/AppContext';
-import {ProfileMarkedVerses,markedVerseLocation} from '@/components/profile/ProfileMarkedVerses';
+import SavedBiblePassagePicker from '@/components/bible/SavedBiblePassagePicker';
+import type {BiblePassage} from '@/domain/bibleLibrary';
 
 /** Optional private song reference, using the existing Bible reader. */
 export function MusicBibleReference({passage,onChange,compactAction=false}:{passage?:BiblePassage;onChange?:(value: BiblePassage|undefined)=>void;compactAction?:boolean}){
  const theme=useAppTheme(),[open,setOpen]=useState(false);
- const {markedBibleVerses}=useApp();
- const [tab,setTab]=useState<'marked'|'bible'>('marked');
  if(!passage&&!onChange)return null;
- const picker=onChange?<View style={{gap:10}}>
-   {markedBibleVerses.length?<View style={{flexDirection:'row',gap:12}}>
-    {(['marked','bible'] as const).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:tab===value}} onPress={()=>setTab(value)} style={{paddingVertical:8,borderBottomWidth:tab===value?2:0,borderColor:theme.accent}}><Text style={{color:tab===value?theme.accent:theme.muted,fontWeight:'600'}}>{value==='marked'?'Versets marqués':'Bible'}</Text></Pressable>)}
-   </View>:null}
-   {tab==='marked'&&markedBibleVerses.length?<ProfileMarkedVerses onOpen={verse=>{
-    const location=markedVerseLocation(verse);
-    if(!location.book||!location.chapter||!location.verse){setTab('bible');return;}
-    onChange({bookCode:location.book,bookName:bibleBookName(location.book),chapter:Number(location.chapter),verse:Number(location.verse),text:verse.text});setOpen(false);
-   }}/>:<BiblePassagePicker compact showHeading={false} showHint={false} selectedPassage={passage} onSelect={v=>{onChange(v);setOpen(false);}}/>}
-  </View>:null;
+ const picker=onChange?<SavedBiblePassagePicker selectedPassage={passage} onSelect={v=>{onChange(v);setOpen(false);}}/>:null;
  if(compactAction&&onChange)return <View style={{flexDirection:'row',alignItems:'center',gap:4,minHeight:40}}>
   <Pressable onPress={()=>setOpen(true)} accessibilityRole="button" accessibilityLabel={passage?'Changer le verset':'Ajouter un verset biblique'} style={{minHeight:40,flexDirection:'row',alignItems:'center',gap:8,paddingRight:8}}>
    <Ionicons name="book-outline" size={23} color={theme.accent}/>
