@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
-import { PublicationTile } from '@/components/publication/PublicationGallery';
+import { PublicationGallery } from '@/components/publication/PublicationGallery';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDiscovery } from '@/lib/api/hooks';
@@ -16,7 +16,6 @@ export default function PublicationSearchPicker({selectedId,onSelect,onManual,on
  const theme=useAppTheme();
  const [search,setSearch]=useState('');
  const [containerWidth,setContainerWidth]=useState(0);
- const columnWidth=Math.max(0,Math.floor((containerWidth-8)/2));
  const discovery=useDiscovery({q:search.trim(),includeMine:true});
  return <View style={{gap:11}}>
    <View style={{flexDirection:'row',alignItems:'center',gap:8,
@@ -31,11 +30,10 @@ export default function PublicationSearchPicker({selectedId,onSelect,onManual,on
          paddingVertical:10,fontSize:13}}/>
    </View>
    <View onLayout={e=>setContainerWidth(Math.floor(e.nativeEvent.layout.width))}
-     style={{width:'100%',flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',alignItems:'flex-start',gap:8}}>
-     {columnWidth>0&&discovery.state==='ready'?discovery.items.map(item=>
-       <View key={item.id} style={{width:columnWidth,borderRadius:11,overflow:'hidden'}}>
-         <PublicationTile item={item} width={columnWidth} imageHeight={175} onOpen={()=>onSelect(item)}/>
-       </View>):null}
+     style={{width:'100%',minWidth:0}}>
+     {containerWidth>0&&discovery.state==='ready'?<PublicationGallery
+       layout="masonry" flushEdges contentWidth={containerWidth}
+       items={discovery.items} onSelect={onSelect}/>:null}
    </View>
    {discovery.state==='loading'?<Text style={{fontSize:12,color:theme.muted}}>
      Recherche en cours…

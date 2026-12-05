@@ -550,7 +550,7 @@ function adaptiveTileHeight(item: Publication, width: number): number {
   return Math.max(190, Math.round(width * 1.17));
 }
 
-function MasonryGallery({ items, viewportWidth, flushEdges = false }: { items: Publication[]; viewportWidth: number; flushEdges?: boolean }) {
+function MasonryGallery({ items, viewportWidth, flushEdges = false, onSelect }: { items: Publication[]; viewportWidth: number; flushEdges?: boolean; onSelect?: (item: Publication) => void }) {
   const {width:screenWidth}=useWindowDimensions();
   const screen=workspaceLayout(screenWidth);
   // Column count follows the actual device class, never the local gallery width.
@@ -589,16 +589,19 @@ function MasonryGallery({ items, viewportWidth, flushEdges = false }: { items: P
     <View style={{ width: '100%', paddingHorizontal: inset, paddingBottom: 18, flexDirection: 'row', alignItems: 'flex-start', gap }}>
       {stacks.map((stack, index) => (
         <View key={'column-' + index} style={{ width: columnWidth, gap }}>
-          {stack.map(item => (
-            <StoryCover
+          {stack.map(item => {
+            const cover = <StoryCover
               key={item.id}
               item={item}
               width={columnWidth}
               height={adaptiveTileHeight(item, columnWidth)}
               scale="small"
               adaptive
-            />
-          ))}
+              onOpen={onSelect ? () => onSelect(item) : undefined}
+            />;
+            // Preserve the selector's existing rounded outer frame.
+            return onSelect ? <View key={item.id} style={{width:columnWidth,borderRadius:11,overflow:'hidden'}}>{cover}</View> : cover;
+          })}
         </View>
       ))}
     </View>
@@ -613,7 +616,7 @@ function MasonryGallery({ items, viewportWidth, flushEdges = false }: { items: P
  *
  * Filtering works at every length without empty cells or anonymous image blocks.
  */
-export function PublicationGallery({ items: receivedItems, layout = 'editorial', contentWidth: requestedWidth, origin = 'normal', personalizedTalents, flushEdges = false }: { items: Publication[]; layout?: 'editorial' | 'masonry'; contentWidth?: number; origin?: GalleryOrigin; personalizedTalents?: SavedTalent[]; flushEdges?: boolean }) {
+export function PublicationGallery({ items: receivedItems, layout = 'editorial', contentWidth: requestedWidth, origin = 'normal', personalizedTalents, flushEdges = false, onSelect }: { items: Publication[]; contentWidth?: number; origin?: GalleryOrigin; personalizedTalents?: SavedTalent[]; flushEdges?: boolean } & ({layout:'masonry'; onSelect?: (item:Publication)=>void} | {layout?:'editorial'; onSelect?:never})) {
   // Semence remains link-accessible but never appears in public Discovery/recommendation galleries.
   const items = receivedItems.filter(item => item.type !== 'dream' || item.phase !== 'Rêve');
   const { width: windowWidth } = useWindowDimensions();
@@ -628,7 +631,7 @@ export function PublicationGallery({ items: receivedItems, layout = 'editorial',
   if (layout === 'masonry') return (
     <GalleryOriginContext.Provider value={origin}>
       <DiscoveryTalentsContext.Provider value={personalizedTalents ?? null}>
-        <MasonryGallery items={items} viewportWidth={requestedWidth === undefined ? contentWidth + 30 : contentWidth} flushEdges={flushEdges} />
+        <MasonryGallery items={items} viewportWidth={requestedWidth === undefined ? contentWidth + 30 : contentWidth} flushEdges={flushEdges} onSelect={onSelect} />
       </DiscoveryTalentsContext.Provider>
     </GalleryOriginContext.Provider>
   );
