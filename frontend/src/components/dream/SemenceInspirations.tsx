@@ -21,7 +21,7 @@ import DreamSaveError from './DreamSaveError';
 import BiblePassagePicker from '@/components/bible/BiblePassagePicker';
 import { bibleReference } from '@/domain/bibleLibrary';
 import { publicationPath } from '@/components/publication/PublicationGallery';
-import type { DreamBlock, DreamBlockKind, DreamEntry } from '@/domain/dreamWorkspace';
+import { QUOTE_POEM_LABEL, type DreamBlock, type DreamBlockKind, type DreamEntry } from '@/domain/dreamWorkspace';
 
 const freshId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const isRemote=(url:string)=>/^https?:\/\/[^ ]+/i.test(url.trim());
@@ -31,8 +31,7 @@ const palette='#B88962';
 type Option={kind:DreamBlockKind;label:string;icon:keyof typeof Ionicons.glyphMap};
 const options:Option[]=[
   {kind:'image',label:'Photo',icon:'image-outline'},
-  {kind:'quote',label:'Citation',icon:'chatbubble-ellipses-outline'},
-  {kind:'poem',label:'Poème / texte court',icon:'book-outline'},
+  {kind:'quote',label:QUOTE_POEM_LABEL,icon:'chatbubble-ellipses-outline'},
   {kind:'note',label:'Note',icon:'create-outline'},
   {kind:'bible-verse',label:'Verset biblique',icon:'book-outline'},
   {kind:'publication-ref',label:'Publication',icon:'albums-outline'},
@@ -43,7 +42,7 @@ const options:Option[]=[
 ];
 function typeLabel(kind:DreamBlockKind) {
   return options.find(item=>item.kind===kind)?.label||(
-    kind==='pdf'?'Document':kind==='audio'||kind==='music'?'Audio':'Inspiration');
+    kind==='poem'?QUOTE_POEM_LABEL:kind==='pdf'?'Document':kind==='audio'||kind==='music'?'Audio':'Inspiration');
 }
 function typeIcon(kind:DreamBlockKind):keyof typeof Ionicons.glyphMap{
   if(kind==='pdf'||kind==='document')return 'document-text-outline';
@@ -77,10 +76,9 @@ export function InspirationTile({block,onPress,onLongPress,hasFooter=false}:{
  const tall=isTallTile(block);
  const surface=theme.dark?'#2A2B2D':'#F5F1ED';
  const fullLabel=verse?block.title||'Verset biblique':
-   quote?block.title||'Citation':block.title||typeLabel(block.kind);
+   quote?block.title||QUOTE_POEM_LABEL:block.title||typeLabel(block.kind);
  const label=(verse?block.title||'VERSET BIBLIQUE':
-   quote?block.title?.trim()||'CITATION':
-   poem?block.title?.trim()||'POÈME':
+   quote||poem?block.title?.trim()||QUOTE_POEM_LABEL:
    note?block.title?.trim()||'NOTE':typeLabel(block.kind)).toUpperCase();
  const noteSummary=(block.noteBlocks||[]).map(b=>b.type==='checklist'
    ?(b.checked?'☑ ':'☐ ')+b.text:b.title?b.title+' '+b.text:b.text).join('\n');
@@ -381,7 +379,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
     if(!draft||!editable||mediaLock.current)return;
     const title=draft.title?.trim()||'';
     const content=draft.content.trim();
-    if(draft.kind==='quote'&&!content)return showError('Écris la citation à conserver.');
+    if(draft.kind==='quote'&&!content)return showError('Écris la citation ou le poème à conserver.');
     if(draft.kind==='note'&&!draft.noteBlocks?.length)return showError('Ajoute au moins un bloc dans cette note.');
     if(draft.kind==='poem'&&!content)return showError('Écris ton poème ou ton texte.');
     if(draft.kind==='poem'&&content.length>2000)return showError('Pour un texte plus long, ajoute-le comme document.');
@@ -607,7 +605,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
               </>:null}
               {draft.kind==='quote'?<>
                 {input(draft.content,content=>patchBlock({content}),
-                  'Écris la citation…',true)}
+                  'Écris ta citation ou ton poème…',true)}
                 {input(draft.title||'',title=>patchBlock({title}),
                   'Auteur ou source (facultatif)')}
               </>:null}

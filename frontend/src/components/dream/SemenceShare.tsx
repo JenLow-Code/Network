@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Image, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/theme/AppTheme';
-import type { DreamBlock, DreamEntry } from '@/domain/dreamWorkspace';
+import { QUOTE_POEM_LABEL, type DreamBlock, type DreamEntry } from '@/domain/dreamWorkspace';
 import { publishSemenceSnapshot, explainSemencePublishError,
   type PublishedSemence, type Visibility } from './SemencePublishActions';
 import PublishedSemenceCard from './PublishedSemenceCard';
@@ -17,7 +17,7 @@ const imageSrc=(b:DreamBlock)=>{
  const value=(b.media?.[0]||b.content).trim();
  return /^(https:\/\/|http:\/\/|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(value)?value:'';
 };
-const label=(b:DreamBlock)=>b.kind==='quote'?b.title?.trim()||'Citation':
+const label=(b:DreamBlock)=>b.kind==='quote'||b.kind==='poem'?b.title?.trim()||QUOTE_POEM_LABEL:
   b.kind==='bible-verse'?b.title||'Verset biblique':
   b.title?.trim()||({link:'Lien',document:'Document','publication-ref':'Publication'} as Record<string,string>)[b.kind]||'Inspiration';
 const description=(b:DreamBlock)=>{

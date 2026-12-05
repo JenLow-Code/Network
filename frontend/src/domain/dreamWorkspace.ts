@@ -53,6 +53,9 @@ export type DreamBlockKind =
   | 'document' | 'pdf' | 'bookmark' | 'link' | 'embed'
   | 'code' | 'equation' | 'table' | 'toc' | 'date'
   | 'columns' | 'collection' | 'bible-verse' | 'publication-ref' | 'profile-ref' | 'poem' | 'note';
+/** Shared name for new quotes and previously saved poems. */
+export const QUOTE_POEM_LABEL = 'Citation / poème';
+
 export type DreamBlock = {
   id: string;
   kind: DreamBlockKind;

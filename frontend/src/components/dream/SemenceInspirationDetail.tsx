@@ -9,7 +9,7 @@ import SemencePublicationCover from './SemencePublicationCover';
 import SemenceProfileCover from './SemenceProfileCover';
 import SemenceLinkPreview from './SemenceLinkPreview';
 import { SemenceDocumentPreview } from './SemenceDocumentPreview';
-import type { DreamBlock } from '@/domain/dreamWorkspace';
+import { QUOTE_POEM_LABEL, type DreamBlock } from '@/domain/dreamWorkspace';
 import { tileSizeOf, type TileSize } from '@/domain/inspirationLayout';
 import RichInspirationNote from './RichInspirationNote';
 import {SemenceMediaPlayer} from './SemenceMediaPlayer';
@@ -20,10 +20,10 @@ const brown='#B88962';
 const isImage=(b:DreamBlock)=>['image','gallery'].includes(b.kind)
   && /^(https?:|data:image\/|file:|blob:)/i.test((b.media?.[0]||b.content).trim());
 const kindName=(b:DreamBlock):string=>
-  b.kind==='quote'?'Citation':b.kind==='bible-verse'?'Verset biblique':
+  b.kind==='quote'||b.kind==='poem'?QUOTE_POEM_LABEL:b.kind==='bible-verse'?'Verset biblique':
   b.kind==='publication-ref'?'Publication':b.kind==='profile-ref'?'Profil':
   b.kind==='image'?'Photo':b.kind==='document'?'Document':
-  b.kind==='poem'?'Poème / texte court':b.kind==='note'?'Note':'Inspiration';
+  b.kind==='note'?'Note':'Inspiration';
 
 export default function SemenceInspirationDetail({block,initialMenu,editable,onClose,onEdit,onDelete,onShare,onResize,shareId}:{
  block:DreamBlock;initialMenu:boolean;editable:boolean;shareId?:string;
@@ -72,7 +72,7 @@ export default function SemenceInspirationDetail({block,initialMenu,editable,onC
        <View style={{flexDirection:'row',alignItems:'center',gap:9}}>
          <Text numberOfLines={2} style={{fontSize:PAGE_TITLE_FONT_SIZE,lineHeight:PAGE_TITLE_LINE_HEIGHT,fontWeight:'700',letterSpacing:-0.35,
            color:theme.foreground,flex:1}}>
-           {block.kind==='quote'?'Citation':block.title||kindName(block)}
+           {block.kind==='quote'?QUOTE_POEM_LABEL:block.title||kindName(block)}
          </Text>
          {editable||onShare?<Pressable accessibilityRole="button" accessibilityLabel="Options de cette inspiration"
            accessibilityState={{expanded:menuOpen}}
