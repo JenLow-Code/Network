@@ -60,8 +60,8 @@ function typeIcon(kind:DreamBlockKind):keyof typeof Ionicons.glyphMap{
   return 'sparkles-outline';
 }
 /** A shared compact card rhythm: same height and typography across reference types. */
-export function InspirationTile({block,onPress,onLongPress}:{
- block:DreamBlock;onPress:()=>void;onLongPress:()=>void;
+export function InspirationTile({block,onPress,onLongPress,hasFooter=false}:{
+ block:DreamBlock;onPress:()=>void;onLongPress:()=>void;hasFooter?:boolean;
 }) {
  const theme=useAppTheme();
  const image=hasImage(block);
@@ -94,6 +94,7 @@ export function InspirationTile({block,onPress,onLongPress}:{
      event.preventDefault();onLongPress();
    }} as any:{})}
    style={{width:'100%',borderRadius:12,overflow:'hidden',
+     borderBottomLeftRadius:hasFooter?0:12,borderBottomRightRadius:hasFooter?0:12,
      backgroundColor:surface,minHeight:tall?300:110}}>
    {profile?<SemenceProfileCover handle={block.content} name={block.title}
      avatar={block.media?.[0]} height={tall?305:wide?190:165}/>:
@@ -218,7 +219,7 @@ function SortableInspirationCard({block,editable,onOpen,onMenu,onResize,onMeasur
    style={{position:'relative',zIndex:moving||sizeOpen||moveOpen?30:1,
      elevation:moving?14:0,opacity:moving?0.88:1,
      transform:offset.getTranslateTransform()}}>
-   <InspirationTile block={block} onPress={onOpen} onLongPress={onMenu}/>
+   <InspirationTile block={block} onPress={onOpen} onLongPress={onMenu} hasFooter={editable}/>
    {editable?<View style={{minHeight:31,paddingRight:8,paddingBottom:4,
      flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:6,
      borderBottomLeftRadius:12,borderBottomRightRadius:12,
