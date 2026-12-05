@@ -13,7 +13,7 @@ import { pickDreamImage } from '@/lib/pickDreamImage';
 import {ApiRequestError} from '@/lib/api/client';
 import { useAppTheme } from '@/theme/AppTheme';
 import {workspaceCanvas,WORKSPACE_TITLE_GAP} from '@/theme/workspaceLayout';
-import { DreamPhaseButton, DreamPhaseField } from '@/components/dream/DreamPhaseLayout';
+import { DreamPhaseButton, DreamPhaseField, dreamPhaseFieldLabelTypography } from '@/components/dream/DreamPhaseLayout';
 
 export default function NewDream() {
   const {width}=useWindowDimensions();
@@ -75,7 +75,7 @@ export default function NewDream() {
           <DreamPhaseField label="Mon but" value={summary} onChange={setSummary} multiline />
 
           <View style={{ marginTop: 19, paddingTop: 25 }}>
-            <Text style={{ color: theme.foreground, fontSize: 16, fontWeight: '700', marginBottom: 7 }}>Image de couverture</Text>
+            <Text style={{ color: theme.foreground, ...dreamPhaseFieldLabelTypography, marginBottom: 7 }}>Image de couverture</Text>
             <Pressable
               onPress={() => pickDreamImage(uri=>{setImage(uri);setSaveError('');},
                 setSaveError,setPreparing)}

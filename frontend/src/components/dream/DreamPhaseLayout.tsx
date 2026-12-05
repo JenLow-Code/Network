@@ -223,6 +223,8 @@ export function DreamPhaseButton({ label, onPress, secondary = false, disabled =
   );
 }
 
+export const dreamPhaseFieldLabelTypography = { fontSize: 12, fontWeight: '600' } as const;
+
 export function DreamPhaseField({ label, value, onChange, placeholder, labelNotice, multiline = false }: {
   label: string;
   value: string;
@@ -235,7 +237,7 @@ export function DreamPhaseField({ label, value, onChange, placeholder, labelNoti
   return (
     <View style={{ marginBottom: 15 }}>
       <View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'baseline',justifyContent:'space-between',columnGap:12,rowGap:4,marginBottom:8}}>
-        <Text style={{ color: theme.foreground, fontSize: 12, fontWeight: '600' }}>{label}</Text>
+        <Text style={{ color: theme.foreground, ...dreamPhaseFieldLabelTypography }}>{label}</Text>
         {labelNotice?<Text style={{color:theme.dark?'#FF98AD':'#B24753',fontSize:11,fontWeight:'600',flexShrink:1}}>{labelNotice}</Text>:null}
       </View>
       <TextInput
