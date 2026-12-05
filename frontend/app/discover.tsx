@@ -8,7 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useApp } from '@/context/AppContext';
 import { Nav } from '@/components/navigation/Nav';
-import { Pill } from '@/components/ui/Pill';
+import {DiscoveryFilters,discoveryFilters as filters,type DiscoveryFilter,useDiscoveryTalents,filterDiscoveryItems} from '@/components/publication/DiscoveryFilters';
 import { TopActions } from '@/components/navigation/TopActions';
 import { PublicationGallery } from '@/components/publication/PublicationGallery';
 import { useDiscovery } from '@/lib/api/hooks';
@@ -19,8 +19,6 @@ import { NETWORK_MAGENTA } from '@/theme/colors';
 import { useAppTheme } from '@/theme/AppTheme';
 import { workspaceLayout,PAGE_TITLE_FONT_SIZE,PAGE_TITLE_LINE_HEIGHT } from '@/theme/workspaceLayout';
 import { HANDWRITING_FAMILY } from '@/theme/handwriting';
-import { matchesForMe, type SavedTalent } from '@/domain/personalDiscovery';
-const filters = ['Tout', 'Pour moi', 'Aspirations', 'Musique', 'Bible', 'Talents'] as const;
 
 /** Deterministic within a visit; a new seed gently varies tile placement on refresh. */
 function discoveryRank(id: string, seed = 0): number {
@@ -50,31 +48,14 @@ export default function Discover() {
   // A new page visit gets its own order; filtering and pagination keep it stable.
   const [shuffleSeed] = useState(() => Math.floor(Math.random() * 0x100000000));
 
-  const [filter, setFilter] = useState<(typeof filters)[number]>(
+  const [filter, setFilter] = useState<DiscoveryFilter>(
     params.filter === 'Musique' ? 'Musique' : params.filter === 'Talents' ? 'Talents' : params.filter === 'Pour moi' ? 'Pour moi' : 'Tout',
   );
   useEffect(() => {
     if (params.filter && (filters as readonly string[]).includes(params.filter)) setFilter(params.filter as (typeof filters)[number]);
   }, [params.filter]);
-  const filterTitle=(f:(typeof filters)[number])=>
-    f==='Tout'?tr('all'):
-    f==='Pour moi'?'Pour moi':
-    f==='Aspirations'?tr('dreamsFilter'):
-    f==='Musique'?tr('musicFilter'):
-    f==='Bible'?tr('bibleFilter'):'Talents';
   const [query, setQuery] = useState('');
-  const { email } = useApp();
-  const [savedTalents, setSavedTalents] = useState<SavedTalent[]>([]);
-  const [talentsLoaded, setTalentsLoaded] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    setTalentsLoaded(false);
-    setSavedTalents([]);
-    void api<{items:SavedTalent[]}>('/api/me/talents',{auth:'required'}).then(result=>{
-      if(alive)setSavedTalents(result.items.filter(t=>typeof t.name==='string'&&t.name.trim().length>0));
-    }).catch(()=>{if(alive)setSavedTalents([]);}).finally(()=>{if(alive)setTalentsLoaded(true);});
-    return () => { alive = false; };
-  }, [email]);
+  const {savedTalents,talentsLoaded}=useDiscoveryTalents();
   // Discovery is backed by D1 through the API; there is deliberately no mock fallback.
   const feed = useDiscovery({q:query.trim()});
   useFocusEffect(React.useCallback(()=>{void feed.retry();},[feed.retry]));
@@ -97,19 +78,7 @@ export default function Discover() {
     return ordered;
   }, [feed.items, shuffleSeed]);
   // Rendering and empty states must use the same filtered result, including talents.
-  const visibleItems = useMemo(() => {
-    const search = query.trim().toLowerCase();
-    return shuffledFeed.filter(p =>
-      (filter === 'Tout' ||
-        (filter === 'Pour moi' && matchesForMe(p, savedTalents)) ||
-        (filter === 'Aspirations' && p.type === 'dream') ||
-        (filter === 'Musique' && p.type === 'music') ||
-        (filter === 'Bible' && p.type === 'bible') ||
-        (filter === 'Talents' && p.type === 'talent')) &&
-      [p.title, p.author, p.type, ...(p.type === 'talent' ? [p.skill, p.level, ...p.seeking] : [])]
-        .join(' ').toLowerCase().includes(search)
-    );
-  }, [shuffledFeed, filter, query, savedTalents]);
+  const visibleItems=useMemo(()=>filterDiscoveryItems(shuffledFeed,filter,savedTalents,feed.state==='ready'?query:''),[shuffledFeed,filter,query,savedTalents,feed.state]);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
       <ScrollView
@@ -182,14 +151,7 @@ export default function Discover() {
             onChangeText={setQuery}
           />
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}
-          accessibilityRole="tablist"
-          contentContainerStyle={{gap:7,paddingBottom:17,paddingRight:4}}>
-          {filters.map(f=>(
-            <Pill key={f} text={filterTitle(f)} active={filter===f}
-              onPress={()=>setFilter(f)}/>
-          ))}
-        </ScrollView>
+        <DiscoveryFilters filter={filter} onChange={setFilter}/>
         <View style={{width:'100%',minWidth:0,overflow:'hidden'}}
           onLayout={e=>{
             const measured=Math.floor(e.nativeEvent.layout.width);

@@ -5,7 +5,7 @@ import {useAppTheme} from '@/theme/AppTheme';
 import {api} from '@/lib/api/client';
 
 /** Owner-only code, never included in the public profile. */
-export function NetworkContactCode(){
+export function NetworkContactCode({compact=false}:{compact?:boolean}={}){
  const {email}=useApp(),theme=useAppTheme();
  const [record,setRecord]=useState<{email:string;code:string}|null>(null);
  const [failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
@@ -18,7 +18,7 @@ export function NetworkContactCode(){
    return()=>{active=false;};
  },[email,retry]);
  return <View style={{alignItems:'center',gap:4,marginTop:8}}>
-   <Text style={{fontSize:11,color:theme.muted}}>Mon code Network</Text>
+   {!compact?<Text style={{fontSize:11,color:theme.muted}}>Mon code Network</Text>:null}
    {record?.email===email?<Text selectable style={{fontSize:16,fontWeight:'600',letterSpacing:2,color:theme.foreground}}>{record.code}</Text>:failed?<Pressable onPress={()=>setRetry(n=>n+1)} accessibilityRole="button"><Text style={{fontSize:12,color:theme.muted}}>Réessayer</Text></Pressable>:<ActivityIndicator size="small" color={theme.muted}/>}
  </View>;
 }

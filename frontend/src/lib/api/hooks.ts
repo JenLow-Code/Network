@@ -14,7 +14,8 @@ export type LoadState = 'loading' | 'ready' | 'error';
 /** Discovery only displays records returned by the authenticated application API. */
 export function useDiscovery(params: { type?: string; q?: string; includeMine?:boolean } = {}) {
   const {profileId}=useApp();
-  const [items, setItems] = useState<Publication[]>([]);
+  const [snapshot, setSnapshot] = useState<{profileId:typeof profileId;items:Publication[]}>({profileId,items:[]});
+  const items=snapshot.profileId===profileId?snapshot.items:[];
   const [state, setState] = useState<LoadState>('loading');
   const [error, setError] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -28,7 +29,6 @@ export function useDiscovery(params: { type?: string; q?: string; includeMine?:b
 
   const load = useCallback(async () => {
     const request = ++requestId.current;
-    setItems([]);
     setCursor(null);
     setState('loading');
     setError(null);
@@ -37,18 +37,19 @@ export function useDiscovery(params: { type?: string; q?: string; includeMine?:b
       if (request !== requestId.current) return;
       const mapped = toPublications(page.items);
       mapped.forEach(p => cache.set(p.id, p));
-      setItems(mapped);
+      setSnapshot({profileId,items:mapped});
       setCursor(page.nextCursor);
       setState('ready');
     } catch (e) {
       if (request !== requestId.current) return;
+      if(e instanceof ApiRequestError&&[401,403].includes(e.status))setSnapshot({profileId,items:[]});
       setError(e instanceof ApiRequestError ? e.code : 'request_failed');
       setState('error');
     }
-  }, [key]);
+  }, [key,profileId]);
 
   const loadMore = useCallback(async () => {
-    if (!cursor || loadingMore.current) return;
+    if (!cursor || state!=='ready' || loadingMore.current) return;
     loadingMore.current = true;
     const request = requestId.current;
     try {
@@ -56,21 +57,21 @@ export function useDiscovery(params: { type?: string; q?: string; includeMine?:b
       if (request !== requestId.current) return;
       const mapped = toPublications(page.items);
       mapped.forEach(p => cache.set(p.id, p));
-      setItems(prev => [...prev, ...mapped.filter(m => !prev.some(p => p.id === m.id))]);
+      setSnapshot(prev => ({profileId,items:[...(prev.profileId===profileId?prev.items:[]), ...mapped.filter(m => prev.profileId!==profileId||!prev.items.some(p => p.id === m.id))]}));
       setCursor(page.nextCursor);
     } catch {
       /* keep what is shown; the next scroll retries */
     } finally {
       loadingMore.current = false;
     }
-  }, [cursor, key]);
+  }, [cursor, key,profileId,state]);
 
   useFocusEffect(useCallback(()=>{void load();return()=>{requestId.current++;};},[load]));
 
   // The backend excludes owned items by default; independently verify talent ownership
   // against the account's confirmed Network profile, including when it loads later.
   const visibleItems = useMemo(() => params.includeMine ? items : items.filter(item => !isOwnTalent(item, profileId)), [items, profileId, params.includeMine]);
-  return { items: visibleItems, state, error, retry: load, loadMore, hasMore: !!cursor };
+  return { items: visibleItems, state, error, retry: load, loadMore, hasMore: state==='ready'&&!!cursor };
 }
 
 /** One publication (any type) by id, as returned by GET /api/publications/:id. */
