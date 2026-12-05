@@ -11,6 +11,7 @@ import {MusicBibleReference} from './MusicBibleReference';
 import {MusicAudioImportField} from './MusicAudioImportField';
 import {MusicPublicationField} from './MusicPublicationField';
 import {chooseMusicFile} from '@/domain/musicMedia';
+import {LEGACY_AUDIO_BYTES,musicAudioMime,transferMusicFile} from '@/domain/musicTransfers';
 import {newMusicId} from '@/domain/musicWorkspace';
 import {canPublishFinishedMusic,validateFinishedMusicFile} from '@/domain/musicPublishing';
 import type {BiblePassage} from '@/domain/bibleLibrary';
@@ -41,7 +42,10 @@ export function FinishedMusicUpload(){
   try{
    const metadata={title:title.trim(),creator:creator.trim(),source:source.trim(),rightsConfirmed:true,biblePassage:passage};
    let result:{item?:{id?:string}};
-   if(audio){
+   if(audio&&audio.size>LEGACY_AUDIO_BYTES){
+    const uploaded=await transferMusicFile(audio,musicAudioMime(audio),'publication');
+    result=await api('/api/music/posts',{method:'POST',auth:'required',body:{...metadata,transferId:uploaded.uploadId}});
+   }else if(audio){
     const form=new FormData();
     form.append('audio',audio,audio.name);
     form.append('uploadId',requestId.current);

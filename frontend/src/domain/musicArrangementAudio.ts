@@ -29,12 +29,12 @@ export async function loadArrangementTrack(ctx:BaseAudioContext,track:WorkingMus
 /** Render once; the exact resulting bytes are listened to and submitted. No source is overwritten. */
 export async function renderReviewedMix(version:WorkingMusicVersion,files:MusicProjectFile[]):Promise<Blob>{
  if(typeof OfflineAudioContext==='undefined')throw Error('Le mixage est disponible sur un navigateur Web Audio compatible.');
- const rate=44100,channels=2,maxBytes=100000000;
+ const rate=44100,channels=2;
  const decoder=new OfflineAudioContext(channels,1,rate);
  const loaded=await Promise.all(version.tracks.map(t=>loadArrangementTrack(decoder,t,files)));
  const clips=loaded.map(({track,buffer})=>({track,buffer,clip:arrangementClip(track,buffer.duration)}));
  const duration=Math.max(0,...clips.map(x=>x.clip.finish)),frames=Math.ceil(duration*rate);
- if(!frames||44+frames*channels*2>maxBytes)throw Error('Le mix final dépasse la limite technique de 100 Mo.');
+ if(!frames||44+frames*channels*2>0xffffffff)throw Error('Le mix dépasse la capacité du format WAV RIFF.');
  const context=new OfflineAudioContext(channels,frames,rate);
  const mix=context.createGain();mix.gain.value=1/Math.max(1,clips.length);mix.connect(context.destination);
  for(const {track,buffer,clip} of clips){

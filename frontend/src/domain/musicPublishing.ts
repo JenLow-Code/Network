@@ -17,7 +17,7 @@ export function canCreateMusic(input:{ready:boolean;busy:boolean;storageError?:s
  return input.ready&&!input.busy&&!input.storageError&&!!input.title.trim()&&!!input.language.trim()&&(input.mode!=='upload'||input.hasAudio);
 }
 export function validateFinishedMusicFile(file:{name:string;size:number}):string|null{
- if(!file.size||file.size>16*1024*1024)return 'Choisis un fichier audio de 16 Mio maximum.';
+ if(!file.size)return 'Choisis un fichier audio non vide.';
  if(!/\.(mp3|wav|m4a|aac|ogg|webm)$/i.test(file.name))return 'Format audio non pris en charge.';
  if(!importedMusicTitle('',file.name))return 'Le fichier audio doit avoir un nom.';
  return null;

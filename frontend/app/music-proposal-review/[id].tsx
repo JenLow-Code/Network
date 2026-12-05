@@ -5,7 +5,8 @@ import {router,useLocalSearchParams} from 'expo-router';
 import {useMusicWorkspaces,type MusicProject} from '@/domain/musicWorkspace';
 import {useCollaborationArrangement} from '@/domain/useCollaborationArrangement';
 import {renderReviewedMix} from '@/domain/musicArrangementAudio';
-import {apiBinary} from '@/lib/api/client';
+import {api,apiBinary} from '@/lib/api/client';
+import {transferMusicFile} from '@/domain/musicTransfers';
 import {PageHeader} from '@/components/navigation/PageHeader';
 import {Nav} from '@/components/navigation/Nav';
 import {useAppTheme} from '@/theme/AppTheme';
@@ -43,8 +44,15 @@ function Review({project}:{project:MusicProject}){
   try{
    if(!await store.flush()||store.confirmedRevision(project.id)!==mix.revision)throw Error('Le brouillon a changé. Réécoute la dernière version.');
    const query=new URLSearchParams({workspaceId:project.id,revision:String(mix.revision)});
-   const response=await apiBinary('/api/music/'+project.collaborationSourceId+'/proposals?'+query,{method:'POST',body:mix.blob,contentType:'audio/wav'});
-   const result=await response.json() as {proposal?:{id:string;status:string}};
+   let result:{proposal?:{id:string;status:string}};
+   if(mix.blob.size>100_000_000){
+    const uploaded=await transferMusicFile(mix.blob,'audio/wav','proposal',project.collaborationSourceId);
+    query.set('transferId',uploaded.uploadId);
+    result=await api('/api/music/'+project.collaborationSourceId+'/proposals?'+query,{method:'POST',auth:'required',body:{}});
+   }else{
+    const response=await apiBinary('/api/music/'+project.collaborationSourceId+'/proposals?'+query,{method:'POST',body:mix.blob,contentType:'audio/wav'});
+    result=await response.json();
+   }
    if(!result.proposal?.id||!['submitted','accepted','rejected'].includes(result.proposal.status))throw Error('Envoi non confirmé.');
    router.replace('/music-hub');
   }catch(e){setError(e instanceof Error?e.message:'Envoi non confirmé.');}

@@ -1,3 +1,4 @@
+import {readyMusicTransfer} from './musicTransfers';
 import {authenticate,findPublication,InputError,readJson,type ProfileDatabase} from './profile';
 import type {MediaBucket} from './semenceMedia';
 type Security={fetch(request:Request):Promise<Response>};
@@ -51,12 +52,15 @@ export async function handleMusicProposals(request:Request,db:ProfileDatabase,se
    if(!draft||draft.revision!==revision)return fail(409,'music_revision_conflict');
    const document=JSON.parse(draft.document) as Obj;
    if(document.collaborationSourceId!==source.id||!hasContribution(document,workspace))return fail(422,'invalid_music_proposal');
-   const mime=(request.headers.get('content-type')||'').split(';')[0],length=Number(request.headers.get('content-length'));
-   if(mime!=='audio/wav'||!request.body||!Number.isSafeInteger(length)||length<=44)return fail(400,'invalid_music_mix');
-   if(length>100_000_000)return fail(413,'music_mix_too_large');
-   const id=crypto.randomUUID(),key='music-proposal/'+id;
-   // Stream the exact reviewed WAV; no overwrite of the original publication.
-   await bucket.put(key,request.body,{httpMetadata:{contentType:'audio/wav'}});
+   const transferId=url.searchParams.get('transferId');
+   const transfer=transferId?await readyMusicTransfer(db,viewer,transferId,'proposal',source.id):null;
+   const mime=transfer?.mime_type||(request.headers.get('content-type')||'').split(';')[0],length=transfer?.byte_size??Number(request.headers.get('content-length'));
+   if(mime!=='audio/wav'||(!transfer&&!request.body)||!Number.isSafeInteger(length)||length<=44)return fail(400,'invalid_music_mix');
+   if(!transfer&&length>100_000_000)return fail(413,'music_mix_too_large');
+   const id=crypto.randomUUID(),key=transfer?.object_key||'music-proposal/'+id;
+   // A multipart transfer already holds the reviewed bytes. Only legacy small
+   // requests write the body here. Attachment is atomic with the proposal row.
+   if(!transfer)await bucket.put(key,request.body!,{httpMetadata:{contentType:'audio/wav'}});
    try{
     const object=await bucket.get(key);
     if(!object||object.size!==length||!await isWav(object.body))return fail(400,'invalid_music_mix');
@@ -67,12 +71,12 @@ export async function handleMusicProposals(request:Request,db:ProfileDatabase,se
     if(!write.success)return fail(503,'music_proposals_unavailable');
     const saved=await db.prepare(select+' AND q.workspace_id=?').bind(viewer,viewer,workspace).first<Row>();
     if(!saved||saved.proposer_id!==viewer||saved.workspace_revision!==revision)return fail(409,'music_revision_conflict');
-    if(saved.id!==id)await bucket.delete(key).catch(()=>{});
+    if(saved.id!==id&&!transfer)await bucket.delete(key).catch(()=>{});
     return Response.json({proposal:project(saved)},{status:saved.id===id?201:200});
    }catch(e){
     // A confirmed row is authoritative even when the response was interrupted.
     const committed=await get(id).catch(()=>undefined);
-    if(committed===null)await bucket.delete(key).catch(()=>{});
+    if(committed===null&&!transfer)await bucket.delete(key).catch(()=>{});
     throw e;
    }
   }
