@@ -25,6 +25,7 @@ type PublicationBase = {
   authorHandle?: string;
   /** Stable Network profile identity from the authenticated API. */
   authorProfileId?: string;
+  isOwner?: boolean;
 };
 
 export type DreamPublication = PublicationBase & {
@@ -92,7 +93,6 @@ export type BiblePublication = PublicationBase & {
 
 export type PersonPublication = PublicationBase & {
   type: 'talent';
-  isOwner?: boolean;
   talents: string[];
   description: string;
   experience?: string;
