@@ -6,6 +6,7 @@ import type { Publication } from '@/domain/publication';
 import { PrayerIcon } from '@/icons/PrayerIcon';
 import { useAppTheme } from '@/theme/AppTheme';
 import { SwipeReaction } from './SwipeReaction';
+import {MusicRepostAction} from '@/components/music/MusicRepostAction';
 
 /**
  * Quiet supporting reactions: encouragement, prayer and sharing.
@@ -42,7 +43,7 @@ export function ActionRail({ item, horizontal = false, labeledFooter = false }: 
     ];
     return (
       <View style={[styles.footer, { borderTopColor: theme.border }]}>
-        {actions.map(action => (
+        {actions.filter(action=>item.type!=='music'||action.label!=='Partager').map(action => (
           <Pressable
             key={action.label}
             accessibilityRole="button"
@@ -55,6 +56,7 @@ export function ActionRail({ item, horizontal = false, labeledFooter = false }: 
             <Text style={[styles.footerLabel, { color: action.active ? '#CB245C' : inactiveColor }]}>{action.label}</Text>
           </Pressable>
         ))}
+        {item.type==='music'?<MusicRepostAction item={item} labeled/>:null}
       </View>
     );
   }
@@ -75,12 +77,12 @@ export function ActionRail({ item, horizontal = false, labeledFooter = false }: 
         active={prayerActive}
         icon={<PrayerIcon size={20} active={prayerActive} color={inactiveColor} />}
       />
-      <SwipeReaction
+      {item.type==='music'?<MusicRepostAction item={item}/>:<SwipeReaction
         label="Partager"
         fullLabel="Partager cette publication"
         onConfirm={share}
         icon={<Ionicons name="share-outline" size={20} color={inactiveColor} />}
-      />
+      />}
     </View>
   );
 }

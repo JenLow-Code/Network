@@ -20,12 +20,12 @@ import {MusicAudioImportField} from '@/components/music/MusicAudioImportField';
 import {FinishedMusicUpload} from '@/components/music/FinishedMusicUpload';
 import type { MusicAudioMarker } from '@/domain/musicWorkspace';
 
-type StartMode='blank'|'upload'|'record';
+type StartMode='blank'|'upload'|'record'|'link';
 const pink='#CB245C';
 
 export default function NewMusic(){
   const params=useLocalSearchParams<{mode?:string;publish?:string}>();
-  return params.publish==='1'?<FinishedMusicUpload/>:<MusicProjectCreation initialMode={params.mode==='upload'?'upload':'blank'}/>;
+  return params.publish==='1'?<FinishedMusicUpload/>:<MusicProjectCreation initialMode={params.mode==='upload'?'upload':params.mode==='link'?'link':'blank'}/>;
 }
 
 function MusicProjectCreation({initialMode}:{initialMode:StartMode}){
@@ -103,7 +103,7 @@ function MusicProjectCreation({initialMode}:{initialMode:StartMode}){
     });
     if(!await flush()){setBusy(false);setError('Le serveur n’a pas confirmé les modifications.');return;}
     setBusy(false);
-    router.replace({pathname:'/music-workspace/[id]',params:{id,...(mode==='record'?{intent:'record'}:{})}});
+    router.replace({pathname:'/music-workspace/[id]',params:{id,...(mode==='record'?{intent:'record'}:mode==='link'?{intent:'link'}:{})}});
     }catch(e){setError(e instanceof Error?e.message:'Import non confirmé.');setBusy(false);}
   };
   const modes:{id:StartMode;icon:keyof typeof Ionicons.glyphMap;label:string;detail:string}[]=[
@@ -113,6 +113,7 @@ function MusicProjectCreation({initialMode}:{initialMode:StartMode}){
       detail:'Ajoute une démo ou un mix déjà enregistré.'},
     {id:'record',icon:'mic-outline',label:'Enregistrer maintenant',
       detail:'Commence avec ton microphone.'},
+    {id:'link',icon:'link-outline',label:'Lien musical',detail:''},
   ];
   if (storageError) return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
     <View style={{...workspaceCanvas(width),paddingTop:12,gap:14}}>
@@ -154,7 +155,7 @@ function MusicProjectCreation({initialMode}:{initialMode:StartMode}){
                 color={mode===item.id?pink:theme.muted}/>
             </View>
             <Text style={{color:theme.foreground,fontSize:14,fontWeight:'700'}}>{item.label}</Text>
-            <Text style={{color:theme.muted,fontSize:11,lineHeight:17}}>{item.detail}</Text>
+            {item.detail?<Text style={{color:theme.muted,fontSize:11,lineHeight:17}}>{item.detail}</Text>:null}
           </Pressable>)}
         </View>
         {mode==='upload'?<MusicAudioImportField busy={busy} onChoose={chooseAudio} filename={audioId||pendingAudio?fileName:undefined}/>:null}

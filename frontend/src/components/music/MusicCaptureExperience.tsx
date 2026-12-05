@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import {MusicReferenceInput,MusicReferencePlayer} from './MusicExternalReference';
+import {musicExternalReference} from '@/domain/musicExternalReference';
 import { Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {router} from 'expo-router';
@@ -31,7 +33,7 @@ type Props={project:MusicProject;patch:(changes:Partial<MusicProject>)=>void;
   onStartVersion:(source:MusicProjectFile)=>void;onUseFile:(source:MusicProjectFile)=>void;
   hasVersion:boolean;newVersionMode?:boolean;showEditor?:boolean;readOnly?:boolean;
   roleLabel?:string;
-  quickAction?:'write'|'upload'|'play'|'record'};
+  quickAction?:'write'|'upload'|'play'|'record'|'link'};
 type Composer='none'|'write'|'record';
 type Writing='lyrics'|'note';
 const isImage=(file:MusicProjectFile)=>file.kind==='document'&&
@@ -93,6 +95,9 @@ export function MusicCaptureExperience({project,patch,onStartVersion,onUseFile,
   const [sortAscending,setSortAscending]=useState(false);
   const [hoveredRow,setHoveredRow]=useState('');
   const [actionsOpen,setActionsOpen]=useState(false);
+  const [referenceOpen,setReferenceOpen]=useState(quickAction==='link');
+  const [referenceId,setReferenceId]=useState('');
+  const referenceFile=files.find(f=>f.id===referenceId);
   const [expandedLyrics,setExpandedLyrics]=useState<Record<string,boolean>>({});
   useEffect(()=>{
     // Sidebar actions select a real Capture workflow; importing requires
@@ -103,6 +108,8 @@ export function MusicCaptureExperience({project,patch,onStartVersion,onUseFile,
         params:{id:project.id}});
     }else if(quickAction==='record'){
       setComposer('record');setEditingFileId('');setTranslationSourceId('');
+    }else if(quickAction==='link'){
+      setReferenceOpen(true);
     }else if(quickAction==='upload'){
       setActionsOpen(true);
     }
@@ -433,20 +440,23 @@ export function MusicCaptureExperience({project,patch,onStartVersion,onUseFile,
           {label:'Scanner',icon:'scan-outline' as const,
             run:()=>openScanner()},
           {label:'Importer',icon:'cloud-upload-outline' as const,run:pickFiles},
+          {label:'Lien musical',icon:'link-outline' as const,run:()=>setReferenceOpen(true)},
         ]).map(item=><Pressable key={item.label}
           onPress={()=>{setActionsOpen(false);item.run();}}
           accessibilityRole="button" accessibilityLabel={item.label}
-          disabled={busy||Platform.OS!=='web'&&!['Écrire','Composer'].includes(item.label)}
+          disabled={busy||Platform.OS!=='web'&&!['Écrire','Composer','Lien musical'].includes(item.label)}
           style={{flexGrow:1,flexBasis:compact?'29%':'18%',minWidth:96,
             minHeight:69,borderRadius:13,borderWidth:1,
             borderColor:theme.border,backgroundColor:theme.surface,
-            alignItems:'center',justifyContent:'center',gap:7,opacity:(busy||Platform.OS!=='web'&&!['Écrire','Composer'].includes(item.label))?.45:1}}>
+            alignItems:'center',justifyContent:'center',gap:7,opacity:(busy||Platform.OS!=='web'&&!['Écrire','Composer','Lien musical'].includes(item.label))?.45:1}}>
           <Ionicons name={item.icon} size={21} color={PINK}/>
           <Text numberOfLines={1} style={{fontSize:10.5,fontWeight:'600',
             color:theme.foreground}}>{item.label}</Text>
         </Pressable>)}
       </View>:null}
     </View>
+    {!readOnly&&referenceOpen?<MusicReferenceInput onClose={()=>setReferenceOpen(false)} onAdd={(title,externalUrl)=>{if(!musicExternalReference(externalUrl))return;patch({files:[...files,{id:newMusicId(),title,kind:'idea',sectionIds:[],externalUrl,createdAt:new Date().toISOString()}]});setReferenceOpen(false);}}/>:null}
+    {referenceFile?.externalUrl?<MusicReferencePlayer title={referenceFile.title} url={referenceFile.externalUrl} onClose={()=>setReferenceId('')}/>:null}
     {composer==='record'?<View style={{gap:16,padding:compact?16:22,
       borderWidth:1,borderColor:theme.border,borderRadius:18,
       backgroundColor:theme.surface}}>
@@ -541,7 +551,9 @@ export function MusicCaptureExperience({project,patch,onStartVersion,onUseFile,
         const created=new Date(file.createdAt||'');
         const dateLabel=Number.isNaN(created.getTime())?(readOnly?'—':''):created.toLocaleDateString(
           'fr-FR',{day:'numeric',month:'short',year:'numeric'});
+        const reference=file.kind==='idea'&&!!file.externalUrl&&musicExternalReference(file.externalUrl);
         const openDetails=()=>{
+          if(reference){setReferenceId(file.id);return;}
           if(readOnly){setExpandedLyrics(old=>({...old,[file.id]:!old[file.id]}));return;}
           if(file.musicEvents?.length){
             openWrite('',file.id,'score');return;
@@ -567,7 +579,7 @@ export function MusicCaptureExperience({project,patch,onStartVersion,onUseFile,
             <View style={{width:65,flexShrink:0}}/>
           </View>:child;
         const representation=<View style={{width:'100%',minWidth:0}}>
-          {image?
+          {reference?alignedPreview(<Pressable accessibilityRole="button" accessibilityLabel={'Écouter '+file.title} onPress={openDetails} style={{minHeight:40,flexDirection:'row',alignItems:'center',gap:9}}><Ionicons name="play-circle-outline" size={24} color={PINK}/><Text style={{color:theme.foreground,fontSize:12}}>{reference.provider}</Text></Pressable>):image?
             alignedPreview(<Pressable onPress={openDetails}
               accessibilityRole="button"
               accessibilityLabel={'Voir l’image '+file.title}>

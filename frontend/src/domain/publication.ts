@@ -71,6 +71,8 @@ export type MusicPublication = PublicationBase & {
   /** Streaming URL from the API; when absent the bundled demo clip `audioIndex` plays. */
   audioUrl?: string;
   songAuthor: string;
+  originalPublicationId?:string;
+  repostedBy?:{displayName:string;handle:string};
   biblePassage?:BiblePassage;
   sourceUrl?:string;
   rights?:string;

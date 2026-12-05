@@ -151,7 +151,7 @@ export function MusicListeningDetail({
         alignSelf:mobile?'stretch':'flex-start',
       }}>
         {button('Collaborer sur ce morceau',
-          ()=>router.push({pathname:'/music-proposal/[id]',params:{id:song.id}}),true,previewOnly||!canPlay||!!song.isOwner)}
+          ()=>router.push({pathname:'/music-proposal/[id]',params:{id:song.originalPublicationId||song.id}}),true,previewOnly||!canPlay||!!song.isOwner)}
         {button(app.encouragementIds.includes(song.id)
             ?'Encouragement ajouté':'Encourager l’artiste',
           ()=>app.encourage(song.id),false,previewOnly)}

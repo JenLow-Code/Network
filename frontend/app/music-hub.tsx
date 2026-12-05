@@ -1,3 +1,4 @@
+import {MusicAlbumsSection} from '@/components/music/MusicAlbumsSection';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -261,6 +262,7 @@ export default function MusicHub() {
         </Text> : null}
       </View>
 
+      <MusicAlbumsSection/>
       <View style={{gap:16}}>
         <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:10}}>
           {sectionTitle('Ma musique',library.length)}

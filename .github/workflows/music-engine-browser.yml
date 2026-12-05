@@ -1,0 +1,26 @@
+name: Music engine browser
+on:
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/music-engine-browser.yml'
+  push:
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/music-engine-browser.yml'
+jobs:
+  web-audio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm install --no-save --package-lock=false playwright@1.58.2
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/verify-music-engine-browser.cjs

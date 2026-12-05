@@ -51,6 +51,8 @@ export type ApiFeedItem = {
   // music
   description?: string | null;
   songAuthor?: string | null;
+  originalPublicationId?:string;
+  repostedBy?:Author;
   biblePassage?:BiblePassage;
   sourceUrl?:string|null;
   rights?:string|null;
@@ -156,6 +158,7 @@ export function toPublication(item: ApiFeedItem): Publication | null {
         audioIndex: 0,
         audioUrl: item.playback?.url ?? undefined,
         songAuthor: item.songAuthor || 'Auteur non renseigné',
+        originalPublicationId:item.originalPublicationId,repostedBy:item.repostedBy?{displayName:item.repostedBy.displayName,handle:item.repostedBy.handle}:undefined,
         biblePassage:item.biblePassage,
         lyrics: item.lyrics,
         sourceUrl:item.sourceUrl??undefined,rights:item.rights??undefined,credits:item.credits??undefined,requestedTalents:item.requestedTalents,

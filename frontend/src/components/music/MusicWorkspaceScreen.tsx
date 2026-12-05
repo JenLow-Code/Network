@@ -1,3 +1,4 @@
+import {hasArrangedRecording} from '@/domain/musicPublishing';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,7 +11,6 @@ import { MusicCreateExperience } from '@/components/music/MusicCreateExperience'
 import { MusicCollaborateExperience } from '@/components/music/MusicCollaborateExperience';
 import { MusicWorkspaceTabs } from '@/components/music/MusicWorkspaceTabs';
 import { musicNextState, makeWorkingVersion, makeWorkingTrack, changeWorkingVersion } from '@/domain/musicNext';
-import {hasArrangedRecording} from '@/domain/musicPublishing';
 import {isMidiSource,renderMidiSource} from '@/domain/musicMidiAudio';
 import { useAppTheme } from '@/theme/AppTheme';
 import { workspaceLayout } from '@/theme/workspaceLayout';
@@ -57,7 +57,7 @@ export function MusicWorkspaceScreen({project,update,tab,intent,error,showEditor
   const canPublish=hasArrangedRecording(music.versions,project.files);
   const version=music.versions.find(v=>v.id===music.activeVersionId)||music.versions[0];
   const addFromCapture=async(file:MusicProjectFile,forceNew=false)=>{
-    if(shared||addingRef.current)return;
+    if(shared||addingRef.current||file.externalUrl)return;
     if(passive)return;
     addingRef.current=true;setMidiConversionError('');
     setConvertingMidi(isMidiSource(file)&&!file.musicEvents?.length);
@@ -136,7 +136,7 @@ export function MusicWorkspaceScreen({project,update,tab,intent,error,showEditor
         showEditor={showEditor||!!shared} readOnly={!!shared||passive}
         roleLabel={privateRole==='owner'?undefined:roleLabel}
         newVersionMode={!shared&&!passive&&intent==='new-version'}
-        quickAction={!shared&&!passive&&(intent==='write'||intent==='play')?intent:undefined}/> : null}
+        quickAction={!shared&&!passive&&(intent==='write'||intent==='play'||intent==='record'||intent==='upload'||intent==='link')?intent:undefined}/> : null}
       {space==='create' ? passive?<View style={{gap:14}}><Text style={{color:theme.muted}}>Lecture seule · participant passif</Text>{music.versions.map(v=><View key={v.id} style={{gap:8}}><Text style={{color:theme.foreground,fontWeight:'600'}}>{v.title}</Text><MusicStudioTransport version={v} files={project.files}/></View>)}</View>:<MusicCreateExperience project={project} patch={update}
         onCapture={()=>navigate('capture')}/> : null}
       {!shared&&privateRole==='owner'&&space==='create'?<Pressable accessibilityRole="button" accessibilityState={{disabled:!canPublish}} disabled={!canPublish} onPress={()=>router.push({pathname:'/publish/music',params:{workspaceId:project.id}})} style={{borderRadius:9,borderWidth:1,borderColor:canPublish?PINK:theme.border,backgroundColor:canPublish?theme.surface:theme.border,minHeight:50,padding:13,alignItems:'center',justifyContent:'center'}}><Text style={{color:canPublish?PINK:theme.muted,fontWeight:'700'}}>Publier un enregistrement</Text></Pressable>:null}

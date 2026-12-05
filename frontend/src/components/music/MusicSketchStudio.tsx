@@ -10,6 +10,8 @@ import type {MusicProjectFile} from '@/domain/musicWorkspace';
 import {saveDraftAudio,getDraftAudio} from '@/domain/musicLocalStorage';
 import {analyzeSamplePitch,midiFrequency,samplePlaybackRate,sampleAudioRegion,drumOneShotSeconds} from '@/domain/musicSampleInstrument';
 
+import {musicVoice} from '@/domain/musicVoice';
+
 const PINK='#CB245C';
 type Instrument='piano'|'drum';
 type SampleEndMode='fade'|'repeat'|'slow';
@@ -276,8 +278,9 @@ function playSound(ctx:AudioContext,pitch:number,drum:boolean,level:number,
     (drum?.24:tone==='Orgue'||tone==='Cordes'?.78:.62)));
   const end=now+duration;
   const gain=ctx.createGain();
-  const attack=Math.min(.012,duration*.2);
-  const release=Math.min(.085,duration*.25);
+  const preset=musicVoice(tone,drum);
+  const attack=Math.min(preset.attack,duration*.2);
+  const release=Math.min(preset.release,duration*.25);
   const sourceVolume=Math.max(.001,level*.25);
   gain.gain.setValueAtTime(.0001,now);
   gain.gain.linearRampToValueAtTime(sourceVolume,now+attack);
@@ -357,8 +360,7 @@ function playSound(ctx:AudioContext,pitch:number,drum:boolean,level:number,
     return noise;
   }
   const osc=ctx.createOscillator();
-  osc.type=drum?'sine':tone==='Orgue'?'sine':
-    tone==='Synthé'||tone==='Cordes'?'sawtooth':'triangle';
+  osc.type=preset.wave;
   const hz=drum?125:midiFrequency(pitch);
   osc.frequency.setValueAtTime(hz,now);
   if(drum)osc.frequency.exponentialRampToValueAtTime(46,now+.13);

@@ -5,6 +5,7 @@ import type { Publication } from '@/domain/publication';
 import { useApp } from '@/context/AppContext';
 import { useAppTheme } from '@/theme/AppTheme';
 import { PrayerIcon } from '@/icons/PrayerIcon';
+import {MusicRepostAction} from '@/components/music/MusicRepostAction';
 
 /**
  * Small, always-visible reaction rail beside contextual publication actions.
@@ -58,14 +59,14 @@ export function DreamReactionRail({ item }: { item: Publication }) {
       >
         <PrayerIcon size={20} active={prayerActive} color={quiet} />
       </Pressable>
-      <Pressable
+      {item.type==='music'?<MusicRepostAction item={item}/>:<Pressable
         accessibilityRole="button"
         accessibilityLabel="Partager"
         onPress={share}
         style={styles.action}
       >
         <Ionicons name="share-outline" size={19} color={quiet} />
-      </Pressable>
+      </Pressable>}
     </View>
   );
 }

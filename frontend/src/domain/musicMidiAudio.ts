@@ -5,6 +5,8 @@ import type {MusicNotationEvent} from './musicNotation';
 import type {MusicProjectFile} from './musicWorkspace';
 import {midiFrequency,samplePlaybackRate,sampleAudioRegion,drumOneShotSeconds} from './musicSampleInstrument';
 
+import {musicVoice} from './musicVoice';
+
 const RATE=44100;
 const MAX_SECONDS=420;
 const MAX_NOTES=16000;
@@ -97,8 +99,9 @@ async function offlineWav(events:MusicNotationEvent[],bpm:number,
     const gain=ctx.createGain();
     gain.gain.setValueAtTime(.00001,start);
     const voiceVolume=amp*(drum?.16:.20);
-    const attack=Math.min(.008,length*.2);
-    const release=Math.min(.07,length*.25);
+    const preset=musicVoice(tone,drum);
+    const attack=Math.min(preset.attack,length*.2);
+    const release=Math.min(preset.release,length*.25);
     gain.gain.linearRampToValueAtTime(voiceVolume,start+attack);
     gain.gain.setValueAtTime(voiceVolume,Math.max(start+attack,stop-release));
     gain.gain.exponentialRampToValueAtTime(.0001,stop);
@@ -173,8 +176,7 @@ async function offlineWav(events:MusicNotationEvent[],bpm:number,
       continue;
     }
     const oscillator=ctx.createOscillator();
-    oscillator.type=drum?'sine':tone==='Orgue'?'sine':
-      tone==='Synthé'||tone==='Cordes'?'sawtooth':'triangle';
+    oscillator.type=preset.wave;
     const hz=drum?125:440*Math.pow(2,(n.midi-69)/12);
     oscillator.frequency.setValueAtTime(hz,start);
     if(drum)oscillator.frequency.exponentialRampToValueAtTime(46,start+.13);

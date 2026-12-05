@@ -336,11 +336,12 @@ export async function handleTalentDiscovery(request:Request,db:ProfileDatabase,s
 
 
 type PubKind='bible'|'music'|'dream'|'semence';
-type PubRecord={id:string;owner_profile_id:string;source_key:string|null;kind:PubKind;visibility:string;title:string;payload:string;created_at:string;handle:string;display_name:string;image:string|null;church_name:string|null;show_church:number;profile_visibility:string;audio_object_key:string|null;audio_mime:string|null};
+type PubRecord={id:string;owner_profile_id:string;source_key:string|null;kind:PubKind;visibility:string;title:string;payload:string;created_at:string;handle:string;display_name:string;image:string|null;church_name:string|null;show_church:number;profile_visibility:string;audio_object_key:string|null;audio_mime:string|null;original_id:string|null;original_owner:string|null;original_handle:string|null;original_name:string|null;original_image:string|null;original_church:string|null;original_show_church:number|null;original_audio_key:string|null;original_audio_mime:string|null};
 type JsonObject=Record<string,unknown>;
 type PublicationBucket=MediaBucket;
-const pubJoin=" FROM net_publications s JOIN net_identity_profiles n ON n.id=s.owner_profile_id "+peerJoin+" WHERE "+activeNetwork;
-const pubSelect="SELECT s.id,s.owner_profile_id,s.source_key,s.kind,s.visibility,s.title,s.payload,s.created_at,s.audio_object_key,s.audio_mime,n.handle,n.display_name,a.image,n.church_name,n.show_church,n.profile_visibility";
+// A repost is only a pointer. Its title, payload, audio and creator are read from the current original.
+const pubJoin=" FROM net_publications s JOIN net_identity_profiles n ON n.id=s.owner_profile_id "+peerJoin+" LEFT JOIN net_publications o ON s.kind='music' AND s.source_key='repost:'||o.id LEFT JOIN net_identity_profiles creator ON creator.id=o.owner_profile_id LEFT JOIN net_profile_avatars oa ON oa.profile_id=creator.id WHERE "+activeNetwork+" AND (COALESCE(s.source_key,'') NOT LIKE 'repost:%' OR (o.kind='music' AND o.visibility='public' AND o.audio_object_key IS NOT NULL AND COALESCE(o.source_key,'') NOT LIKE 'repost:%' AND creator.profile_visibility IN ('public','members') AND EXISTS(SELECT 1 FROM product_profiles op JOIN users ou ON ou.id=op.user_id WHERE op.id=creator.id AND op.user_id=creator.user_id AND op.product='network' AND op.status='active' AND ou.account_status='active')))";
+const pubSelect="SELECT s.id,s.owner_profile_id,s.source_key,s.kind,s.visibility,COALESCE(o.title,s.title) AS title,COALESCE(o.payload,s.payload) AS payload,s.created_at,s.audio_object_key,s.audio_mime,n.handle,n.display_name,a.image,n.church_name,n.show_church,n.profile_visibility,o.id AS original_id,o.owner_profile_id AS original_owner,creator.handle AS original_handle,creator.display_name AS original_name,oa.image AS original_image,creator.church_name AS original_church,creator.show_church AS original_show_church,o.audio_object_key AS original_audio_key,o.audio_mime AS original_audio_mime";
 const acceptedCircle="EXISTS(SELECT 1 FROM net_contacts c WHERE c.status='accepted' AND ((c.profile_a=n.id AND c.profile_b=?) OR (c.profile_b=n.id AND c.profile_a=?)))";
 const pubAccess=" AND (s.owner_profile_id=? OR (n.profile_visibility IN ('public','members') AND (s.visibility IN ('public','members') OR (s.visibility='friends' AND "+acceptedCircle+"))))";
 const uuid="[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
@@ -357,7 +358,7 @@ function projectPublication(r:PubRecord,viewer:string){
  const b=pubPayload(r);
  const common={id:r.id,type:r.kind,author:publicAuthor(r),title:r.title,createdAt:r.created_at.replace(' ','T')+'Z',visibility:r.visibility,locked:false,viewer:{actions:[],fire:false,prayer:false,isOwner:r.owner_profile_id===viewer}};
  if(r.kind==='bible')return {...common,reference:b.reference,excerpt:b.excerpt,caption:b.caption??null,image:null};
- if(r.kind==='music')return {...common,description:b.description,biblePassage:b.biblePassage,songAuthor:b.songAuthor,sourceUrl:b.sourceUrl,rights:b.rights,credits:b.credits,requestedTalents:b.requestedTalents??[],cover:null,playback:{url:r.audio_object_key?'https://api-network.jenlow.net/api/publications/'+r.id+'/audio':null,appAsset:null}};
+ if(r.kind==='music')return {...common,...(r.original_id?{author:{id:r.original_owner,handle:r.original_handle,displayName:r.original_name,avatarUrl:r.original_image,church:r.original_show_church?r.original_church:null,isDemo:false},repostedBy:publicAuthor(r),originalPublicationId:r.original_id}:{}),description:b.description,biblePassage:b.biblePassage,songAuthor:b.songAuthor,sourceUrl:b.sourceUrl,rights:b.rights,credits:b.credits,requestedTalents:b.requestedTalents??[],cover:null,playback:{url:r.audio_object_key||r.original_audio_key?'https://api-network.jenlow.net/api/publications/'+(r.original_id||r.id)+'/audio':null,appAsset:null}};
  return {...common,dreamId:b.dreamId,phase:b.phase,summary:b.summary,cover:b.cover,needs:b.needs??[],motivation:b.motivation,goalDate:b.goalDate,startedAt:b.startedAt,growingAt:b.growingAt,completedAt:b.completedAt,result:b.result,journalPreview:b.journalPreview};
 }
 function projectSemence(r:PubRecord,full:boolean){
@@ -511,6 +512,35 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    const label=entry.name+' '+b.chapter+':'+b.startVerse;
    const result=await writePublication(db,viewer,'bible','public',label,{reference:{label,book:entry,chapter:b.chapter,startVerse:b.startVerse,endVerse:b.endVerse},excerpt:v.text,chapter:{verses}},sourceKey,v.text);
    return Response.json({item:projectPublication(result.row,viewer)},{status:result.created?201:200});
+  }
+  if(path==='/api/music/reposts'){
+   if(!['GET','POST','DELETE'].includes(method))throw error(405,'method_not_allowed');
+   const b=method==='GET'?{publicationId:url.searchParams.get('publicationId')}:obj(await readJson(request,512));
+   keys(b,['publicationId']);const id=str(b.publicationId,100,1);
+   if(!/^music-[a-f0-9-]{36}$/.test(id))throw error(400,'invalid_publication');
+   const selected=await findPublication(db,viewer,id);
+   // A deleted/private original cannot be read or republished. Undo may still
+   // remove the caller's own stale pointer without granting access to the original.
+   if(!selected&&method!=='DELETE')throw error(404,'publication_not_found');
+   const originalId=selected?.original_id||id;
+   const sourceKey='repost:'+originalId;
+   const existing=await db.prepare("SELECT id FROM net_publications WHERE owner_profile_id=? AND kind='music' AND source_key=?").bind(viewer,sourceKey).first<{id:string}>();
+   if(method==='DELETE'){
+    if(existing)await db.prepare("DELETE FROM net_publications WHERE id=? AND owner_profile_id=?").bind(existing.id,viewer).run();
+    return Response.json({active:false});
+   }
+   const original=selected?.original_id?await findPublication(db,viewer,originalId):selected;
+   const eligible=!!original&&original.kind==='music'&&original.visibility==='public'&&!!original.audio_object_key&&original.owner_profile_id!==viewer&&original.profile_visibility!=='private'&&own.profile_visibility!=='private';
+   if(method==='GET')return Response.json({active:!!existing,eligible});
+   if(!eligible||!original)throw error(403,'music_repost_forbidden');
+   if(existing)return Response.json({active:true,id:existing.id});
+   const repostId='music-'+crypto.randomUUID();
+   // Atomically recheck that the original remains public and the sharer is visible.
+   const result=await db.prepare("INSERT INTO net_publications(id,owner_profile_id,kind,visibility,title,payload,source_key,search_text) SELECT ?,?,'music','public',o.title,'{}',?,o.search_text FROM net_publications o JOIN net_identity_profiles creator ON creator.id=o.owner_profile_id JOIN product_profiles op ON op.id=creator.id AND op.user_id=creator.user_id JOIN users ou ON ou.id=op.user_id JOIN net_identity_profiles reposter ON reposter.id=? WHERE o.id=? AND o.kind='music' AND o.visibility='public' AND o.audio_object_key IS NOT NULL AND creator.profile_visibility IN ('public','members') AND reposter.profile_visibility IN ('public','members') AND op.product='network' AND op.status='active' AND ou.account_status='active' AND COALESCE(o.source_key,'') NOT LIKE 'repost:%' AND o.owner_profile_id<>? ON CONFLICT(owner_profile_id,kind,source_key) DO NOTHING").bind(repostId,viewer,sourceKey,viewer,originalId,viewer).run();
+   if(!result.success)throw error(503,'publication_unavailable');
+   const saved=await db.prepare("SELECT id FROM net_publications WHERE owner_profile_id=? AND kind='music' AND source_key=?").bind(viewer,sourceKey).first<{id:string}>();
+   if(!saved)throw error(403,'music_repost_forbidden');
+   return Response.json({active:true,id:saved.id},{status:result.meta?.changes===1?201:200});
   }
   if(path==='/api/music/posts'){
    if(method!=='POST')throw error(405,'method_not_allowed');requireVisibleProfile();
@@ -716,8 +746,8 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
   if(deletion){
    if(method!=='DELETE')throw error(405,'method_not_allowed');
    const r=await findPublication(db,viewer,deletion[1]);if(!r||r.owner_profile_id!==viewer||r.kind==='dream')throw error(404,'publication_not_found');
-   const result=await db.prepare("DELETE FROM net_publications WHERE id=? AND owner_profile_id=?").bind(r.id,viewer).run();
-   if(!result.success||result.meta?.changes!==1)throw error(404,'publication_not_found');
+   const result=await db.prepare("DELETE FROM net_publications WHERE (id=? AND owner_profile_id=?) OR (kind='music' AND source_key=?)").bind(r.id,viewer,'repost:'+r.id).run();
+   if(!result.success||!result.meta?.changes)throw error(404,'publication_not_found');
    if(r.audio_object_key)await bucket?.delete(r.audio_object_key).catch(()=>{});
    return Response.json({deleted:true});
   }
@@ -726,9 +756,10 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    if(method!=='GET')throw error(405,'method_not_allowed');
    const r=await findPublication(db,viewer,detail[1]);if(!r||r.kind==='semence')throw error(404,'publication_not_found');
    if(detail[2]){
-    if(r.kind!=='music'||!r.audio_object_key||!r.audio_mime||!bucket)throw error(404,'audio_unavailable');
-    const media=await bucket.get(r.audio_object_key);if(!media)throw error(404,'audio_unavailable');
-    return new Response(media.body,{headers:{'Content-Type':r.audio_mime,'Content-Length':String(media.size),'Cache-Control':'private, no-store','Content-Disposition':'inline'}});
+    const audioKey=r.original_audio_key||r.audio_object_key,mime=r.original_audio_mime||r.audio_mime;
+    if(r.kind!=='music'||!audioKey||!mime||!bucket)throw error(404,'audio_unavailable');
+    const media=await bucket.get(audioKey);if(!media)throw error(404,'audio_unavailable');
+    return new Response(media.body,{headers:{'Content-Type':mime,'Content-Length':String(media.size),'Cache-Control':'private, no-store','Content-Disposition':'inline'}});
    }
    return Response.json({item:projectPublication(r,viewer),...(r.kind==='bible'?{chapter:pubPayload(r).chapter}:{})});
   }
@@ -807,7 +838,7 @@ export async function handleCommunication(request:Request,db:ProfileDatabase,sec
   }
   if(path==='/api/notifications'){
    type Event={id:string;category:string;event_type:string;source_id:string;created_at:string;read_at:string|null;actor_name:string|null;actor_handle:string|null;actor_image:string|null;relation_status:string|null;talent_status:string|null;talent_name:string|null;talent_id:string|null;talent_message:string|null;recommendation_conversation_id:string|null};
-   const rows=await db.prepare("SELECT e.id,e.category,e.event_type,e.source_id,e.created_at,e.read_at,n.display_name AS actor_name,n.handle AS actor_handle,CASE WHEN n.profile_visibility<>'private' THEN a.image ELSE NULL END AS actor_image,COALESCE(c.status,CASE WHEN e.category='contacts' AND e.event_type='contact_requested' AND EXISTS (SELECT 1 FROM net_notifications old_response WHERE old_response.source_id=e.source_id AND old_response.category='contacts' AND old_response.event_type='contact_declined') THEN 'declined' END) AS relation_status,tc.status AS talent_status,CASE WHEN tc.owner_id=e.recipient_id THEN t.name ELSE NULL END AS talent_name,CASE WHEN tc.owner_id=e.recipient_id THEN tc.message ELSE NULL END AS talent_message,CASE WHEN tn.discoverable=1 AND tn.profile_visibility IN ('public','members') AND t.visibility IN ('public','members') THEN t.id ELSE NULL END AS talent_id,rm.conversation_id AS recommendation_conversation_id FROM net_notifications e LEFT JOIN net_identity_profiles n ON n.id=e.actor_id LEFT JOIN net_profile_avatars a ON a.profile_id=n.id LEFT JOIN net_contacts c ON e.category='contacts' AND c.id=e.source_id AND (c.profile_a=e.recipient_id OR c.profile_b=e.recipient_id) LEFT JOIN net_talent_collaboration_requests tc ON e.category='collaboration' AND tc.id=e.source_id AND (tc.owner_id=e.recipient_id OR tc.requester_id=e.recipient_id) LEFT JOIN net_profile_talents t ON t.id=tc.talent_id LEFT JOIN net_identity_profiles tn ON tn.id=t.profile_id LEFT JOIN net_messages rm ON e.event_type='talent_recommended' AND rm.id=e.source_id AND EXISTS (SELECT 1 FROM net_conversation_members cm WHERE cm.conversation_id=rm.conversation_id AND cm.profile_id=e.recipient_id) WHERE e.recipient_id=? ORDER BY e.created_at DESC,e.id DESC LIMIT 200").bind(id).all<Event>();
+   const rows=await db.prepare("SELECT e.id,e.category,e.event_type,e.source_id,e.created_at,e.read_at,n.display_name AS actor_name,n.handle AS actor_handle,CASE WHEN n.profile_visibility<>'private' THEN a.image ELSE NULL END AS actor_image,COALESCE(c.status,CASE WHEN e.category='contacts' AND e.event_type='contact_requested' AND EXISTS (SELECT 1 FROM net_notifications old_response WHERE old_response.source_id=e.source_id AND old_response.category='contacts' AND old_response.event_type='contact_declined') THEN 'declined' END) AS relation_status,tc.status AS talent_status,CASE WHEN tc.owner_id=e.recipient_id THEN t.name ELSE NULL END AS talent_name,CASE WHEN tc.owner_id=e.recipient_id THEN tc.message ELSE NULL END AS talent_message,CASE WHEN tn.discoverable=1 AND tn.profile_visibility IN ('public','members') AND t.visibility IN ('public','members') THEN t.id ELSE NULL END AS talent_id,rm.conversation_id AS recommendation_conversation_id FROM net_notifications e LEFT JOIN net_identity_profiles n ON n.id=e.actor_id LEFT JOIN net_profile_avatars a ON a.profile_id=n.id LEFT JOIN net_contacts c ON e.category='contacts' AND c.id=e.source_id AND (c.profile_a=e.recipient_id OR c.profile_b=e.recipient_id) LEFT JOIN net_talent_collaboration_requests tc ON e.category='collaboration' AND tc.id=e.source_id AND (tc.owner_id=e.recipient_id OR tc.requester_id=e.recipient_id) LEFT JOIN net_profile_talents t ON t.id=tc.talent_id LEFT JOIN net_identity_profiles tn ON tn.id=t.profile_id LEFT JOIN net_messages rm ON e.event_type IN ('talent_recommended','music_invited') AND rm.id=e.source_id AND EXISTS (SELECT 1 FROM net_conversation_members cm WHERE cm.conversation_id=rm.conversation_id AND cm.profile_id=e.recipient_id) WHERE e.recipient_id=? ORDER BY e.created_at DESC,e.id DESC LIMIT 200").bind(id).all<Event>();
    const unread=await db.prepare("SELECT COUNT(*) AS count FROM net_notifications WHERE recipient_id=? AND read_at IS NULL").bind(id).first<{count:number}>();
    const items=rows.results.map(e=>{
     const actor=e.actor_name||'Un membre';
@@ -825,7 +856,7 @@ export async function handleCommunication(request:Request,db:ProfileDatabase,sec
      return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:incoming?'Proposition musicale':accepted?'Collaboration acceptée':'Collaboration refusée',body:incoming?actor+' t’a envoyé une proposition musicale.':actor+(accepted?' a accepté ta proposition.':' a refusé ta proposition.'),actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:false};
     }
     const musicInvite=e.event_type==='music_invited';
-    return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,title:musicInvite?'Invitation musicale':requested?'Demande de contact':accepted?'Demande acceptée':declined?'Demande refusée':'Notification',body:musicInvite?actor+' t’invite à collaborer sur un morceau.':requested?actor+' souhaite t’ajouter à ses contacts.':accepted?actor+' a accepté ta demande.':declined?actor+' a refusé ta demande.':'Un événement concerne ton espace.',actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:requested&&e.relation_status==='pending',relationStatus:e.relation_status};
+    return {id:e.id,type:e.event_type,category:e.category,sourceId:e.source_id,conversationId:musicInvite?e.recommendation_conversation_id:null,title:musicInvite?'Invitation musicale':requested?'Demande de contact':accepted?'Demande acceptée':declined?'Demande refusée':'Notification',body:musicInvite?actor+' t’invite à collaborer sur un morceau.':requested?actor+' souhaite t’ajouter à ses contacts.':accepted?actor+' a accepté ta demande.':declined?actor+' a refusé ta demande.':'Un événement concerne ton espace.',actor:{name:actor,handle:e.actor_handle,avatarUrl:e.actor_image},createdAt:e.created_at.replace(' ','T')+'Z',read:!!e.read_at,actionable:requested&&e.relation_status==='pending',relationStatus:e.relation_status};
    });
    return Response.json({items,unread:unread?.count||0});
   }
@@ -851,7 +882,7 @@ const directProjection=(row:DirectRow)=>({id:row.id,type:'direct',title:row.peer
 async function directList(db:ProfileDatabase,id:string){
  type ListRow=DirectRow&{preview:string|null;sent_at:string|null;unread:number;last_seq:number|null};
  const rows=await db.prepare(directSelect+",(SELECT body FROM net_messages WHERE conversation_id=v.id ORDER BY seq DESC LIMIT 1) AS preview,(SELECT sent_at FROM net_messages WHERE conversation_id=v.id ORDER BY seq DESC LIMIT 1) AS sent_at,(SELECT MAX(seq) FROM net_messages WHERE conversation_id=v.id) AS last_seq,(SELECT COUNT(*) FROM net_messages x WHERE x.conversation_id=v.id AND x.sender_id<>m.profile_id AND x.seq>COALESCE((SELECT last_seq FROM net_conversation_reads WHERE conversation_id=v.id AND profile_id=m.profile_id),0)) AS unread"+directFrom+" ORDER BY COALESCE(last_seq,0) DESC,v.created_at DESC LIMIT 200").bind(id).all<ListRow>();
- const items=rows.results.map(row=>({...directProjection(row),lastMessage:row.preview!==null?{preview:/https:\/\/network\.jenlow\.net\/person\/talent-[a-f0-9-]{36}(?:\s|$)/i.test(row.preview)?'Talent recommandé':row.preview.slice(0,160),sentAt:row.sent_at?.replace(' ','T')+'Z'}:null,lastActivityAt:(row.sent_at||row.created_at).replace(' ','T')+'Z',unread:row.unread}));
+ const items=rows.results.map(row=>({...directProjection(row),lastMessage:row.preview!==null?{preview:/https:\/\/network\.jenlow\.net\/person\/talent-[a-f0-9-]{36}(?:\s|$)/i.test(row.preview)?'Talent recommandé':/https:\/\/network\.jenlow\.net\/music-invitation\/[a-f0-9-]{36}$/.test(row.preview)?'Invitation musicale':row.preview.slice(0,160),sentAt:row.sent_at?.replace(' ','T')+'Z'}:null,lastActivityAt:(row.sent_at||row.created_at).replace(' ','T')+'Z',unread:row.unread}));
  return {items,unread:items.reduce((sum,row)=>sum+row.unread,0)};
 }
 export async function handleConversations(request:Request,db:ProfileDatabase,security:Security,requestId:string):Promise<Response>{

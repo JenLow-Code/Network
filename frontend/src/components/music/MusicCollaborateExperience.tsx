@@ -1,3 +1,4 @@
+import {MusicCollaborationSummary} from './MusicCollaborationSummary';
 import React,{useEffect,useState} from 'react';
 import {Pressable,Text,View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
@@ -108,9 +109,10 @@ export function MusicCollaborateExperience({project,patch,shared,privateRole}:Pr
       Number(a.status==='submitted'&&a.reviewState!=='archived')||
     Number(a.reviewState==='archived')-Number(b.reviewState==='archived')||
     b.createdAt.localeCompare(a.createdAt));
-  if(!shared&&privateRole==='passive')return <MusicPrivateMembers projectId={project.id} role={privateRole}/>;
+  if(!shared&&privateRole==='passive')return <MusicPrivateMembers project={project} role={privateRole}/>;
   return <View style={{gap:18}}>
-    {!shared&&privateRole?<MusicPrivateMembers projectId={project.id} role={privateRole}/>:<View style={{gap:11}}>
+    {!shared&&privateRole?<MusicPrivateMembers project={project} role={privateRole}/>:<View style={{gap:11}}>
+      <MusicCollaborationSummary project={project} count={shared?.rosterUnavailable||rosterUnavailable?undefined:collaborators.length}/>
       <View style={{flexDirection:'row',alignItems:'baseline',gap:9}}>
         <Text style={{fontSize:17,fontWeight:'700',color:theme.foreground}}>
           Collaborateurs
@@ -134,7 +136,6 @@ export function MusicCollaborateExperience({project,patch,shared,privateRole}:Pr
         {proposal.createdAt?<Text style={{fontSize:11,color:theme.muted}}>{new Date(proposal.createdAt).toLocaleDateString('fr-FR')}</Text>:null}
       </View>)}
     </View>:null}{shared.conversationId?<Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/chat/[id]',params:{id:shared.conversationId!}})} style={{alignSelf:'flex-start',paddingVertical:10}}><Text style={{fontSize:13,fontWeight:'700',color:PINK}}>Ouvrir la discussion du morceau</Text></Pressable>:null}</>:<>
-    {!proposals.length&&!error?<Text style={{fontSize:12,color:theme.muted}}>Aucune demande de collaboration reçue.</Text>:null}
     {proposals.length?<View style={{gap:12}}>
       <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
         <Text style={{fontSize:17,fontWeight:'700',color:theme.foreground}}>

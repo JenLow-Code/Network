@@ -13,7 +13,7 @@ export function hasArrangedRecording(versions: {tracks:{sourceFileId:string}[]}[
 export function importedMusicTitle(currentTitle:string,filename:string):string{
  return currentTitle.trim()?currentTitle:filename.replace(/\.[^.]+$/,'').trim().slice(0,120);
 }
-export function canCreateMusic(input:{ready:boolean;busy:boolean;storageError?:string|null;title:string;language:string;mode:'blank'|'upload'|'record';hasAudio:boolean}):boolean{
+export function canCreateMusic(input:{ready:boolean;busy:boolean;storageError?:string|null;title:string;language:string;mode:'blank'|'upload'|'record'|'link';hasAudio:boolean}):boolean{
  return input.ready&&!input.busy&&!input.storageError&&!!input.title.trim()&&!!input.language.trim()&&(input.mode!=='upload'||input.hasAudio);
 }
 export function validateFinishedMusicFile(file:{name:string;size:number}):string|null{
