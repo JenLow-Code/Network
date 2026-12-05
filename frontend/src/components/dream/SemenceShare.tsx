@@ -49,7 +49,7 @@ export default function SemenceShare({dream,initialIds,onClose}:{
    if(!published)return;
    const id=published.id;
    onClose();
-   router.push({pathname:'/semence-share/[id]',params:{id}});
+   router.push({pathname:'/semence-share/[id]',params:{id,origin:'aspiration',sourceDreamId:dream.id}});
  };
 
  const picked=blocks.filter(b=>selected.includes(b.id));
@@ -61,7 +61,7 @@ export default function SemenceShare({dream,initialIds,onClose}:{
  return <Modal visible transparent animationType="slide" onRequestClose={close}>
    <View style={{flex:1,justifyContent:stage==='export'?'center':'flex-end'}}>
      <Pressable accessibilityRole="button" accessibilityLabel={stage==='export'?'Retour':'Fermer l’aperçu'}
-       onPress={close} disabled={publishing} style={[StyleSheet.absoluteFillObject,{backgroundColor:'rgba(0,0,0,.42)'}]}/>
+       onPress={close} disabled={publishing} style={[StyleSheet.absoluteFill,{backgroundColor:'rgba(0,0,0,.42)'}]}/>
      <View style={{maxHeight:'91%',paddingTop:14,paddingHorizontal:18,
        paddingBottom:Platform.OS==='ios'?35:24,
        borderTopLeftRadius:23,borderTopRightRadius:23,

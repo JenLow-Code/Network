@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, type Href } from 'expo-router';
+import {goBack} from '@/components/navigation/goBack';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/theme/AppTheme';
 import {workspaceCanvas} from '@/theme/workspaceLayout';
@@ -15,7 +16,7 @@ import type { DreamBlock } from '@/domain/dreamWorkspace';
 import type { PublishedSemence } from '@/components/dream/SemencePublishActions';
 
 export default function PublishedSemenceScreen(){
- const {id}=useLocalSearchParams<{id:string}>();
+ const {id,origin,sourceDreamId}=useLocalSearchParams<{id:string;origin?:string;sourceDreamId?:string}>();
  const theme=useAppTheme();
  const {width}=useWindowDimensions();
  const [item,setItem]=useState<PublishedSemence|null>(null);
@@ -32,6 +33,10 @@ export default function PublishedSemenceScreen(){
     .finally(()=>{if(live)setLoading(false);});
   return ()=>{live=false;};
  },[id]);
+ const fallback:Href=origin==='aspiration'&&typeof sourceDreamId==='string'&&sourceDreamId.length>0
+   ?{pathname:'/my-dream/[id]',params:{id:sourceDreamId,view:'Rêve'}}
+   :origin==='own-profile'?{pathname:'/profile',params:{section:'publications'}}
+   :item?.author.handle?{pathname:'/member/[name]',params:{name:item.author.handle}}:'/profile';
  const blocks=(item?.blocks||[]).map(b=>({...b,
    size:b.size||'small',tone:b.tone||'clear',
  })) as DreamBlock[];
@@ -41,7 +46,7 @@ export default function PublishedSemenceScreen(){
    <ScrollView keyboardShouldPersistTaps="handled"
      contentContainerStyle={{...workspaceCanvas(width),paddingTop:12,
        paddingBottom:115,gap:16}}>
-     <PageHeader title="Semence partagée" onBack={()=>router.back()}/>
+     <PageHeader title="Semence partagée" onBack={()=>goBack(fallback)}/>
      {loading?<ActivityIndicator style={{padding:50}} color={theme.muted}/>:
        !item?<View style={{padding:24,gap:11}}>
          <Text style={{fontSize:21,fontFamily:'serif',color:theme.foreground}}>

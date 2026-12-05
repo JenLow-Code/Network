@@ -42,7 +42,7 @@ export default function SemenceSharesFeed({mine=false,handle,publicOnly=false,
      {visible.map(item=><PublishedSemenceCard key={item.id} item={item}
        width={cellWidth} rounded={roundedCards}
        onPress={()=>router.push({pathname:'/semence-share/[id]',
-         params:{id:item.id}})}/>)}
+         params:{id:item.id,origin:mine?'own-profile':'member-profile'}})}/>)}
    </View>
  </View>;
 }
