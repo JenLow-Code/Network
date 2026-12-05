@@ -66,6 +66,11 @@ export async function publishSemenceSnapshot(
  });
  return response.item;
 }
+/** Lookup by source is owner-only and returns the confirmed selected blocks. */
+export async function fetchPublishedSemence(sourceLocalId:string):Promise<PublishedSemence|null>{
+ const result=await api<{items:PublishedSemence[]}>('/api/me/semence-shares?sourceLocalId='+encodeURIComponent(sourceLocalId),{auth:'required'});
+ return result.items[0]||null;
+}
 export function explainSemencePublishError(e:unknown):string{
  const code=e instanceof ApiRequestError?e.code:'';
  if(code==='not_authenticated')return 'Connecte-toi avec ton compte JenLow pour publier.';

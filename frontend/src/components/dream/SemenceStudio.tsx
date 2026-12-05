@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import {fetchPublishedSemence} from './SemencePublishActions';
 import { Alert, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { router } from 'expo-router';
+import { router,useFocusEffect } from 'expo-router';
 import {Ionicons} from '@expo/vector-icons';
 import { useAppTheme } from '@/theme/AppTheme';
 import { workspaceLayout } from '@/theme/workspaceLayout';
@@ -23,6 +24,12 @@ export default function SemenceStudio({dream,onBack,onNavigate}:{
  const [confirm,setConfirm]=useState(false);
  const [shareIds,setShareIds]=useState<string[]|null>(null);
  const [shareOpen,setShareOpen]=useState(false);
+ const [hasPublication,setHasPublication]=useState(false);
+ useFocusEffect(React.useCallback(()=>{
+  let active=true;
+  if(!shareOpen)void fetchPublishedSemence(dream.id).then(item=>{if(active)setHasPublication(!!item);}).catch(()=>{});
+  return()=>{active=false;};
+ },[dream.id,shareOpen]));
  const [addRequestToken,setAddRequestToken]=useState(0);
  const editable=dream.phase==='Rêve';
  const ws=workspaceLayout(width);
@@ -69,7 +76,7 @@ export default function SemenceStudio({dream,onBack,onNavigate}:{
       nextStage="Germination"
       primaryLabel="Faire germer cette semence" primaryColor="#A1BA44"
       primaryTextColor="#242322" onPrimary={()=>setConfirm(true)}
-      secondaryLabel="Publier cette semence" secondaryColor={accent}
+      secondaryLabel={hasPublication?"Mettre à jour la publication":"Publier cette semence"} secondaryColor={accent}
       onSecondary={()=>{setShareIds(null);setShareOpen(true);}}
       destructiveLabel="Arracher" onDestructive={uproot}
     />

@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/theme/AppTheme';
 import { type DreamBlock, type DreamEntry } from '@/domain/dreamWorkspace';
-import { publishSemenceSnapshot, explainSemencePublishError,
+import { publishSemenceSnapshot, explainSemencePublishError, fetchPublishedSemence,
   type PublishedSemence, type Visibility } from './SemencePublishActions';
 import PublishedSemenceCard from './PublishedSemenceCard';
 import { router } from 'expo-router';
@@ -29,21 +29,39 @@ export default function SemenceShare({dream,initialIds,onClose}:{
  const [publishing,setPublishing]=useState(false);
  const [publishError,setPublishError]=useState('');
  const [published,setPublished]=useState<PublishedSemence|null>(null);
+ const [existing,setExisting]=useState<PublishedSemence|null>(null);
+ const [lookup,setLookup]=useState<'loading'|'ready'|'error'>('loading');
+ const lock=useRef(false);
+ useEffect(()=>{
+   let active=true;
+   void fetchPublishedSemence(dream.id).then(item=>{
+    if(!active)return;
+    setExisting(item);
+    if(item){
+     const prior=new Set((item.blocks||[]).map(b=>b.id));
+     setSelected(blocks.filter(b=>prior.has(b.id)||initialIds?.includes(b.id)).map(b=>b.id));
+     setVisibility(item.visibility);
+    }
+    setLookup('ready');
+   }).catch(()=>{if(active)setLookup('error');});
+   return()=>{active=false;};
+ },[dream.id]);
  const images=(picked:DreamBlock[])=>(picked.filter(b=>
    b.kind==='image'||b.kind==='gallery')
    .map(b=>b.media?.[0]||b.content).filter(Boolean)).slice(0,3);
  const preview=()=>{
-   setVisibility('public');setPublishError('');setStage('preview');
+   if(lookup!=='ready')return;
+   setPublishError('');setStage('preview');
  };
  const confirmPublish=async()=>{
-   if(publishing||!picked.length)return;
-   setPublishing(true);setPublishError('');
+   if(lock.current||lookup!=='ready'||!picked.length)return;
+   lock.current=true;setPublishing(true);setPublishError('');
    try{
      if(!await flush())throw new Error('Enregistre tes modifications avant de publier.');
      const created=await publishSemenceSnapshot(dream,picked,visibility);
      setPublished(created);setStage('success');
    }catch(e){setPublishError(explainSemencePublishError(e));}
-   finally{setPublishing(false);}
+   finally{lock.current=false;setPublishing(false);}
  };
  const viewPublication=()=>{
    if(!published)return;
@@ -72,7 +90,7 @@ export default function SemenceShare({dream,initialIds,onClose}:{
        <View style={{flexDirection:'row',alignItems:'center',gap:12}}>
          <Text style={{fontSize:PAGE_TITLE_FONT_SIZE,lineHeight:PAGE_TITLE_LINE_HEIGHT,fontWeight:'700',color:theme.foreground,
            flex:1}}>{stage==='preview'?'Aperçu de la publication':
-             stage==='success'?'Semence publiée':stage==='export'?'Exporter la semence':'Publier cette semence'}</Text>
+             stage==='success'?(existing?'Publication mise à jour':'Semence publiée'):stage==='export'?'Exporter la semence':existing?'Mettre à jour la publication':'Publier cette semence'}</Text>
          <Pressable accessibilityRole="button" accessibilityLabel={stage==='export'?'Retour':'Fermer'} onPress={close} disabled={publishing}
            style={{padding:6}}>
            <Ionicons name="close" size={22} color={theme.foreground}/>
@@ -123,7 +141,7 @@ export default function SemenceShare({dream,initialIds,onClose}:{
            style={{borderRadius:11,paddingVertical:15,
              alignItems:'center',backgroundColor:'#A1BA44',opacity:publishing?.55:1}}>
            <Text style={{fontSize:13,fontWeight:'700',color:'#242322'}}>
-             {publishing?'Publication en cours…':'Confirmer la publication'}
+             {publishing?'Publication en cours…':existing?'Confirmer la mise à jour':'Confirmer la publication'}
            </Text>
          </Pressable>
          <Pressable accessibilityRole="button" disabled={publishing}
@@ -147,31 +165,32 @@ export default function SemenceShare({dream,initialIds,onClose}:{
              {picked.length} inspiration{picked.length===1?'':'s'} sélectionnée{picked.length===1?'':'s'}
            </Text>
            <Pressable accessibilityRole="button"
-             onPress={()=>setAll(picked.length!==blocks.length)} style={{padding:7}}>
+             disabled={lookup==='loading'} onPress={()=>setAll(picked.length!==blocks.length)} style={{padding:7}}>
              <Text style={{fontSize:12,fontWeight:'700',color:BROWN}}>
                {picked.length===blocks.length?'Tout désélectionner':'Tout sélectionner'}
              </Text>
            </Pressable>
          </View>
+         {lookup==='error'?<Text accessibilityRole="alert" style={{fontSize:12,color:theme.muted}}>Impossible de vérifier la publication existante. Ferme cette fenêtre et réessaie.</Text>:null}
          {!blocks.length?<Text style={{color:theme.muted,fontSize:13}}>
            Ajoute d’abord une inspiration pour la partager.
-         </Text>:<SemenceShareGrid blocks={blocks} selected={selected} onToggle={toggle}/>}
+         </Text>:<SemenceShareGrid blocks={blocks} selected={selected} onToggle={lookup!=='loading'?toggle:undefined}/>}
          <View style={{borderTopWidth:1,borderColor:theme.border,paddingTop:16,gap:11}}>
-           <Pressable accessibilityRole="button" disabled={!picked.length}
+           <Pressable accessibilityRole="button" disabled={!picked.length||lookup!=='ready'}
              accessibilityLabel="Prévisualiser la publication sur mon profil"
              onPress={preview}
              style={{minHeight:51,backgroundColor:'#A1BA44',
                borderRadius:11,justifyContent:'center',alignItems:'center',
-               padding:12,opacity:picked.length?1:.45}}>
+               padding:12,opacity:picked.length&&lookup==='ready'?1:.45}}>
              <Text style={{fontSize:13,fontWeight:'700',color:'#242322'}}>
-               Publier sur mon profil
+               {existing?'Mettre à jour la publication':'Publier sur mon profil'}
              </Text>
            </Pressable>
-           <Pressable accessibilityRole="button" disabled={!picked.length}
+           <Pressable accessibilityRole="button" disabled={!picked.length||lookup==='loading'}
              onPress={()=>{setNotice('');setStage('export');}}
              style={{minHeight:51,borderWidth:1,borderColor:BROWN,
                borderRadius:11,justifyContent:'center',alignItems:'center',
-               padding:12,opacity:picked.length?1:.45}}>
+               padding:12,opacity:picked.length&&lookup!=='loading'?1:.45}}>
              <Text style={{fontSize:13,fontWeight:'700',color:BROWN}}>
                Exporter la semence
              </Text>

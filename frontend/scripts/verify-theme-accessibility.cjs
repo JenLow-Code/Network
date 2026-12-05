@@ -122,7 +122,7 @@ assert.ok(semence.indexOf('{!ws.desktop?footer:null}') < semence.indexOf('</Scro
   semence.indexOf('</ScrollView>') < semence.indexOf('{ws.desktop?footer:null}') &&
   semence.includes('<DreamMilestoneActions anchored={ws.desktop} equalUtilityButtons secondaryFirst') &&
   semence.includes('primaryLabel="Faire germer cette semence"') &&
-  semence.includes('secondaryLabel="Publier cette semence"') &&
+  semence.includes('secondaryLabel={hasPublication?"Mettre à jour la publication":"Publier cette semence"}') &&
   semence.includes('destructiveLabel="Arracher"'),
   'Semence actions must anchor only on desktop, scroll below inspirations on touch layouts, and keep equal utility widths');
 assert.ok(navTree.includes("phase==='Rêve'?[") &&

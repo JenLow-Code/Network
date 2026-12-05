@@ -80,10 +80,10 @@ const share=read('src/components/dream/SemenceShare.tsx');
 const shareGrid=read('src/components/dream/SemenceShareGrid.tsx');
 const exportChoices=read('src/components/dream/SemenceExportChoices.tsx');
 assert.ok(shareGrid.includes('ws.desktop?3:ws.tablet?2:1')&&shareGrid.includes('accessibilityState={{checked}}'));
-assert.ok(share.includes('<SemenceShareGrid blocks={blocks} selected={selected} onToggle={toggle}/>')&&share.includes('<SemenceShareGrid blocks={picked}/>'));
+assert.ok(share.includes("<SemenceShareGrid blocks={blocks} selected={selected} onToggle={lookup!=='loading'?toggle:undefined}/>")&&share.includes('<SemenceShareGrid blocks={picked}/>'));
 assert.ok(share.includes("setStage('export')")&&share.includes("stage==='export'?<SemenceExportChoices"));
 assert.ok(share.includes("if(stage==='export'){setStage('select');setNotice('');}")&&share.includes("maxWidth:420"));
-assert.ok(share.includes("disabled={!picked.length}"));
+assert.ok(share.includes("disabled={!picked.length||lookup!=='ready'}")&&share.includes("disabled={!picked.length||lookup==='loading'}"));
 
 for(const format of ['PDF','Word (.doc)','HTML'])assert.ok(exportChoices.includes(format));
 for(const removed of ['Comment la partager ?','Partager à l’extérieur','Prévisualisation et confirmation avant la publication.'])assert.ok(!share.includes(removed));
@@ -94,4 +94,7 @@ assert.ok(sharedPage.includes("pathname:'/my-dream/[id]',params:{id:sourceDreamI
 assert.ok(sharedPage.includes("pathname:'/profile',params:{section:'publications'}"));
 assert.ok(share.includes("origin:'aspiration',sourceDreamId:dream.id"));
 assert.ok(read('src/components/dream/SemenceSharesFeed.tsx').includes("origin:mine?'own-profile':'member-profile'"));
+assert.ok(share.includes('fetchPublishedSemence(dream.id)')&&share.includes('lock.current=true')&&share.includes('Mettre à jour la publication'));
+const semenceCard=read('src/components/dream/PublishedSemenceCard.tsx');
+assert.ok(semenceCard.includes("justifyContent:'flex-end'")&&semenceCard.includes('borderRadius:0')&&semenceCard.includes('images.slice(0,2)')&&semenceCard.includes('aspectRatio:2'));
 console.log('PASS Semence: left-first layout, persistent lanes, all four sizes, reorder, canonical publication types and confirmed saving.');

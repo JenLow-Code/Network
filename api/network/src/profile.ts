@@ -388,11 +388,15 @@ function projectPublication(r:PubRecord,viewer:string){
  if(r.kind==='music')return {...common,...(r.original_id?{author:{id:r.original_owner,handle:r.original_handle,displayName:r.original_name,avatarUrl:r.original_image,church:r.original_show_church?r.original_church:null,isDemo:false},repostedBy:publicAuthor(r),originalPublicationId:r.original_id}:{}),description:b.description,biblePassage:b.biblePassage,songAuthor:b.songAuthor,sourceUrl:b.sourceUrl,rights:b.rights,credits:b.credits,requestedTalents:b.requestedTalents??[],cover:null,playback:{url:r.audio_object_key||r.original_audio_key?'https://api-network.jenlow.net/api/publications/'+(r.original_id||r.id)+'/audio':null,appAsset:null}};
  return {...common,dreamId:b.dreamId,phase:b.phase,summary:b.summary,cover:b.cover,needs:b.needs??[],motivation:b.motivation,goalDate:b.goalDate,startedAt:b.startedAt,growingAt:b.growingAt,completedAt:b.completedAt,result:b.result,journalPreview:b.journalPreview};
 }
+// The source is the persisted aspiration, not a random publication attempt.
+const semenceSource=(alias:string)=>"substr("+alias+".source_key,1,instr("+alias+".source_key,':')-1)";
+const semenceOrder=(alias:string)=>"CASE WHEN "+alias+".source_key="+semenceSource(alias)+"||':published' THEN 0 ELSE 1 END,"+alias+".created_at DESC,"+alias+".id DESC";
+const canonicalSemence=" AND (s.kind<>'semence' OR s.id=(SELECT c.id FROM net_publications c WHERE c.owner_profile_id=s.owner_profile_id AND c.kind='semence' AND "+semenceSource('c')+"="+semenceSource('s')+" ORDER BY "+semenceOrder('c')+" LIMIT 1))";
 function projectSemence(r:PubRecord,full:boolean){
  const b=pubPayload(r);
  return {id:r.id,title:r.title,summary:b.summary,visibility:r.visibility,coverUrl:b.coverUrl||null,createdAt:r.created_at.replace(' ','T')+'Z',author:publicAuthor(r),previewImages:b.previewImages??[],...(full?{blocks:b.blocks}: {})};
 }
-export const findPublication=(db:ProfileDatabase,viewer:string,id:string)=>db.prepare(pubSelect+pubJoin+pubAccess+" AND s.id=?").bind(viewer,viewer,viewer,id).first<PubRecord>();
+export const findPublication=(db:ProfileDatabase,viewer:string,id:string)=>db.prepare(pubSelect+pubJoin+pubAccess+canonicalSemence+" AND s.id=?").bind(viewer,viewer,viewer,id).first<PubRecord>();
 const ownerTalentFrom=" FROM net_profile_talents t JOIN net_identity_profiles n ON n.id=t.profile_id "+peerJoin+" WHERE "+activeNetwork+" AND t.visibility IN ('public','members')";
 async function findTalentPublication(db:ProfileDatabase,viewer:string,id:string,ownerOnly=false){
  if(!id.startsWith('talent-'))return null;
@@ -643,14 +647,29 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
     return sharedBlock(block,isMediaRef(block.content));
    });
    const title=str(dream.title,200,1),summary=str(dream.summary??'',4000),coverUrl=safeImage(b.coverUrl);
-   const result=await writePublication(db,viewer,'semence',b.visibility,title,{summary,coverUrl,blocks,previewImages:blocks.filter(x=>['image','gallery'].includes(String(x.kind))).map(x=>x.content).filter(Boolean).slice(0,3)},source+':'+crypto.randomUUID(),summary);
-   return Response.json({item:projectSemence(result.row,true)},{status:201});
+   const payload={summary,coverUrl,blocks,previewImages:blocks.filter(x=>['image','gallery'].includes(String(x.kind))).map(x=>x.content).filter(Boolean).slice(0,3)};
+   const data=JSON.stringify(payload);if(new TextEncoder().encode(data).length>850000)throw error(413,'snapshot_too_large');
+   const key=source+':published';
+   const existing=await db.prepare("SELECT c.id FROM net_publications c WHERE c.owner_profile_id=? AND c.kind='semence' AND "+semenceSource('c')+"=? ORDER BY "+semenceOrder('c')+" LIMIT 1").bind(viewer,source).first<{id:string}>();
+   // SELECT and UPSERT are one SQLite write. Concurrent confirmations choose the
+   // same row; an existing legacy identifier and creation date are preserved.
+   const result=await db.prepare("INSERT INTO net_publications(id,owner_profile_id,kind,visibility,title,payload,source_key,search_text) SELECT COALESCE((SELECT c.id FROM net_publications c WHERE c.owner_profile_id=? AND c.kind='semence' AND "+semenceSource('c')+"=? ORDER BY "+semenceOrder('c')+" LIMIT 1),?),?,'semence',?,?,?,?,? WHERE 1 ON CONFLICT(id) DO UPDATE SET visibility=excluded.visibility,title=excluded.title,payload=excluded.payload,source_key=excluded.source_key,search_text=excluded.search_text").bind(viewer,source,'semence-'+crypto.randomUUID(),viewer,b.visibility,title,data,key,summary).run();
+   if(!result.success)throw error(503,'publication_unavailable');
+   const row=await db.prepare(pubSelect+pubJoin+" AND s.owner_profile_id=? AND s.kind='semence' AND s.source_key=?").bind(viewer,key).first<PubRecord>();
+   if(!row)throw error(503,'publication_unavailable');
+   return Response.json({item:projectSemence(row,true)},{status:existing?200:201});
   }
   if(path==='/api/me/semence-shares'||/^\/api\/users\/[^/]+\/semence-shares$/.test(path)){
    if(method!=='GET')throw error(405,'method_not_allowed');
    const mine=path==='/api/me/semence-shares';
    const handle=mine?own.handle:decodeURIComponent(path.split('/')[3]);
-   const rows=await db.prepare(pubSelect+pubJoin+pubAccess+" AND s.kind='semence' AND s.visibility<>'private' AND n.handle=? COLLATE NOCASE ORDER BY s.created_at DESC LIMIT 50").bind(viewer,viewer,viewer,handle).all<PubRecord>();
+   const source=url.searchParams.get('sourceLocalId');
+   if(source!==null){
+    if(!mine||!aspirationIdPattern.test(source))throw error(400,'invalid_aspiration');
+    const row=await db.prepare(pubSelect+pubJoin+canonicalSemence+" AND s.kind='semence' AND s.owner_profile_id=? AND "+semenceSource('s')+"=?").bind(viewer,source).first<PubRecord>();
+    return Response.json({items:row?[projectSemence(row,true)]:[]});
+   }
+   const rows=await db.prepare(pubSelect+pubJoin+pubAccess+canonicalSemence+" AND s.kind='semence' AND s.visibility<>'private' AND n.handle=? COLLATE NOCASE ORDER BY s.created_at DESC LIMIT 50").bind(viewer,viewer,viewer,handle).all<PubRecord>();
    return Response.json({items:rows.results.map(r=>projectSemence(r,false))});
   }
   const semence=/^\/api\/semence-shares\/([^/]+)$/.exec(path);
@@ -785,7 +804,10 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
   if(deletion){
    if(method!=='DELETE')throw error(405,'method_not_allowed');
    const r=await findPublication(db,viewer,deletion[1]);if(!r||r.owner_profile_id!==viewer||r.kind==='dream')throw error(404,'publication_not_found');
-   const result=await db.prepare("DELETE FROM net_publications WHERE (id=? AND owner_profile_id=?) OR (kind='music' AND source_key=?)").bind(r.id,viewer,'repost:'+r.id).run();
+   // Explicitly deleting the current Semence must not resurrect old snapshots.
+   const result=r.kind==='semence'&&r.source_key
+    ?await db.prepare("DELETE FROM net_publications WHERE owner_profile_id=? AND kind='semence' AND "+semenceSource('net_publications')+"=?").bind(viewer,r.source_key.split(':')[0]).run()
+    :await db.prepare("DELETE FROM net_publications WHERE (id=? AND owner_profile_id=?) OR (kind='music' AND source_key=?)").bind(r.id,viewer,'repost:'+r.id).run();
    if(!result.success||!result.meta?.changes)throw error(404,'publication_not_found');
    if(r.audio_object_key)await bucket?.delete(r.audio_object_key).catch(()=>{});
    return Response.json({deleted:true});
