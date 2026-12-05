@@ -36,6 +36,7 @@ jobs:
           cp api/network/src/musicUploads.ts .core/middleware/test/fixtures/musicUploads.ts
           cp api/network/src/semenceMedia.ts .core/middleware/test/fixtures/semenceMedia.ts
           cp api/network/src/musicProposals.ts .core/middleware/test/fixtures/musicProposals.ts
+          cp api/network/src/musicTransfers.ts .core/middleware/test/fixtures/musicTransfers.ts
           cp api/network/src/musicAlbums.ts api/network/src/musicWorkspaceMessages.ts .core/middleware/test/fixtures/
       - uses: actions/setup-node@v4
         with:

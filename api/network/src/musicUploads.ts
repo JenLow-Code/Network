@@ -23,7 +23,7 @@ export async function readMusicBytes(request:Request,maxBytes=musicAssetLimit){
 
 const extensionMime:Record<string,string>={wav:'audio/wav',mp3:'audio/mpeg',m4a:'audio/mp4',ogg:'audio/ogg',webm:'audio/webm',aac:'audio/aac'};
 export const uploadRights='Le membre confirme disposer des droits de publication et avoir respecté les crédits requis.';
-function matchesAudio(bytes:Uint8Array,mime:string){
+export function matchesAudio(bytes:Uint8Array,mime:string){
  const at=(index:number,text:string)=>text.split('').every((c,i)=>bytes[index+i]===c.charCodeAt(0));
  switch(mime){
   case 'audio/wav':return (at(0,'RIFF')||at(0,'RF64')||at(0,'RIFX'))&&at(8,'WAVE');

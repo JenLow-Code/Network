@@ -5,7 +5,7 @@ import {readMusicBytes,validateMusicPassage,publishableAudioTypes} from './music
 type Security={fetch(request:Request):Promise<Response>};
 export type {MediaBucket as MusicBucket} from './semenceMedia';
 import type {MediaBucket as MusicBucket} from './semenceMedia';
-const workspaceQuota=128*1024*1024;
+import {workspaceQuota,expireMusicTransfers} from './musicTransfers';
 const assetPattern=/^r2:(music-[a-z0-9-]{1,80}):([a-f0-9-]{36})$/;
 const mediaTypes=new Set([...publishableAudioTypes,'audio/midi','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/msword','text/plain','application/xml','image/png','image/jpeg','image/webp']);
 type Asset={id:string;uploader_id:string|null;byte_size:number;mime_type:string;state:string};
@@ -173,7 +173,9 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
     }
     if(method!=='POST'||segments.length!==5)return fail(405,'method_not_allowed');
     if(!canEdit(row.role))return fail(403,'music_edit_forbidden');
-    await db.prepare("DELETE FROM net_music_assets WHERE workspace_id=? AND attached=0 AND created_at<datetime('now','-24 hours')").bind(id).run();
+    const transfers=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='net_music_transfers'").bind().first();
+    if(transfers)await expireMusicTransfers(db,bucket,viewer);
+    await db.prepare("DELETE FROM net_music_assets WHERE workspace_id=? AND attached=0 AND created_at<datetime('now','-24 hours')"+(transfers?" AND NOT EXISTS(SELECT 1 FROM net_music_transfers t WHERE t.id=net_music_assets.id AND t.state<>'consumed')":"")).bind(id).run();
     await drainAssetCleanup(db,bucket);
     const mime=(request.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
     if(!mediaTypes.has(mime))return fail(415,'music_media_type_unsupported');
