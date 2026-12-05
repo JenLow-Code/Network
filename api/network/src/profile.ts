@@ -1,3 +1,4 @@
+import {readyMusicTransfer,maxMusicFileBytes} from './musicTransfers';
 import {mediaRoute,mediaRef,mediaKey,isMediaRef,isMediaKind,mediaKindForMime,hasMedia,mediaBlocks,validateMediaChanges,validateUpload,readStoredMedia,type MediaBucket} from './semenceMedia';
 import {readFinishedMusic,uploadRights,publishableAudioTypes,validateMusicPassage} from './musicUploads';
 /** Network-owned profile presentation. Shared identity is verified by Core first. */
@@ -558,11 +559,22 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
      return Response.json({item:projectPublication(result.row,viewer)},{status:result.created?201:200});
     }catch(e){await bucket.delete(key).catch(()=>{});throw e;}
    }
-   const b=obj(await readJson(request,24000));keys(b,['title','creator','source','rights','credits','workspaceId','assetId','rightsConfirmed','biblePassage']);
+   const b=obj(await readJson(request,24000));keys(b,['title','creator','source','rights','credits','workspaceId','assetId','rightsConfirmed','biblePassage','transferId']);
    const title=str(b.title,200,1),creator=str(b.creator,200,1);
    const rights=b.rightsConfirmed===true?uploadRights:str(b.rights,2000,3),credits=str(b.credits??'',2000);
    const biblePassage=validateMusicPassage(b.biblePassage);
    let sourceUrl:string|null=null,sourceKey:string|null=null,audio:{key:string;mime:string}|undefined,requestedTalents:string[]=[],description='';
+   if(b.transferId!==undefined){
+    if(!bucket)throw error(503,'music_media_unavailable');
+    if(b.workspaceId||b.assetId||b.rightsConfirmed!==true||typeof b.transferId!=='string'||!new RegExp('^'+uuid+'$').test(b.transferId))throw error(400,'invalid_music_transfer');
+    const key='transfer:'+b.transferId;
+    const old=await db.prepare(pubSelect+pubJoin+" AND s.owner_profile_id=? AND s.kind='music' AND s.source_key=?").bind(viewer,key).first<PubRecord>();
+    if(old)return Response.json({item:projectPublication(old,viewer)});
+    const transfer=await readyMusicTransfer(db,viewer,b.transferId,'publication');
+    const sourceUrl=b.source?safeLink(b.source):null;
+    const result=await writePublication(db,viewer,'music','public',title,{songAuthor:creator,sourceUrl,rights,credits,biblePassage,description:'',requestedTalents:[]},key,title+' '+creator,{key:transfer.object_key,mime:transfer.mime_type});
+    return Response.json({item:projectPublication(result.row,viewer)},{status:result.created?201:200});
+   }
    if(b.workspaceId||b.assetId){
     if(!bucket)throw error(503,'music_media_unavailable');
     const workspace=str(b.workspaceId,100,1),asset=str(b.assetId,100,1);
@@ -573,13 +585,13 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
     const file=Array.isArray(document.files)?document.files.map(obj).find(f=>f.localFileId===reference&&['audio','track'].includes(String(f.kind))):null;
     if(!file)throw error(404,'music_asset_not_found');
     const a=await db.prepare("SELECT mime_type,byte_size FROM net_music_assets WHERE id=? AND workspace_id=? AND state='ready' AND attached=1").bind(asset,workspace).first<{mime_type:string;byte_size:number}>();
-    if(!a||!(publishableAudioTypes as readonly string[]).includes(a.mime_type)||a.byte_size>16777216)throw error(422,'music_asset_not_playable');
+    if(!a||!(publishableAudioTypes as readonly string[]).includes(a.mime_type)||a.byte_size>maxMusicFileBytes)throw error(422,'music_asset_not_playable');
     sourceKey=workspace+':'+asset;
     const old=await db.prepare(pubSelect+pubJoin+" AND s.owner_profile_id=? AND s.kind='music' AND s.source_key=?").bind(viewer,sourceKey).first<PubRecord>();
     if(old)return Response.json({item:projectPublication(old,viewer)});
     const stored=await bucket.get(workspace+'/'+asset);if(!stored||stored.size!==a.byte_size)throw error(404,'music_asset_not_found');
     const key='publication-audio/'+crypto.randomUUID();
-    await bucket.put(key,await new Response(stored.body).arrayBuffer(),{httpMetadata:{contentType:a.mime_type}});audio={key,mime:a.mime_type};
+    await bucket.put(key,stored.body,{httpMetadata:{contentType:a.mime_type}});audio={key,mime:a.mime_type};
     description=typeof document.description==='string'?str(document.description,4000):'';
     if(Array.isArray(document.needs))requestedTalents=document.needs.slice(0,30).map(obj).map(n=>n.audience==='public'&&typeof n.label==='string'?str(n.label,100):'').filter(Boolean);
    }else{sourceUrl=safeLink(b.source);sourceKey='external:'+sourceUrl;}
