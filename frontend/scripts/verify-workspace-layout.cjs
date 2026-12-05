@@ -359,7 +359,7 @@ const aspirationBranding=[
   ['src/i18n/locale.tsx', "dreamsNav: 'Aspirations'"],
   ['src/i18n/uiCopy.ts', "'Créer une aspiration'"],
   ['src/components/detail/PublicationPrimaryAction.tsx','Créer une aspiration inspirée'],
-  ['src/components/dream/PublicationSearchPicker.tsx', '<PublicationTile item={item}'],
+  ['src/components/dream/PublicationSearchPicker.tsx', '<PublicationGallery'],
   ['src/components/publication/DreamPhaseCard.tsx', 'PHASE_LABELS[item.phase].toUpperCase()'],
   ['src/domain/publication.ts', "'Rêve' | 'Initiation' | 'Croissance' | 'Témoignage'"],
 ];
@@ -697,7 +697,9 @@ shortcutAssert.ok(aspirationField.includes("theme.dark?'#FF98AD':'#B24753'")&&as
 // Semence media stays original-sized; the modal uses the standard title typography.
 const semenceEditor=read('src/components/dream/SemenceInspirations.tsx');
 shortcutAssert.ok(!semenceEditor.includes('pickFlowerMedia('));
-shortcutAssert.ok(semenceEditor.includes('saveMediaBlock(dream.id,saved,pendingMedia)'));
+shortcutAssert.ok(semenceEditor.includes('saveMediaBlock(dream.id,block,file)'));
+shortcutAssert.ok(semenceEditor.includes('void uploadMedia(block,file)'));
+shortcutAssert.ok(semenceEditor.includes('await uploadMedia(saved,pendingMedia)'));
 shortcutAssert.ok(semenceEditor.includes("fontSize:PAGE_TITLE_FONT_SIZE,lineHeight:PAGE_TITLE_LINE_HEIGHT,fontWeight:'700'"));
 const semenceMediaSource=read('src/domain/semenceMedia.ts');
 shortcutAssert.ok(semenceMediaSource.includes('body:file,contentType:mime'));
