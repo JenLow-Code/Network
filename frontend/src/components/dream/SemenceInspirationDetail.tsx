@@ -27,7 +27,7 @@ const kindName=(b:DreamBlock):string=>
 
 export default function SemenceInspirationDetail({block,initialMenu,editable,onClose,onEdit,onDelete,onShare,onResize,shareId}:{
  block:DreamBlock;initialMenu:boolean;editable:boolean;shareId?:string;
- onClose:()=>void;onEdit:()=>void;onDelete:()=>void;onShare:()=>void;
+ onClose:()=>void;onEdit:()=>void;onDelete:()=>void;onShare?:()=>void;
  onResize?:(size:TileSize)=>void;
 }){
  const theme=useAppTheme();
@@ -74,17 +74,17 @@ export default function SemenceInspirationDetail({block,initialMenu,editable,onC
            color:theme.foreground,flex:1}}>
            {block.kind==='quote'?'Citation':block.title||kindName(block)}
          </Text>
-         <Pressable accessibilityRole="button" accessibilityLabel="Options de cette inspiration"
+         {editable||onShare?<Pressable accessibilityRole="button" accessibilityLabel="Options de cette inspiration"
            accessibilityState={{expanded:menuOpen}}
            onPress={()=>setMenuOpen(v=>!v)} style={{padding:8}}>
            <Ionicons name="ellipsis-horizontal" size={20} color={theme.muted}/>
-         </Pressable>
+         </Pressable>:null}
          <Pressable accessibilityRole="button" accessibilityLabel="Fermer"
            onPress={onClose} style={{padding:8}}>
            <Ionicons name="close" size={20} color={theme.foreground}/>
          </Pressable>
        </View>
-       {menuOpen?<View style={{borderRadius:11,backgroundColor:theme.surface,
+       {menuOpen&&(editable||onShare)?<View style={{borderRadius:11,backgroundColor:theme.surface,
          borderWidth:1,borderColor:theme.border,paddingVertical:4}}>
          {editable?<Pressable accessibilityRole="button"
            onPress={onEdit}
@@ -92,11 +92,11 @@ export default function SemenceInspirationDetail({block,initialMenu,editable,onC
            <Ionicons name="pencil-outline" size={19} color={theme.foreground}/>
            <Text style={{fontSize:14,color:theme.foreground}}>Modifier</Text>
          </Pressable>:null}
-         <Pressable accessibilityRole="button" onPress={onShare}
+         {onShare?<Pressable accessibilityRole="button" onPress={onShare}
            style={{flexDirection:'row',alignItems:'center',gap:12,padding:13}}>
            <Ionicons name="share-outline" size={19} color={theme.foreground}/>
            <Text style={{fontSize:14,color:theme.foreground}}>Partager</Text>
-         </Pressable>
+         </Pressable>:null}
          {editable&&onResize?<View style={{gap:6}}>
            <Pressable accessibilityRole="button" onPress={()=>setSizeOpen(!sizeOpen)}
              style={{flexDirection:'row',alignItems:'center',gap:12,padding:13}}>

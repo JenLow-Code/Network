@@ -28,7 +28,7 @@ export default function SemenceStudio({dream,onBack,onNavigate}:{
  const uproot=()=>{
    const run=()=>{void remove(dream.id).then(()=>router.replace('/my-space')).catch(()=>{});};
    const title='Arracher cette semence ?';
-   const description='Cette action supprimera définitivement cette semence et son contenu sur cet appareil.';
+   const description='Cette action supprimera définitivement cette semence et son contenu de ton espace JenLow.';
    if(Platform.OS==='web'&&typeof window!=='undefined'){
      if(window.confirm(title+'\n'+description))run();
    }else Alert.alert(title,description,[
@@ -37,7 +37,7 @@ export default function SemenceStudio({dream,onBack,onNavigate}:{
    ]);
  };
  const footer = editable?<View style={{width:'100%',maxWidth:ws.maxWidth,
-    alignSelf:'center',paddingLeft:ws.desktop?ws.contentGutter:0,paddingRight:ws.desktop?ws.gutter:0,
+    alignSelf:'center',paddingLeft:ws.contentGutter,paddingRight:ws.gutter,
     paddingTop:10,paddingBottom:ws.desktop?17:10,
     backgroundColor:theme.background}}>
     {confirm?<View style={{backgroundColor:theme.surface,padding:16,marginTop:12,
@@ -63,7 +63,7 @@ export default function SemenceStudio({dream,onBack,onNavigate}:{
          <Text style={{color:theme.muted,textAlign:'center'}}>Pas encore</Text>
        </Pressable>
      </View>:null}
-    <DreamMilestoneActions anchored={ws.desktop} equalUtilityButtons secondaryFirst
+    <DreamMilestoneActions anchored equalUtilityButtons secondaryFirst
       nextStage="Germination"
       primaryLabel="Faire germer cette semence" primaryColor="#A1BA44"
       primaryTextColor="#242322" onPrimary={()=>setConfirm(true)}
@@ -92,9 +92,8 @@ export default function SemenceStudio({dream,onBack,onNavigate}:{
    {shareOpen?<SemenceShare key={(shareIds||[]).join('-')||'all'}
      dream={dream} initialIds={shareIds}
      onClose={()=>{setShareOpen(false);setShareIds(null);}}/>:null}
-   {!ws.desktop?footer:null}
   </ScrollView>
-  {ws.desktop?footer:null}
+  {footer}
 
 
  </View>;

@@ -17,6 +17,7 @@ import { documentKind, documentLabel } from './SemenceDocumentPreview';
 import { linkHost } from './SemenceLinkPreview';
 import { layoutInspirations, isTallTile, isWideTile, reorderInspiration, tileSizeOf, type TileSize } from '@/domain/inspirationLayout';
 import RichInspirationNote from './RichInspirationNote';
+import DreamSaveError from './DreamSaveError';
 import BiblePassagePicker from '@/components/bible/BiblePassagePicker';
 import { bibleReference } from '@/domain/bibleLibrary';
 import { publicationPath } from '@/components/publication/PublicationGallery';
@@ -27,18 +28,18 @@ const isRemote=(url:string)=>/^https?:\/\/[^ ]+/i.test(url.trim());
 const hasImage=(block:DreamBlock)=>['image','gallery'].includes(block.kind) &&
   /^(https?:|data:image\/|file:|blob:)/i.test((block.media?.[0]||block.content).trim());
 const palette='#B88962';
-type Option={kind:DreamBlockKind;label:string;sub:string;icon:keyof typeof Ionicons.glyphMap};
+type Option={kind:DreamBlockKind;label:string;icon:keyof typeof Ionicons.glyphMap};
 const options:Option[]=[
-  {kind:'image',label:'Photo',sub:'Une image qui t’inspire',icon:'image-outline'},
-  {kind:'quote',label:'Citation',sub:'Une phrase, une parole',icon:'chatbubble-ellipses-outline'},
-  {kind:'poem',label:'Poème / texte court',sub:'Un poème ou un texte original à lire ici',icon:'book-outline'},
-  {kind:'note',label:'Note',sub:'Une note avec listes, cases à cocher et sections',icon:'create-outline'},
-  {kind:'bible-verse',label:'Verset biblique',sub:'Référence et passage',icon:'book-outline'},
-  {kind:'publication-ref',label:'Publication',sub:'Une publication partagée sur JenLow',icon:'albums-outline'},
-  {kind:'profile-ref',label:'Profil',sub:'Une personne JenLow qui t’inspire',icon:'person-outline'},
-  {kind:'document',label:'Document',sub:'PDF, texte, fichier de référence',icon:'document-attach-outline'},
-  {kind:'link',label:'Lien',sub:'Article ou site inspirant',icon:'link-outline'},
-  {kind:'video',label:'Vidéo / audio',sub:'Une référence à écouter ou regarder',icon:'play-circle-outline'},
+  {kind:'image',label:'Photo',icon:'image-outline'},
+  {kind:'quote',label:'Citation',icon:'chatbubble-ellipses-outline'},
+  {kind:'poem',label:'Poème / texte court',icon:'book-outline'},
+  {kind:'note',label:'Note',icon:'create-outline'},
+  {kind:'bible-verse',label:'Verset biblique',icon:'book-outline'},
+  {kind:'publication-ref',label:'Publication',icon:'albums-outline'},
+  {kind:'profile-ref',label:'Profil',icon:'person-outline'},
+  {kind:'document',label:'Document',icon:'document-attach-outline'},
+  {kind:'link',label:'Lien',icon:'link-outline'},
+  {kind:'video',label:'Vidéo / audio',icon:'play-circle-outline'},
 ];
 function typeLabel(kind:DreamBlockKind) {
   return options.find(item=>item.kind===kind)?.label||(
@@ -281,7 +282,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
 }) {
   const theme=useAppTheme();
   const {width}=useWindowDimensions();
-  const {patch,saveMediaBlock,flush,storageError}=useDreams();
+  const {patch,saveMediaBlock,flush}=useDreams();
   const blocks=(dream.blocks||[]).filter(b=>b.kind!=='todo');
   const [choosing,setChoosing]=useState(false);
   const [draft,setDraft]=useState<DreamBlock|null>(null);
@@ -463,12 +464,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
         borderRadius:11,backgroundColor:theme.background}}/>;
 
   return <View style={{paddingBottom:12,gap:12}}>
-    {!!storageError&&editable?<View style={{gap:6}}>
-      <Text accessibilityRole="alert" style={{fontSize:12,color:'#BD3858'}}>{storageError}</Text>
-      <Pressable accessibilityRole="button" onPress={()=>void flush()}>
-        <Text style={{color:theme.accent,fontWeight:'700',fontSize:13}}>Réessayer l’enregistrement</Text>
-      </Pressable>
-    </View>:null}
+    {editable?<DreamSaveError/>:null}
     {showAddControl&&blocks.length>0?<View style={{flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:8}}>
       {editable&&showAddControl?<Pressable accessibilityRole="button" accessibilityLabel="Ajouter une inspiration"
         onPress={()=>{setChoosing(true);setMessage('');}}
@@ -496,9 +492,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
     </View>:<View style={{minHeight:142,alignItems:'center',justifyContent:'center',
       gap:12,paddingHorizontal:20}}>
       <Ionicons name="images-outline" size={26} color={theme.muted}/>
-      <Text style={{fontSize:13,lineHeight:21,textAlign:'center',color:theme.muted}}>
-        {editable?'Une image, un verset, une citation…':'Aucune inspiration conservée.'}
-      </Text>
+      {!editable?<Text style={{fontSize:13,lineHeight:21,textAlign:'center',color:theme.muted}}>Aucune inspiration conservée.</Text>:null}
       {editable?<Pressable accessibilityRole="link"
         accessibilityLabel="Ajouter une inspiration"
         onPress={()=>{setChoosing(true);setMessage('');}}
@@ -529,8 +523,8 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
             {text:'Supprimer',style:'destructive',onPress:doDelete},
           ]);
       }}
-      onShare={()=>{const id=selectedBlock.id;setSelectedBlock(null);
-        onShareInspiration?.(id);}}
+      onShare={editable&&onShareInspiration?()=>{const id=selectedBlock.id;setSelectedBlock(null);
+        onShareInspiration(id);}:undefined}
       onResize={size=>{
         const updated={...selectedBlock,tileSize:size};
         patch(dream.id,{blocks:(dream.blocks||[]).map(b=>
@@ -572,7 +566,6 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
               </View>
               <View style={{flex:1,gap:3}}>
                 <Text style={{fontSize:15,fontWeight:'600',color:theme.foreground}}>{o.label}</Text>
-                <Text style={{fontSize:11,color:theme.muted}}>{o.sub}</Text>
               </View>
               <Ionicons name="chevron-forward" size={17} color={theme.muted}/>
             </Pressable>):null}
@@ -585,7 +578,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
               });setPicker(null);}}/>:null}
             {draft&&picker==='profile'?<SemenceProfilePicker
               onSelect={member=>{patchBlock({content:member.handle,
-                title:member.displayName,media:member.avatarUrl?[member.avatarUrl]:[]});
+                title:member.displayName,media:[]});
                 setPicker(null);}}
               onBack={()=>setPicker(null)}/>:null}
             {draft&&picker==='publication'?<PublicationSearchPicker

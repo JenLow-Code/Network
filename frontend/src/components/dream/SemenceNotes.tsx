@@ -3,6 +3,7 @@ import { Alert, Platform, Pressable, ScrollView, Text, TextInput, View } from 'r
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDreams } from '@/domain/dreamRepository';
+import DreamSaveError from './DreamSaveError';
 import type { DreamEntry, DreamNoteBlock } from '@/domain/dreamWorkspace';
 import { defaultNotebookColor, NOTEBOOK_COLORS, NOTEBOOK_COLOR_ORDER, dreamNotebooks, editDreamNotebook, dreamIsShared, sharedDreamNotebook, SHARED_NOTEBOOK_ID } from '@/domain/dreamNotebooks';
 
@@ -155,6 +156,7 @@ export default function SemenceNotes({dream,editable}:{dream:DreamEntry;editable
     </Text>
   </View>;
   return <View style={{gap:12,paddingBottom:13}}>
+    {canEdit?<DreamSaveError/>:null}
     {/* A single quiet notebook selector, without a large management card. */}
     <View style={{gap:4}}>
       <View style={{flexDirection:'row',alignItems:'center',gap:5,minHeight:42}}>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -7,25 +7,31 @@ import { api } from '@/lib/api/client';
 
 type Profile={handle:string;displayName:string;avatarUrl?:string|null};
 /** Entire portrait becomes the visual cover; a profile is not a publication. */
-export default function SemenceProfileCover({handle,name,avatar,height=165}:{
+export default function SemenceProfileCover({handle,height=165}:{
  handle:string;name?:string;avatar?:string;height?:number;
 }){
  const theme=useAppTheme();
  const [member,setMember]=useState<Profile|null>(null);
+ const [failed,setFailed]=useState(false);
  useEffect(()=>{
    const clean=handle.replace(/^@/,'').trim();
-   if(!clean||!/^[a-zA-Z0-9_.-]+$/.test(clean))return;
+   setMember(null);setFailed(false);
+   if(!clean||!/^[a-zA-Z0-9_.-]+$/.test(clean)){setFailed(true);return;}
    let live=true;
    void api<{profile:Profile}>('/api/users/'+encodeURIComponent(clean),{auth:'optional'})
      .then(result=>{if(live)setMember(result.profile);})
-     .catch(()=>{if(live)setMember(null);});
+     .catch(()=>{if(live){setMember(null);setFailed(true);}});
    return ()=>{live=false;};
  },[handle]);
- const portrait=member?.avatarUrl||avatar||'';
- const title=member?.displayName||name||handle.replace(/^@/,'');
- const label=handle.replace(/^@/,'');
+ const current=member?.handle.toLowerCase()===handle.replace(/^@/,'').trim().toLowerCase()?member:null;
+ const portrait=current?.avatarUrl||'';
+ const title=current?.displayName||'';
+ const label=current?.handle||'';
  const hasPortrait=!!portrait;
  const fade='profile-cover-'+React.useId().replace(/[^A-Za-z0-9]/g,'');
+ if(!current)return <View style={{height,width:'100%',alignItems:'center',justifyContent:'center',backgroundColor:theme.surface,padding:12}}>
+   {failed?<Text style={{fontSize:12,color:theme.muted}}>Profil indisponible</Text>:<ActivityIndicator color={theme.muted}/>}
+ </View>;
  return <View style={{height,backgroundColor:theme.dark?'#373238':'#E8DED3',
    width:'100%',overflow:'hidden',justifyContent:'flex-end'}}>
    {hasPortrait?<Image source={{uri:portrait}}
