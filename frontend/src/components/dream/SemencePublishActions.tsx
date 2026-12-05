@@ -12,7 +12,7 @@ export type PublishedSemence={
 /** Downsample local data images *in the user's browser* before sending an explicitly selected share. */
 async function shrinkImage(uri:string):Promise<string>{
  if(!uri.startsWith('data:image/'))return uri;
- if(uri.length<90000)return uri;
+ if(uri.length<=140000)return uri;
  if(Platform.OS!=='web'||typeof document==='undefined')
    throw new Error('Image locale trop volumineuse sur cet appareil. Utilise une image plus légère.');
  const img=document.createElement('img');
@@ -42,12 +42,11 @@ async function publicBlock(b:DreamBlock):Promise<DreamBlock>{
      throw new Error('Impossible de publier une image locale non téléversée.');
    prepared.content=image;prepared.media=[image];
  }
- // Documents uploaded only on this device stay there; exported publication includes
- // their filename, never silently uploads the binary or someone's personal file.
+ // Legacy inline documents must be explicitly re-imported into protected storage.
+ // Never publish an empty attachment while reporting success.
  if((b.kind==='document'||b.kind==='pdf')&&
    (b.content.startsWith('data:')||b.content.startsWith('file:'))){
-   prepared.content='';
-   prepared.media=[];
+   throw new Error('Réimporte « '+(b.title||'document')+' » avant de le publier.');
  }
  return prepared;
 }
@@ -58,7 +57,7 @@ export async function publishSemenceSnapshot(
 ):Promise<PublishedSemence>{
  if(!picked.length)throw new Error('Choisis au moins une inspiration.');
  const blocks=await Promise.all(picked.map(publicBlock));
- const coverUrl=dream.image?await shrinkImage(dream.image).catch(()=>''):'';
+ const coverUrl=dream.image?await shrinkImage(dream.image):'';
  const response=await api<{item:PublishedSemence}>('/api/semence-shares',{
    method:'POST',auth:'required',body:{
      title:dream.title,summary:dream.summary,sourceLocalId:dream.id,

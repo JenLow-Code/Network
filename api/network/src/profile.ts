@@ -1,4 +1,4 @@
-import {mediaRoute,mediaRef,mediaKey,isMediaRef,isMediaKind,hasMedia,mediaBlocks,validateMediaChanges,validateUpload,readStoredMedia,type MediaBucket} from './semenceMedia';
+import {mediaRoute,mediaRef,mediaKey,isMediaRef,isMediaKind,mediaKindForMime,hasMedia,mediaBlocks,validateMediaChanges,validateUpload,readStoredMedia,type MediaBucket} from './semenceMedia';
 import {readFinishedMusic,uploadRights,publishableAudioTypes,validateMusicPassage} from './musicUploads';
 /** Network-owned profile presentation. Shared identity is verified by Core first. */
 type Value=string|number|null;
@@ -419,7 +419,7 @@ function sharedBlock(input:unknown,allowStoredMedia=false):JsonObject{
  if(typeof b.height==='number'&&Number.isFinite(b.height)&&b.height>=40&&b.height<=1000)out.height=b.height;
  if(b.span===1||b.span===2)out.span=b.span;
  if(kind==='note'&&Array.isArray(b.noteBlocks)){
-  out.noteBlocks=b.noteBlocks.slice(0,100).map(input=>{const n=obj(input);const type=str(n.type,20,1);if(!['text','heading','bullet','numbered','checklist','toggle','quote'].includes(type))throw error(400,'invalid_inspiration');return {id:str(n.id,120,1),type,text:str(n.text??'',8000),...(typeof n.title==='string'?{title:str(n.title,400)}:{}),bold:n.bold===true,italic:n.italic===true,checked:n.checked===true,collapsed:n.collapsed===true,color:['default','pink','blue','green','sand'].includes(String(n.color))?n.color:'default'};});
+  out.noteBlocks=b.noteBlocks.slice(0,100).map(input=>{const n=obj(input);const type=str(n.type,20,1);if(!['text','heading','bullet','numbered','checklist','toggle','quote'].includes(type))throw error(400,'invalid_inspiration');return {id:str(n.id,120,1),type,text:str(n.text??'',8000),...(typeof n.title==='string'?{title:str(n.title,400)}:{}),bold:n.bold===true,italic:n.italic===true,checked:n.checked===true,collapsed:n.collapsed===true,...(n.checkShape==='square'||n.checkShape==='circle'?{checkShape:n.checkShape}:{}),color:['default','pink','blue','green','sand'].includes(String(n.color))?n.color:'default'};});
  }
  return out;
 }
@@ -650,8 +650,8 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
    let draft:JsonObject;
    try{draft=obj(JSON.parse(raw));}catch{throw error(400,'invalid_inspiration');}
    const upload=validateUpload(request);
-   const kind=upload.mime.startsWith('video/')?'video':'audio';
-   if(!isMediaKind(draft.kind))throw error(400,'invalid_inspiration');
+   const kind=mediaKindForMime(upload.mime);
+   if(!isMediaKind(draft.kind)||(kind==='document')!==['document','pdf'].includes(String(draft.kind)))throw error(400,'invalid_inspiration');
    const block=sharedBlock({...draft,kind,content:''});
    const assetId=crypto.randomUUID(),ref=mediaRef(id,assetId),key=mediaKey(id,assetId);
    block.content=ref;block.media=[];

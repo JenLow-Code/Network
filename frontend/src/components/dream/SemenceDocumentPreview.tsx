@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/theme/AppTheme';
 import type { DreamBlock } from '@/domain/dreamWorkspace';
 import { textFromDocx } from '@/lib/docxPreview';
+import {fetchSemenceMedia,isStoredSemenceMedia,downloadSemenceFile} from '@/domain/semenceMedia';
 
 type Format='pdf'|'text'|'image'|'word'|'other';
 function detect(block:DreamBlock):Format{
@@ -19,18 +20,30 @@ export const documentKind=detect;
 export const documentLabel=(block:DreamBlock)=>(
  block.title?.trim()||'Document joint'
 );
-export function SemenceDocumentPreview({block}: {block:DreamBlock}){
+export function SemenceDocumentPreview({block,shareId}: {block:DreamBlock;shareId?:string}){
  const theme=useAppTheme();
  const [previewUrl,setPreviewUrl]=useState('');
  const [textPreview,setTextPreview]=useState('');
  const [failed,setFailed]=useState(false);
  const format=detect(block);
  const content=block.content;
+ const stored=isStoredSemenceMedia(content);
  useEffect(()=>{
   let live=true;
   let objectUrl='';
-  setTextPreview('');setFailed(false);
+  setTextPreview('');setPreviewUrl('');setFailed(false);
   if(Platform.OS!=='web')return;
+  if(stored){
+   // Only request previews for formats we can render; other files download on demand.
+   if(format==='pdf'||format==='text'||(format==='word'&&/\.docx$/i.test(block.title||''))){
+    void fetchSemenceMedia(content,shareId).then(async response=>{
+     if(format==='text'){const value=await response.text();if(live)setTextPreview(value.slice(0,24000));}
+     else if(format==='word'){const value=await textFromDocx(await response.arrayBuffer());if(live)setTextPreview(value);}
+     else {const blob=await response.blob();if(live){objectUrl=URL.createObjectURL(blob);setPreviewUrl(objectUrl);}}
+    }).catch(()=>{if(live)setFailed(true);});
+   }
+   return ()=>{live=false;if(objectUrl)URL.revokeObjectURL(objectUrl);};
+  }
   if(format==='text'&&content.startsWith('data:')){
    void fetch(content).then(response=>response.text()).then(text=>{
      if(live)setTextPreview(text.slice(0,24000));
@@ -53,8 +66,9 @@ export function SemenceDocumentPreview({block}: {block:DreamBlock}){
    setPreviewUrl('');
   }
   return ()=>{live=false;if(objectUrl)URL.revokeObjectURL(objectUrl);};
- },[block.id,content,format]);
+ },[block.id,block.title,content,format,stored,shareId]);
  const open=()=>{
+   if(stored){void downloadSemenceFile(content,documentLabel(block),shareId).catch(()=>setFailed(true));return;}
    if(Platform.OS==='web'&&typeof document!=='undefined'){
      if(content.startsWith('data:')){
        const a=document.createElement('a');a.href=content;
@@ -118,7 +132,7 @@ export function SemenceDocumentPreview({block}: {block:DreamBlock}){
        flexDirection:'row',justifyContent:'center',alignItems:'center',gap:8}}>
      <Ionicons name="open-outline" size={17} color="#A5713D"/>
      <Text style={{fontSize:13,fontWeight:'700',color:'#A5713D'}}>
-       {content.startsWith('data:')?'Télécharger le document':'Ouvrir le document'}
+       {stored||content.startsWith('data:')?'Télécharger le document':'Ouvrir le document'}
      </Text>
    </Pressable>
  </View>;

@@ -10,11 +10,13 @@ export type MediaBucket={
 const uuid='[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
 const refPattern=new RegExp('^aspiration-media:(aspiration-'+uuid+'):('+uuid+')$');
 export const mediaRoute=new RegExp('^/api/aspirations/(aspiration-'+uuid+')/media(?:/('+uuid+'))?$');
-export const mediaTypes=new Set(['audio/wav','audio/x-wav','audio/mpeg','audio/mp4','audio/ogg','audio/webm','audio/aac','audio/flac','audio/x-flac','video/mp4','video/webm','video/quicktime','video/mpeg','video/ogg','video/x-matroska','video/x-msvideo']);
+const documentTypes=new Set(["application/pdf","text/plain","text/markdown","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/rtf","application/vnd.oasis.opendocument.text","text/csv","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/vnd.ms-powerpoint","application/vnd.openxmlformats-officedocument.presentationml.presentation"]);
+export const mediaKindForMime=(mime:string)=>documentTypes.has(mime)?'document':mime.startsWith('video/')?'video':'audio';
+export const mediaTypes=new Set([...documentTypes,'audio/wav','audio/x-wav','audio/mpeg','audio/mp4','audio/ogg','audio/webm','audio/aac','audio/flac','audio/x-flac','video/mp4','video/webm','video/quicktime','video/mpeg','video/ogg','video/x-matroska','video/x-msvideo']);
 export const MAX_UPLOAD_BYTES=100_000_000; // Cloudflare Free/Pro request-body ceiling, no transcoding.
 export const mediaRef=(aspiration:string,asset:string)=>'aspiration-media:'+aspiration+':'+asset;
 export const isMediaRef=(value:unknown):value is string=>typeof value==='string'&&refPattern.test(value);
-export const isMediaKind=(value:unknown)=>['audio','music','video'].includes(String(value));
+export const isMediaKind=(value:unknown)=>['audio','music','video','document','pdf'].includes(String(value));
 export const mediaKey=(aspiration:string,asset:string)=>'aspiration-media/'+aspiration+'/'+asset;
 type Obj=Record<string,unknown>;
 export const mediaBlocks=(value:unknown):Obj[]=>Array.isArray(value)?value.filter((v):v is Obj=>!!v&&typeof v==='object'&&!Array.isArray(v)):[];

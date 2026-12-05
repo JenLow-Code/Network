@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDreams } from '@/domain/dreamRepository';
 import { pickDreamImage } from '@/lib/pickDreamImage';
-import {isStoredSemenceMedia,pickSemenceMedia,semenceMediaMime} from '@/domain/semenceMedia';
+import {isStoredSemenceMedia,pickSemenceMedia,semenceMediaMime,downloadSemenceFile} from '@/domain/semenceMedia';
 import {PAGE_TITLE_FONT_SIZE,PAGE_TITLE_LINE_HEIGHT} from '@/theme/workspaceLayout';
 import { usePublication } from '@/lib/api/hooks';
 import PublicationSearchPicker from './PublicationSearchPicker';
@@ -421,26 +421,10 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
     ]);
   };
   const pickDocument=()=>{
-    if(Platform.OS!=='web'||typeof document==='undefined'){
-      showError('L’import de fichiers natif nécessite encore le sélecteur Android/iOS. Tu peux enregistrer un lien vers le document.');
-      return;
-    }
-    const input=document.createElement('input');
-    input.type='file';
-    input.accept='.pdf,.txt,.md,.doc,.docx,.rtf,.odt,.csv,.xls,.xlsx,.ppt,.pptx';
-    input.onchange=()=>{
-      const file=input.files?.[0];
-      if(!file)return;
-      if(file.size>2_000_000){showError('Fichier trop volumineux pour le stockage local (2 Mo maximum).');return;}
-      const reader=new FileReader();
-      reader.onload=()=>{
-        if(typeof reader.result==='string')patchBlock({kind:'document',
-          title:file.name,content:reader.result,media:[reader.result]});
-      };
-      reader.onerror=()=>showError('Impossible de lire ce document.');
-      reader.readAsDataURL(file);
-    };
-    input.click();
+    pickSemenceMedia(file=>{
+      setPendingMedia(file);setMessage('');
+      patchBlock({kind:'document',title:file.name.slice(0,160),content:'',media:[]});
+    },showError,true);
   };
   const pickMedia=()=>{
     if(!draft)return;
@@ -460,6 +444,8 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
     if(!draft)return;
     if(draft.kind==='publication-ref'){
       if(currentPub.item?.id===draft.content.trim())router.push(publicationPath(currentPub.item) as any);
+    } else if(isStoredSemenceMedia(draft.content)){
+      void downloadSemenceFile(draft.content,draft.title||'document').catch(()=>showError('Impossible d’ouvrir ce fichier.'));
     } else if(isRemote(draft.content)){
       void Linking.openURL(draft.content).catch(()=>showError('Impossible d’ouvrir ce lien.'));
     }else if(draft.content.startsWith('data:')&&Platform.OS==='web'&&typeof document!=='undefined'){
@@ -733,12 +719,12 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
                     padding:14,flexDirection:'row',alignItems:'center',gap:11}}>
                   <Ionicons name="document-attach-outline" size={23} color={palette}/>
                   <Text style={{fontSize:13,fontWeight:'600',color:theme.foreground}}>
-                    {draft.content.startsWith('data:')?'Remplacer le fichier':'Importer un document'}
+                    {pendingMedia||isStoredSemenceMedia(draft.content)||draft.content.startsWith('data:')?'Remplacer le fichier':'Importer un document'}
                   </Text>
                 </Pressable>
                 {input(draft.title||'',title=>patchBlock({title}),'Nom du document')}
-                {input(draft.content.startsWith('data:')?'':draft.content,
-                  content=>patchBlock({content,media:[]}), 'Ou coller un lien vers le fichier')}
+                {input(pendingMedia||isStoredSemenceMedia(draft.content)||draft.content.startsWith('data:')?'':draft.content,
+                   content=>{setPendingMedia(null);patchBlock({content,media:[]});}, 'Ou coller un lien vers le fichier')}
               </>:null}
               {['link','bookmark','embed'].includes(draft.kind)?<>
                 {input(draft.title||'',title=>patchBlock({title}),'Nom de la référence')}
