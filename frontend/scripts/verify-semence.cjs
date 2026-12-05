@@ -96,5 +96,5 @@ assert.ok(share.includes("origin:'aspiration',sourceDreamId:dream.id"));
 assert.ok(read('src/components/dream/SemenceSharesFeed.tsx').includes("origin:mine?'own-profile':'member-profile'"));
 assert.ok(share.includes('fetchPublishedSemence(dream.id)')&&share.includes('lock.current=true')&&share.includes('Mettre à jour la publication'));
 const semenceCard=read('src/components/dream/PublishedSemenceCard.tsx');
-assert.ok(semenceCard.includes("justifyContent:'flex-start'")&&semenceCard.includes('borderRadius:rounded?16:11')&&semenceCard.includes('images.slice(0,2)')&&semenceCard.includes('height:88'));
+assert.ok(semenceCard.includes("justifyContent:'flex-start'")&&semenceCard.includes('borderRadius:rounded?16:PROFILE_PUBLICATION_CARD_RADIUS')&&semenceCard.includes('images.slice(0,2)')&&semenceCard.includes('height:88'));
 console.log('PASS Semence: left-first layout, persistent lanes, all four sizes, reorder, canonical publication types and confirmed saving.');

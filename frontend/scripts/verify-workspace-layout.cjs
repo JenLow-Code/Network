@@ -710,3 +710,13 @@ shortcutAssert.ok(semenceMediaSource.includes('body:file,contentType:mime'));
 shortcutAssert.ok(!semenceMediaSource.includes('readAsDataURL')&&!semenceMediaSource.includes('canvas'));
 
 require('./verify-semence.cjs');
+
+// Profile covers share Semence's existing rounded frame in both view modes;
+// the canonical Discovery artwork and audio control remain unchanged.
+const profileCoverSource=read('src/components/publication/PublicationGallery.tsx');
+const profileCoverFrame=profileCoverSource.split('function ProfilePublicationCover(')[1].split('export function ProfilePublicationFeed(')[0];
+const profileFeedSource=profileCoverSource.split('export function ProfilePublicationFeed(')[1];
+shortcutAssert.ok(profileCoverFrame.includes("borderRadius:PROFILE_PUBLICATION_CARD_RADIUS,overflow:'hidden'")&&profileCoverFrame.includes('<StoryCover item={item}'));
+shortcutAssert.ok(profileFeedSource.includes('<ProfilePublicationCover item={item} width={tileWidth}/>')&&profileFeedSource.includes('<ProfilePublicationCover item={item} width={coverWidth}/>'));
+shortcutAssert.ok(read('src/theme/workspaceLayout.ts').includes('PROFILE_PUBLICATION_CARD_RADIUS=11')&&read('src/components/dream/PublishedSemenceCard.tsx').includes('borderRadius:rounded?16:PROFILE_PUBLICATION_CARD_RADIUS'));
+shortcutAssert.ok(read('src/components/profile/ProfilePublications.tsx').includes('<ProfilePublicationFeed grid')&&read('src/components/profile/PublicMemberProfileScreen.tsx').includes('<ProfilePublicationFeed items='));

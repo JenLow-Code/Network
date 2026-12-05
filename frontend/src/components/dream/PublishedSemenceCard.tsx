@@ -2,6 +2,7 @@ import React from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/theme/AppTheme';
+import { PROFILE_PUBLICATION_CARD_RADIUS } from '@/theme/workspaceLayout';
 import type { PublishedSemence } from './SemencePublishActions';
 
 type Props={item:Pick<PublishedSemence,'title'|'visibility'|'coverUrl'|'previewImages'>;
@@ -33,7 +34,7 @@ export default function PublishedSemenceCard({item,width,onPress,preview=false,r
  return <Pressable disabled={!onPress} accessibilityRole={onPress?'button':undefined}
    accessibilityLabel={'Voir la Semence '+item.title} onPress={onPress}
    style={{width,backgroundColor:theme.dark?'#282827':'#F4F0E9',
-     borderRadius:rounded?16:11,overflow:'hidden',padding:11,gap:9,
+     borderRadius:rounded?16:PROFILE_PUBLICATION_CARD_RADIUS,overflow:'hidden',padding:11,gap:9,
      borderWidth:0.5,borderColor:theme.dark?'#43413F':'#EAE5DE'}}>
    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'flex-start',
      minHeight:16,gap:5}}>

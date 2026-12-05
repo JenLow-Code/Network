@@ -16,7 +16,7 @@ import { approvedCassetteImage } from '@/assets/approvedCassette';
 import { HANDWRITING_FAMILY } from '@/theme/handwriting';
 import { DreamPhaseCard } from '@/components/publication/DreamPhaseCard';
 import { matchesForMe, type SavedTalent } from '@/domain/personalDiscovery';
-import { workspaceLayout } from '@/theme/workspaceLayout';
+import { workspaceLayout, PROFILE_PUBLICATION_CARD_RADIUS } from '@/theme/workspaceLayout';
 
 
 export const publicationPath = (p: Publication) =>
@@ -717,6 +717,13 @@ export function PublicationGallery({ items: receivedItems, layout = 'editorial',
 }
 
 
+/** Profile-only frame: clip the existing cover without changing its artwork or dimensions. */
+function ProfilePublicationCover({item,width}:{item:Publication;width:number}){
+  return <View style={{width,borderRadius:PROFILE_PUBLICATION_CARD_RADIUS,overflow:'hidden'}}>
+    <StoryCover item={item} width={width} height={adaptiveTileHeight(item,width)} scale="small" adaptive/>
+  </View>;
+}
+
 /**
  * Public profiles reuse the Discovery cover itself, not a duplicate card style.
  * One editorial column, with dates in a separate left gutter on wide screens.
@@ -751,9 +758,7 @@ export function ProfilePublicationFeed({
         const featured = item.id === featuredId;
         return (
           <View key={item.id} style={{width:tileWidth,gap:5}}>
-            <StoryCover item={item} width={tileWidth}
-              height={adaptiveTileHeight(item, tileWidth)}
-              scale="small" adaptive />
+            <ProfilePublicationCover item={item} width={tileWidth}/>
             {onFeature ? <Pressable accessibilityRole="button"
               accessibilityLabel={featured?'Retirer de la une':'Mettre à la une'}
               onPress={()=>onFeature(featured?null:item.id)}
@@ -793,13 +798,7 @@ export function ProfilePublicationFeed({
                   {date ? <Text style={{ fontSize: 11, color: theme.muted }}>{date}</Text> : null}
                 </View>
               ) : null}
-              <StoryCover
-                item={item}
-                width={coverWidth}
-                height={adaptiveTileHeight(item, coverWidth)}
-                scale="small"
-                adaptive
-              />
+              <ProfilePublicationCover item={item} width={coverWidth}/>
               {onFeature ? (
                 <Pressable
                   accessibilityRole="button"
