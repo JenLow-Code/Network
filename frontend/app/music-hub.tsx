@@ -253,7 +253,7 @@ export default function MusicHub() {
             title={piece.title} mode="draft" layout={layout}
             byline=""
             participants={piece.participants}
-            status={piece.pending?(piece.primary.direction==='sent'?'Envoyée':'À examiner'):undefined}
+            status={piece.pending?(piece.primary.status==='rejected'?'Refusée':piece.primary.direction==='sent'?'Envoyée':'À examiner'):undefined}
             onPress={() => openMyPiece(piece.primary)}/>)
         ]) : ready && !error ? empty('Ton premier morceau commence ici.',
           'Créer un morceau',() => router.push('/music/new')) : null}

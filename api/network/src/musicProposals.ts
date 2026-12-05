@@ -16,7 +16,13 @@ function hasContribution(document:Obj,workspaceId:string){
  const state=document.musicNext as Obj|undefined;
  const version=array(state?.versions).find(v=>v.id===state?.activeVersionId);
  const files=array(document.files);
- return array(version?.tracks).some(t=>t.muted!==true&&files.some(f=>f.id===t.sourceFileId&&['audio','track'].includes(String(f.kind))&&typeof f.localFileId==='string'&&f.localFileId.startsWith('r2:'+workspaceId+':')));
+ return array(version?.tracks).some(t=>t.muted!==true&&files.some(f=>f.id===t.sourceFileId&&['audio','track'].includes(String(f.kind))&&typeof f.localFileId==='string'&&f.localFileId.startsWith('r2:'+workspaceId+':')&&typeof f.durationSeconds==='number'&&Number.isFinite(f.durationSeconds)&&f.durationSeconds>0&&Math.min(f.durationSeconds,typeof t.trimEndSeconds==='number'?t.trimEndSeconds:f.durationSeconds)>Math.max(0,typeof t.trimStartSeconds==='number'?t.trimStartSeconds:0)));
+}
+async function isWav(body:ReadableStream<Uint8Array>){
+ const reader=body.getReader(),head=new Uint8Array(12);let size=0;
+ try{while(size<head.length){const {done,value}=await reader.read();if(done)break;const chunk=value.subarray(0,head.length-size);head.set(chunk,size);size+=chunk.length;}
+ return size===12&&String.fromCharCode(...head.subarray(0,4))==='RIFF'&&String.fromCharCode(...head.subarray(8,12))==='WAVE';
+ }finally{await reader.cancel().catch(()=>{});}
 }
 export async function handleMusicProposals(request:Request,db:ProfileDatabase,security:Security,requestId:string,bucket?:MediaBucket):Promise<Response>{
  try{
@@ -53,7 +59,9 @@ export async function handleMusicProposals(request:Request,db:ProfileDatabase,se
    await bucket.put(key,request.body,{httpMetadata:{contentType:'audio/wav'}});
    try{
     const object=await bucket.get(key);
-    if(!object||object.size!==length)return fail(400,'invalid_music_mix');
+    if(!object||object.size!==length||!await isWav(object.body))return fail(400,'invalid_music_mix');
+    const verified=await findPublication(db,viewer,source.id);
+    if(!verified||verified.audio_object_key!==source.audio_object_key||verified.owner_profile_id!==source.owner_profile_id)return fail(403,'invalid_music_source');
     // Revision predicate and uniqueness prevent stale and duplicate submissions.
     const write=await db.prepare("INSERT INTO net_music_proposals(id,workspace_id,workspace_revision,publication_id,publisher_id,proposer_id,track_title,object_key,byte_size) SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM net_music_workspaces w WHERE w.id=? AND w.owner_profile_id=? AND w.revision=?) AND EXISTS(SELECT 1 FROM net_publications p WHERE p.id=? AND p.owner_profile_id=? AND p.kind='music' AND p.audio_object_key=?) ON CONFLICT(workspace_id) DO NOTHING").bind(id,workspace,revision,source.id,source.owner_profile_id,viewer,source.title,key,length,workspace,viewer,revision,source.id,source.owner_profile_id,source.audio_object_key).run();
     if(!write.success)return fail(503,'music_proposals_unavailable');

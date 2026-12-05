@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useState} from 'react';
 import {Platform} from 'react-native';
 import {usePublication} from '@/lib/api/hooks';
-import {getArrangementAudio,publicationSource} from '@/domain/musicArrangementAudio';
+import {arrangementClip,getArrangementAudio,publicationSource} from '@/domain/musicArrangementAudio';
 import {musicNextState} from '@/domain/musicNext';
 import type {WorkingMusicVersion,WorkingMusicTrack} from '@/domain/musicNext';
 import type {MusicProject,MusicProjectFile} from '@/domain/musicWorkspace';
@@ -29,6 +29,6 @@ export function useCollaborationArrangement(project:MusicProject){
  const files=useMemo<MusicProjectFile[]>(()=>source&&duration>0?[{id:ORIGINAL_TRACK,kind:'audio',title:source.title,localFileId:publicationSource(source.id),durationSeconds:duration,sectionIds:[],createdAt:project.createdAt},...project.files]:project.files,[source?.id,source?.title,duration,project.files,project.createdAt]);
  const original:WorkingMusicTrack={id:ORIGINAL_TRACK,sourceFileId:ORIGINAL_TRACK,title:source?.title||project.title,muted:false,solo:false,offsetSeconds:0};
  const version:WorkingMusicVersion={...draft,tracks:[original,...draft.tracks]};
- const hasContribution=draft.tracks.some(t=>!t.muted&&project.files.some(f=>f.id===t.sourceFileId&&!!f.localFileId));
+ const hasContribution=draft.tracks.some(t=>!t.muted&&project.files.some(f=>f.id===t.sourceFileId&&!!f.localFileId&&arrangementClip(t,f.durationSeconds||0).length>0));
  return {source,files,version,draft,state,hasContribution,ready:!!source&&duration>0&&!failure,error:failure||(remote.state!=='loading'&&!source?'Enregistrement original inaccessible.':'')};
 }
