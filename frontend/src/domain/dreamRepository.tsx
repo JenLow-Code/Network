@@ -2,7 +2,8 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import {Alert,Platform} from 'react-native';
 import {useAuth} from '@/context/AuthProvider';
 import {api} from '@/lib/api/client';
-import {saveSemenceMedia} from './semenceMedia';
+import {saveSemenceMedia,semenceMediaMime} from './semenceMedia';
+import {buildSemenceMediaPreview} from './semenceMediaPreview';
 import {growthResourceEvents} from './growthTimeline';
 import {habitDayKey} from './habitProgress';
 import {flowerPublicationSnapshot} from './flowerMoments';
@@ -42,6 +43,8 @@ type Repo = {
   ) => Promise<void>;
   patch: (id: string, changes: Partial<DreamEntry>) => void;
   saveMediaBlock: (id:string,block:DreamBlock,file:File)=>Promise<void>;
+  localMedia: (reference:string)=>Blob|undefined;
+  saveMediaPreview: (reference:string,preview:NonNullable<DreamBlock['mediaPreview']>)=>void;
   appendBlock: (id: string, block: DreamBlock) => void;
   setResources: (id: string, resources: DreamResource[]) => void;
   setHabits: (id: string, habits: DreamHabit[]) => void;
@@ -65,6 +68,7 @@ export function DreamProvider({children}:{children:React.ReactNode}){
 function AccountDreams({children,enabled}:{children:React.ReactNode;enabled:boolean}){
  const [items,setItems]=useState<DreamEntry[]>([]),[ready,setReady]=useState(false),[storageError,setError]=useState<string|null>(null);
  const live=useRef(false),current=useRef<DreamEntry[]>([]),revisions=useRef(new Map<string,number>()),dirty=useRef(new Set<string>()),queue=useRef<Promise<void>>(Promise.resolve());
+ const localFiles=useRef(new Map<string,Blob>());
  const sync=(next:DreamEntry[])=>{current.current=next;if(live.current)setItems(next);};
  const notify=(e:unknown)=>{const m=message(e);if(live.current){setError(m);if(Platform.OS==='web'&&typeof window!=='undefined')window.alert(m);else Alert.alert('Aspiration',m);}return new Error(m);};
  useEffect(()=>{live.current=true;let active=true;
@@ -99,17 +103,34 @@ function AccountDreams({children,enabled}:{children:React.ReactNode;enabled:bool
   if(!r?.dream?.id||!Number.isInteger(r.revision))throw Error('Enregistrement non confirmé.');
   revisions.current.set(r.dream.id,r.revision);sync([r.dream,...current.current]);return r.dream.id;
  };
+ const saveMediaPreview:Repo['saveMediaPreview']=(reference,preview)=>{
+  if(!live.current)return;
+  const dream=current.current.find(d=>d.blocks?.some(b=>b.content===reference));
+  if(!dream)return;
+  const blocks=dream.blocks||[];
+  if(blocks.some(b=>b.content===reference&&!b.mediaPreview))patch(dream.id,{blocks:blocks.map(b=>b.content===reference&&!b.mediaPreview?{...b,mediaPreview:preview}:b)});
+ };
+ const localMedia:Repo['localMedia']=reference=>live.current&&current.current.some(d=>d.blocks?.some(b=>b.content===reference))?localFiles.current.get(reference):undefined;
  const saveMediaBlock:Repo['saveMediaBlock']=async(id,block,file)=>{
   if(!await flush())throw Error('Enregistre tes modifications avant d’importer ce média.');
   const before=get(id),revision=revisions.current.get(id);if(revision===undefined)throw Error('Aspiration indisponible.');
   const operation=queue.current.catch(()=>{}).then(async()=>{
    if(!live.current||get(id)!==before)throw Error('Cette aspiration a changé. Réessaie.');
-   const result=await saveSemenceMedia(id,revision,block,file) as Saved;
+   const transfer=saveSemenceMedia(id,revision,block,file) as Promise<Saved>;
+   const mime=semenceMediaMime(file);
+   const previewWork=/^(audio|video)\//.test(mime)?buildSemenceMediaPreview(file,mime.startsWith('video/')?'video':'audio').catch(()=>undefined):Promise.resolve(undefined);
+   const result=await transfer;
    if(!live.current)throw Error('Compte modifié.');
    if(result?.dream?.id!==id||!Number.isInteger(result.revision))throw Error('Enregistrement non confirmé.');
    revisions.current.set(id,result.revision);
    const updated=result.dream.blocks?.find(b=>b.id===block.id);
    if(!updated)throw Error('Enregistrement non confirmé.');
+   if(/^(audio|video)\//.test(mime)){
+    const files=localFiles.current;
+    if(files.size>=2)files.delete(files.keys().next().value!);
+    files.set(updated.content,file.type===mime?file:new Blob([file],{type:mime}));
+    void previewWork.then(preview=>{if(preview&&live.current)saveMediaPreview(updated.content,preview);}).catch(()=>{});
+   }
    const currentDream=get(id);
    if(currentDream===before){sync(current.current.map(d=>d.id===id?result.dream:d));setError(null);}
    else{
@@ -139,7 +160,7 @@ function AccountDreams({children,enabled}:{children:React.ReactNode;enabled:bool
    const highlights=flowerPublicationSnapshot(d);
    return {visibility:'public',fruitAt:new Date().toISOString(),resultImage:photo.uri,testimony:{comment,mediaType,mediaUrl,mediaItems:f.attachments,highlights,inspirationHighlights:(d.blocks||[]).filter(b=>f.inspirationIds?.includes(b.id)),date:f.achievedOn,publishedAt:new Date().toISOString()}};
   }),
-  patch,saveMediaBlock,appendBlock:(id,block)=>patch(id,{blocks:[...(get(id).blocks||[]),block]}),setResources,
+  patch,saveMediaBlock,localMedia,saveMediaPreview,appendBlock:(id,block)=>patch(id,{blocks:[...(get(id).blocks||[]),block]}),setResources,
   setHabits:(id,habits)=>patch(id,{habits}),addGrowthLog:(id,log)=>patch(id,{milestones:[...(get(id).milestones||[]),log]}),
   setGrowthLogPublication:(id,logId,state,serverEntryId,shareRequestedOverride)=>patch(id,{milestones:(get(id).milestones||[]).map(l=>l.id===logId?{...l,publicationState:state,serverEntryId:serverEntryId??l.serverEntryId,shareRequested:shareRequestedOverride??l.shareRequested}:l)}),
   transitionToGrowth:(id)=>{const date=get(id).goalDate;if(date)void store.setGoalAndGrow(id,date).catch(()=>{});},

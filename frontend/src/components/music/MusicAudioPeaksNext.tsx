@@ -4,36 +4,15 @@ import {Platform,View} from 'react-native';
 import {getArrangementAudio,isPublicationSource} from '@/domain/musicArrangementAudio';
 import {useAppTheme} from '@/theme/AppTheme';
 import type {MusicProjectFile} from '@/domain/musicWorkspace';
+import {extractAudioPeaks,type PeakData} from '@/domain/audioPeaks';
 
 const PINK='#CB245C';
-type PeakData={duration:number;peaks:number[]};
 /** Reuse extracted peaks across zoom/trim edits without decoding audio for every drag frame. */
 const cache=new Map<string,Promise<PeakData>>();
 async function extract(id:string):Promise<PeakData>{
   const blob=await getArrangementAudio(id);
   if(!blob)throw Error('Audio absent');
-  const ctx=new AudioContext();
-  try{
-    const buffer=await ctx.decodeAudioData(await blob.arrayBuffer());
-    // Extract real per-window peaks from every channel. A quiet voice should
-    // not disappear because the source was recorded at a low input gain.
-    const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>
-      buffer.getChannelData(i));
-    const sampleCount=buffer.length;
-    const count=4096;
-    const peaks=Array.from({length:count},(_,i)=>{
-      const start=Math.floor(i*sampleCount/count);
-      const end=Math.min(sampleCount,Math.max(start+1,
-        Math.floor((i+1)*sampleCount/count)));
-      const stride=Math.max(1,Math.floor((end-start)/120));
-      let level=0;
-      for(let j=start;j<end;j+=stride)
-        for(const channel of channels)
-          level=Math.max(level,Math.abs(channel[j]||0));
-      return level;
-    });
-    return {duration:buffer.duration,peaks};
-  }finally{await ctx.close();}
+  return extractAudioPeaks(blob);
 }
 function getPeaks(id:string){
   if(isPublicationSource(id))return extract(id); // Do not retain protected publication peaks across accounts.

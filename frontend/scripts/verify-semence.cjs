@@ -46,4 +46,6 @@ assert.ok(gallery.includes('<BibleVerseCard item={item}')&&gallery.includes('<Ca
 assert.ok(editor.includes("kind:'publication-ref',content:item.id"));
 assert.ok(!reference.includes('fallbackImage'));
 assert.ok(editor.includes('if(!await flush())'));
+assert.ok(editor.includes('void uploadMedia(block,file)'));
+assert.ok(editor.includes('<SemenceMediaCover block={block}'));
 console.log('PASS Semence: left-first layout, persistent lanes, all four sizes, reorder, canonical publication types and confirmed saving.');

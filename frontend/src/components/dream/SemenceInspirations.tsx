@@ -6,6 +6,7 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { useDreams } from '@/domain/dreamRepository';
 import { pickDreamImage } from '@/lib/pickDreamImage';
 import {isStoredSemenceMedia,pickSemenceMedia,semenceMediaMime,downloadSemenceFile} from '@/domain/semenceMedia';
+import {SemenceMediaCover} from './SemenceMediaCover';
 import {PAGE_TITLE_FONT_SIZE,PAGE_TITLE_LINE_HEIGHT} from '@/theme/workspaceLayout';
 import { usePublication } from '@/lib/api/hooks';
 import PublicationSearchPicker from './PublicationSearchPicker';
@@ -104,7 +105,7 @@ export function InspirationTile({block,onPress,onLongPress,hasFooter=false}:{
       {!!block.title?<Text numberOfLines={2} style={{paddingHorizontal:11,
         paddingVertical:9,fontSize:12,fontWeight:'600',
         color:theme.foreground}}>{block.title}</Text>:null}
-    </View>:document?<View style={{
+    </View>:['audio','music','video'].includes(block.kind)&&isStoredSemenceMedia(block.content)?<SemenceMediaCover block={block} height={tall?260:wide?158:120}/>:document?<View style={{
       paddingHorizontal:wide?15:12,paddingVertical:14,
       flexDirection:wide?'row':'column',alignItems:wide?'center':'flex-start',
       gap:11,minHeight:tall?300:wide?126:165}}>
@@ -375,6 +376,13 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
   };
   const close=()=>{if(mediaLock.current)return;setPendingMedia(null);setChoosing(false);setDraft(null);setPicker(null);setMessage('');};
   const showError=(msg:string)=>{setMessage(msg);};
+  const uploadMedia=async(block:DreamBlock,file:File)=>{
+    if(!editable||mediaLock.current)return;
+    mediaLock.current=true;setSavingMedia(true);setMessage('');
+    try{await saveMediaBlock(dream.id,block,file);mediaLock.current=false;close();}
+    catch(e){const code=(e as {code?:string})?.code;showError(code==='revision_conflict'?'Cette aspiration a changé. Recharge-la avant de réessayer.':code==='aspiration_media_too_large'?'Le fichier dépasse la limite technique de 100 Mo par transfert.':'Le média n’a pas pu être enregistré. Réessaie.'+(code?' ('+code+')':''));}
+    finally{mediaLock.current=false;setSavingMedia(false);}
+  };
   const save=async()=>{
     if(!draft||!editable||mediaLock.current)return;
     const title=draft.title?.trim()||'';
@@ -392,13 +400,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
     if(['image','gallery','document','pdf','video','audio','music'].includes(draft.kind)&&!content&&!pendingMedia)
       return showError('Ajoute un fichier ou un lien avant d’enregistrer.');
     const saved={...draft,title,content};
-    if(pendingMedia){
-      mediaLock.current=true;setSavingMedia(true);setMessage('');
-      try{await saveMediaBlock(dream.id,saved,pendingMedia);mediaLock.current=false;close();}
-      catch(e){const code=(e as {code?:string})?.code;showError(code==='revision_conflict'?'Cette aspiration a changé. Recharge-la avant de réessayer.':code==='aspiration_media_too_large'?'Le fichier dépasse la limite technique de 100 Mo par transfert.':'Le média n’a pas pu être enregistré. Réessaie.'+(code?' ('+code+')':''));}
-      finally{mediaLock.current=false;setSavingMedia(false);}
-      return;
-    }
+    if(pendingMedia){await uploadMedia(saved,pendingMedia);return;}
     mediaLock.current=true;setSavingMedia(true);setMessage('');
     try{
       const old=dream.blocks||[];
@@ -410,7 +412,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
     finally{mediaLock.current=false;setSavingMedia(false);}
   };
   const remove=()=>{
-    if(!draft||!editable)return;
+    if(!draft||!editable||mediaLock.current)return;
     const run=()=>{patch(dream.id,{blocks:(dream.blocks||[]).filter(b=>b.id!==draft.id)});close();};
     if(Platform.OS==='web'&&typeof window!=='undefined'){
       if(window.confirm('Supprimer cette inspiration ?'))run();
@@ -432,9 +434,10 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
     }
     if(draft.kind==='document'||draft.kind==='pdf'){pickDocument();return;}
     pickSemenceMedia(file=>{
-      setPendingMedia(file);setMessage('');
-      patchBlock({content:'',title:file.name.slice(0,160),
-        kind:semenceMediaMime(file).startsWith('video/')?'video':'audio',media:[]});
+      const block:DreamBlock={...draft,content:'',title:draft.title?.trim()||file.name.slice(0,160),
+        kind:semenceMediaMime(file).startsWith('video/')?'video':'audio',media:[],mediaPreview:undefined};
+      setPendingMedia(file);setDraft(block);setMessage('');
+      void uploadMedia(block,file);
     },showError);
   };
   const currentPub=usePublication(draft?.kind==='publication-ref'?draft.content.trim():undefined);
@@ -722,7 +725,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
                 </Pressable>
                 {input(draft.title||'',title=>patchBlock({title}),'Titre')}
                 {input(pendingMedia||isStoredSemenceMedia(draft.content)||draft.content.startsWith('data:')?'':draft.content,
-                  content=>{setPendingMedia(null);patchBlock({content,media:[]});}, 'Ou coller un lien vers le média')}
+                  content=>{setPendingMedia(null);patchBlock({content,media:[],mediaPreview:undefined});}, 'Ou coller un lien vers le média')}
               </>:null}
               {!['image','gallery','quote','poem','note','bible-verse','publication-ref','profile-ref','document','pdf','link','bookmark','embed','video','audio','music'].includes(draft.kind)?<>
                 <Text style={{fontSize:11,color:theme.muted}}>
@@ -738,7 +741,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
                   style={{backgroundColor:theme.foreground,opacity:savingMedia ? .6 : 1,
                     paddingVertical:14,borderRadius:11,alignItems:'center'}}>
                   <Text style={{fontWeight:'700',color:theme.background,fontSize:14}}>
-                    {savingMedia?'Enregistrement…':'Enregistrer'}
+                    {savingMedia?(pendingMedia?'Importation…':'Enregistrement…'):'Enregistrer'}
                   </Text>
                 </Pressable>
                 {(dream.blocks||[]).some(b=>b.id===draft.id)?<Pressable

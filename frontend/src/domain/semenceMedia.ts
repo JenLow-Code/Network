@@ -29,7 +29,8 @@ export function pickSemenceMedia(onSelected:(file:File)=>void,onError:(message:s
 export async function saveSemenceMedia(id:string,revision:number,block:DreamBlock,file:File){
  const mime=semenceMediaMime(file);
  if(!mime||!file.size||file.size>SEMENCE_MEDIA_MAX_BYTES)throw Error('Format ou taille du fichier non pris en charge.');
- const metadata={...block,content:'',media:[]};
+ const {mediaPreview:_oldPreview,...draft}=block;
+ const metadata={...draft,content:'',media:[]};
  const query=new URLSearchParams({revision:String(revision),block:JSON.stringify(metadata)});
  const response=await apiBinary('/api/aspirations/'+id+'/media?'+query.toString(),{method:'POST',body:file,contentType:mime});
  return response.json();

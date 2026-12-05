@@ -1,5 +1,5 @@
 import {readyMusicTransfer,maxMusicFileBytes} from './musicTransfers';
-import {mediaRoute,mediaRef,mediaKey,isMediaRef,isMediaKind,mediaKindForMime,hasMedia,mediaBlocks,validateMediaChanges,validateUpload,readStoredMedia,type MediaBucket} from './semenceMedia';
+import {mediaRoute,mediaRef,mediaKey,isMediaRef,isMediaKind,mediaKindForMime,hasMedia,mediaBlocks,validateMediaChanges,validMediaPreview,validateUpload,readStoredMedia,type MediaBucket} from './semenceMedia';
 import {readFinishedMusic,uploadRights,publishableAudioTypes,validateMusicPassage} from './musicUploads';
 /** Network-owned profile presentation. Shared identity is verified by Core first. */
 type Value=string|number|null;
@@ -436,6 +436,7 @@ function sharedBlock(input:unknown,allowStoredMedia=false):JsonObject{
  for(const field of ['title','caption','icon','font','align','frame','ink','tileSize','masonryLane'])if(typeof b[field]==='string')out[field]=str(b[field],field==='caption'?2000:160);
  if(typeof b.height==='number'&&Number.isFinite(b.height)&&b.height>=40&&b.height<=1000)out.height=b.height;
  if(b.span===1||b.span===2)out.span=b.span;
+ if(allowStoredMedia&&isMediaRef(out.content)&&validMediaPreview(b.mediaPreview,kind))out.mediaPreview=b.mediaPreview;
  if(kind==='note'&&Array.isArray(b.noteBlocks)){
   out.noteBlocks=b.noteBlocks.slice(0,100).map(input=>{const n=obj(input);const type=str(n.type,20,1);if(!['text','heading','bullet','numbered','checklist','toggle','quote'].includes(type))throw error(400,'invalid_inspiration');return {id:str(n.id,120,1),type,text:str(n.text??'',8000),...(typeof n.title==='string'?{title:str(n.title,400)}:{}),bold:n.bold===true,italic:n.italic===true,checked:n.checked===true,collapsed:n.collapsed===true,...(n.checkShape==='square'||n.checkShape==='circle'?{checkShape:n.checkShape}:{}),color:['default','pink','blue','green','sand'].includes(String(n.color))?n.color:'default'};});
  }

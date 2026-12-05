@@ -21,9 +21,20 @@ export const mediaKey=(aspiration:string,asset:string)=>'aspiration-media/'+aspi
 type Obj=Record<string,unknown>;
 export const mediaBlocks=(value:unknown):Obj[]=>Array.isArray(value)?value.filter((v):v is Obj=>!!v&&typeof v==='object'&&!Array.isArray(v)):[];
 export const hasMedia=(blocks:unknown,ref:string)=>mediaBlocks(blocks).some(b=>isMediaKind(b.kind)&&b.content===ref);
+/** Validate bounded, presentation-only metadata without accepting arbitrary image URLs. */
+export function validMediaPreview(value:unknown,kind:unknown):boolean{
+ if(!value||typeof value!=='object'||Array.isArray(value)||!['video','audio','music'].includes(String(kind)))return false;
+ const p=value as Obj;
+ if(Object.keys(p).some(k=>!['duration','peaks','poster'].includes(k)))return false;
+ if(p.duration!==undefined&&(typeof p.duration!=='number'||!Number.isFinite(p.duration)||p.duration<=0))return false;
+ if(p.peaks!==undefined&&(kind==='video'||!Array.isArray(p.peaks)||p.peaks.length<1||p.peaks.length>128||!p.peaks.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1)))return false;
+ if(p.poster!==undefined&&(kind!=='video'||typeof p.poster!=='string'||p.poster.length>24000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(p.poster)))return false;
+ return p.peaks!==undefined||p.poster!==undefined;
+}
 export function validateMediaChanges(previous:unknown,next:unknown){
  const old=mediaBlocks(previous);
  for(const b of mediaBlocks(next)){
+  if(b.mediaPreview!==undefined&&(!isMediaRef(b.content)||!validMediaPreview(b.mediaPreview,b.kind)))throw new InputError(400,'invalid_aspiration_media_preview');
   if(isMediaRef(b.content)&&(!isMediaKind(b.kind)||!old.some(a=>a.id===b.id&&a.kind===b.kind&&a.content===b.content)))
    throw new InputError(400,'invalid_aspiration_media');
  }

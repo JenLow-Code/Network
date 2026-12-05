@@ -56,6 +56,9 @@ export type DreamBlockKind =
 /** Shared name for new quotes and previously saved poems. */
 export const QUOTE_POEM_LABEL = 'Citation / poème';
 
+/** Compact, real preview of an uploaded media asset; never the original bytes. */
+export type SemenceMediaPreview = {duration?:number;peaks?:number[];poster?:string};
+
 export type DreamBlock = {
   id: string;
   kind: DreamBlockKind;
@@ -80,6 +83,7 @@ export type DreamBlock = {
   caption?: string;
   icon?: string;
   media?: string[];
+  mediaPreview?: SemenceMediaPreview;
   checked?: boolean;
   // Text and styling are stored locally in the dream; no external page is created.
 };
