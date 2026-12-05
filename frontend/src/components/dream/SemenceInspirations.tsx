@@ -97,8 +97,6 @@ export function InspirationTile({block,onPress,onLongPress}:{
    {profile?<SemenceProfileCover handle={block.content} name={block.title}
      avatar={block.media?.[0]} height={tall?305:wide?190:165}/>:
     publication?<SemencePublicationCover publicationId={block.content}
-     fallbackTitle={block.title} fallbackImage={block.media?.[0]}
-     fallbackType={block.icon?.replace(/^publication-/,'')}
      tileHeight={tall?wide?315:305:wide?190:165}/>:
     image?<View>
       <Image source={{uri:block.media?.[0]||block.content}}
@@ -593,16 +591,10 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
             {draft&&picker==='publication'?<PublicationSearchPicker
               selectedId={draft.content}
               onManual={content=>patchBlock({content})}
-              onSelect={item=>{const image=item.type==='talent'?item.avatar:
-                item.type==='music'?(item.coverArt||item.image):item.image;
-                if(item.type==='talent'&&item.authorHandle){
-                  patchBlock({kind:'profile-ref',content:item.authorHandle,
-                    title:item.author,media:image?[image]:[],icon:undefined});
-                }else{
-                  patchBlock({content:item.id,title:item.title,
-                    media:image?[image]:[],icon:'publication-'+item.type});
-                }
-                setPicker(null);}}
+              onSelect={item=>{
+                 patchBlock({kind:'publication-ref',content:item.id,title:item.title,
+                   media:[],icon:'publication-'+item.type});
+                 setPicker(null);}}
               onDone={()=>setPicker(null)}/>:null}
             {draft&&!picker?<>
               {draft.kind==='image'||draft.kind==='gallery'?<>

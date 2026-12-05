@@ -170,7 +170,7 @@ export default function SemenceInspirationDetail({block,initialMenu,editable,onC
            </Pressable>
          </>:block.kind==='publication-ref'?<>
            <SemencePublicationCover publicationId={block.content}
-             fallbackTitle={block.title} large/>
+             large/>
            <Pressable onPress={openSource} accessibilityRole="button"
              style={{alignItems:'center',borderRadius:10,borderWidth:1,
                borderColor:brown,padding:12}}>

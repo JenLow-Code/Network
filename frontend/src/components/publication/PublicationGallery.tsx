@@ -291,12 +291,15 @@ function StoryCover({
   height,
   scale,
   adaptive = false,
+  onOpen,
 }: {
   item: Publication;
   width: number;
   height: number;
   scale: StoryScale;
   adaptive?: boolean;
+  /** undefined: navigation; null: static reference; callback: selection. */
+  onOpen?: (()=>void)|null;
 }) {
   const shadeId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const theme = useAppTheme();
@@ -308,7 +311,7 @@ function StoryCover({
   const forYou = personalizedTalents !== null && matchesForMe(item, personalizedTalents);
   if (item.type === 'dream') {
     return <DreamPhaseCard item={item} width={width} variant="tile"
-      forYou={forYou} onOpen={() => openPublication(item, origin)} />;
+      forYou={forYou} onOpen={onOpen===null?undefined:onOpen??(()=>openPublication(item,origin))} />;
   }
   const isTalent = item.type === 'talent';
   const isBible = item.type === 'bible';
@@ -323,14 +326,7 @@ function StoryCover({
       ? width < 480 ? 29 : 37
       : width < 430 ? 30 : 39;
 
-  return (
-    <View style={{ width, height, position: 'relative' }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={'Open ' + item.title}
-        onPress={() => openPublication(item, origin)}
-        style={styles.storyLink}
-      >
+  const visual = <>
         <View
           style={[
             styles.photoFrame,
@@ -444,23 +440,28 @@ function StoryCover({
             ))}
           </View>
         )}
-      </Pressable>
-      {/* Audio control remains an independent sibling, never a nested button. */}
-      <AudioCorner item={item} width={width} height={height} />
-    </View>
-  );
+  </>;
+  return <View style={{width,height,position:'relative'}}>
+    {onOpen===null?<View style={styles.storyLink}>{visual}</View>:
+      <Pressable accessibilityRole="button" accessibilityLabel={onOpen?'Sélectionner '+item.title:'Open '+item.title}
+        onPress={onOpen??(()=>openPublication(item,origin))} style={styles.storyLink}>{visual}</Pressable>}
+    {/* Only the normal navigation card has an independent audio control. */}
+    {onOpen===undefined?<AudioCorner item={item} width={width} height={height}/>:null}
+  </View>;
 }
 
 export function PublicationTile({
   item,
   width,
   imageHeight,
+  onOpen,
 }: {
   item: Publication;
   width: number;
   imageHeight: number;
+  onOpen?: (()=>void)|null;
 }) {
-  return <StoryCover item={item} width={width} height={imageHeight} scale="small" />;
+  return <StoryCover item={item} width={width} height={imageHeight} scale="small" onOpen={onOpen}/>;
 }
 
 function CoverStory({ item, width, height }: { item: Publication; width: number; height: number }) {
