@@ -283,7 +283,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
 }) {
   const theme=useAppTheme();
   const {width}=useWindowDimensions();
-  const {patch,saveMediaBlock}=useDreams();
+  const {patch,saveMediaBlock,flush,storageError}=useDreams();
   const blocks=(dream.blocks||[]).filter(b=>b.kind!=='todo');
   const [choosing,setChoosing]=useState(false);
   const [draft,setDraft]=useState<DreamBlock|null>(null);
@@ -305,13 +305,12 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
   };
   const beginDrag=(id:string)=>{
     setDraggingId(id);
-    const snapshot:typeof dropRegions.current={};
+    dropRegions.current={};
     for(const [key,node] of Object.entries(tileRefs.current)){
       node?.measureInWindow((x,y,width,height)=>{
         if(width>0&&height>0)dropRegions.current[key]={x,y,width,height};
       });
     }
-    dropRegions.current=snapshot;
   };
   const endDrag=()=>setDraggingId(null);
   const onDrop=(id:string,x:number,y:number)=>{
@@ -387,7 +386,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
     if(draft.kind==='poem'&&!content)return showError('Écris ton poème ou ton texte.');
     if(draft.kind==='poem'&&content.length>2000)return showError('Pour un texte plus long, ajoute-le comme document.');
     if(draft.kind==='bible-verse'&&!title)return showError('Ajoute la référence du verset (par ex. Jean 3:16).');
-    if(draft.kind==='publication-ref'&&!content)return showError('Saisis l’ID de la publication.');
+    if(draft.kind==='publication-ref'&&(!content||currentPub.item?.id!==content))return showError('Sélectionne une publication disponible.');
     if(draft.kind==='profile-ref'&&!/^[a-zA-Z0-9_.-]{2,80}$/.test(content.replace(/^@/,'')))
       return showError('Sélectionne un profil JenLow valide.');
     if(['link','bookmark','embed'].includes(draft.kind)&&!isRemote(content))
@@ -402,10 +401,15 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
       finally{mediaLock.current=false;setSavingMedia(false);}
       return;
     }
-    const old=dream.blocks||[];
-    const existing=old.some(block=>block.id===saved.id);
-    patch(dream.id,{blocks:existing?old.map(block=>block.id===saved.id?saved:block):[...old,saved]});
-    close();
+    mediaLock.current=true;setSavingMedia(true);setMessage('');
+    try{
+      const old=dream.blocks||[];
+      const existing=old.some(block=>block.id===saved.id);
+      patch(dream.id,{blocks:existing?old.map(block=>block.id===saved.id?saved:block):[...old,saved]});
+      if(!await flush())throw new Error('Enregistrement non confirmé. Réessaie avant de quitter.');
+      mediaLock.current=false;close();
+    }catch(e){showError(e instanceof Error?e.message:'Enregistrement non confirmé.');}
+    finally{mediaLock.current=false;setSavingMedia(false);}
   };
   const remove=()=>{
     if(!draft||!editable)return;
@@ -475,6 +479,12 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
         borderRadius:11,backgroundColor:theme.background}}/>;
 
   return <View style={{paddingBottom:12,gap:12}}>
+    {!!storageError&&editable?<View style={{gap:6}}>
+      <Text accessibilityRole="alert" style={{fontSize:12,color:'#BD3858'}}>{storageError}</Text>
+      <Pressable accessibilityRole="button" onPress={()=>void flush()}>
+        <Text style={{color:theme.accent,fontWeight:'700',fontSize:13}}>Réessayer l’enregistrement</Text>
+      </Pressable>
+    </View>:null}
     {showAddControl&&blocks.length>0?<View style={{flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:8}}>
       {editable&&showAddControl?<Pressable accessibilityRole="button" accessibilityLabel="Ajouter une inspiration"
         onPress={()=>{setChoosing(true);setMessage('');}}
