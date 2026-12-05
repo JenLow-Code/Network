@@ -33,7 +33,8 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  const objects=new Map();
  const bucket={
   async put(key,body,options){const bytes=await new Response(body).arrayBuffer();objects.set(key,{bytes,httpMetadata:options?.httpMetadata});},
-  async get(key){const item=objects.get(key);return item?{body:new Blob([item.bytes]).stream(),size:item.bytes.byteLength,httpMetadata:item.httpMetadata}:null;},
+  async get(key,options){const item=objects.get(key);const range=options?.range;return item?{body:new Blob([range?item.bytes.slice(range.offset,range.offset+range.length):item.bytes]).stream(),size:item.bytes.byteLength,httpMetadata:item.httpMetadata}:null;},
+  async head(key){const item=objects.get(key);return item?{size:item.bytes.byteLength,httpMetadata:item.httpMetadata}:null;},
   async delete(key){objects.delete(key);}
  };
  const env={PROFILE_DB:db,SECURITY:security,ALLOWED_ORIGIN:'https://network.jenlow.net',MUSIC_MEDIA:bucket};
@@ -196,6 +197,12 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await call('GET',mediaRead,'b')).status,404);
  const originalAudio=await call('GET',mediaRead,'a');assert.equal(originalAudio.status,200);assert.equal(originalAudio.headers.get('content-type'),'audio/wav');
  assert.deepEqual(Buffer.from(await originalAudio.arrayBuffer()),audioBytes);
+ const ranged=(token,range,path=mediaRead)=>handle(new Request('https://api-network.jenlow.net'+path,{headers:{authorization:'Bearer '+token,range,origin:'https://network.jenlow.net'}}),env);
+ const partial=await ranged('a','bytes=10-29');assert.equal(partial.status,206);assert.equal(partial.headers.get('content-range'),'bytes 10-29/'+audioBytes.length);assert.equal(partial.headers.get('content-length'),'20');
+ assert.deepEqual(Buffer.from(await partial.arrayBuffer()),audioBytes.subarray(10,30));
+ const suffix=await ranged('a','bytes=-32');assert.equal(suffix.status,206);assert.deepEqual(Buffer.from(await suffix.arrayBuffer()),audioBytes.subarray(-32));
+ assert.equal((await ranged('b','bytes=0-9')).status,404);
+ assert.equal((await ranged('a','bytes=999999999-')).status,416);
  assert.equal((await uploadMedia('a',1)).status,409);
  // Invalid cross-aspiration references cannot be attached through an ordinary update.
  const other=await response('POST','/api/aspirations','b',{title:'Other aspiration',summary:'',image:'',needs:[]},201);
@@ -207,6 +214,8 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  const publicMediaShare=await response('POST','/api/semence-shares','a',{...shareBody,visibility:'public'},201);
  const sharedAudio=await call('GET',mediaRead+'?share='+publicMediaShare.item.id,'b');
  assert.equal(sharedAudio.status,200);assert.deepEqual(Buffer.from(await sharedAudio.arrayBuffer()),audioBytes);
+ assert.equal((await ranged('b','bytes=0-9',mediaRead+'?share='+privateMediaShare.item.id)).status,404);
+ const sharedRange=await ranged('b','bytes=0-9',mediaRead+'?share='+publicMediaShare.item.id);assert.equal(sharedRange.status,206);assert.deepEqual(Buffer.from(await sharedRange.arrayBuffer()),audioBytes.subarray(0,10));
  const video=await uploadMedia('a',2,{...mediaBlock,id:'original-video',kind:'video',title:'Original.mp4'},'video/mp4');
  assert.equal(video.status,201,await video.clone().text());
  const videoDream=await video.json();assert.equal(videoDream.dream.blocks.length,2);
@@ -233,7 +242,14 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  const publicDoc=await response('POST','/api/semence-shares','a',{...shareBody,blocks:[storedDoc],visibility:'public'},201);
  const sharedDoc=await call('GET',docRead+'?share='+publicDoc.item.id,'b');
  assert.equal(sharedDoc.status,200);assert.deepEqual(Buffer.from(await sharedDoc.arrayBuffer()),audioBytes);
- await response('DELETE','/api/aspirations/'+mediaDream.dream.id,'a',{revision:4});
+ const previewBlocks=docDream.dream.blocks.map(b=>b.id===mediaBlock.id?{...b,mediaPreview:{duration:3,peaks:[.1,.8,0]}}:b);
+ const badPreview=previewBlocks.map(b=>b.id===mediaBlock.id?{...b,mediaPreview:{peaks:[2]}}:b);
+ assert.equal((await call('PATCH','/api/aspirations/'+mediaDream.dream.id,'a',{revision:4,dream:{...docDream.dream,blocks:badPreview}})).status,400);
+ const savedPreview=await response('PATCH','/api/aspirations/'+mediaDream.dream.id,'a',{revision:4,dream:{...docDream.dream,blocks:previewBlocks}});
+ const previewBlock=savedPreview.dream.blocks.find(b=>b.id===mediaBlock.id);assert.deepEqual(previewBlock.mediaPreview,{duration:3,peaks:[.1,.8,0]});
+ const previewShare=await response('POST','/api/semence-shares','a',{...shareBody,blocks:[previewBlock],visibility:'public'},201);
+ assert.deepEqual((await response('GET','/api/semence-shares/'+previewShare.item.id,'b')).item.blocks[0].mediaPreview,previewBlock.mediaPreview);
+ await response('DELETE','/api/aspirations/'+mediaDream.dream.id,'a',{revision:savedPreview.revision});
  assert.equal((await call('GET',docRead+'?share='+publicDoc.item.id,'b')).status,404);
  assert.equal((await call('GET',mediaRead,'a')).status,404);
  assert.equal((await call('GET',mediaRead+'?share='+publicMediaShare.item.id,'b')).status,404);

@@ -667,7 +667,7 @@ export async function handlePublications(request:Request,db:ProfileDatabase,secu
      }
     }
     if(!allowed)throw error(404,'aspiration_media_not_found');
-    return await readStoredMedia(bucket,mediaKey(id,asset));
+    return await readStoredMedia(bucket,mediaKey(id,asset),request.headers.get('range'));
    }
    if(method!=='POST')throw error(405,'method_not_allowed');
    if(!row)throw error(404,'aspiration_not_found');

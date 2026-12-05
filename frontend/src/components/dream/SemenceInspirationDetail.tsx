@@ -178,7 +178,7 @@ export default function SemenceInspirationDetail({block,initialMenu,editable,onC
                Ouvrir la publication
              </Text>
            </Pressable>
-         </>:['link','bookmark','embed'].includes(block.kind)?<SemenceLinkPreview block={block}/>:block.kind==='document'||block.kind==='pdf'?<SemenceDocumentPreview block={block} shareId={shareId}/>:isStoredSemenceMedia(block.content)?<SemenceMediaPlayer key={block.content} reference={block.content} kind={block.kind} shareId={shareId} title={block.title}/>:<>
+         </>:['link','bookmark','embed'].includes(block.kind)?<SemenceLinkPreview block={block}/>:block.kind==='document'||block.kind==='pdf'?<SemenceDocumentPreview block={block} shareId={shareId}/>:isStoredSemenceMedia(block.content)?<SemenceMediaPlayer key={block.content} reference={block.content} kind={block.kind} shareId={shareId} title={block.title} preview={block.mediaPreview} autoPlay={!initialMenu}/>:<>
            <Text selectable style={{fontSize:16,lineHeight:26,
              color:theme.foreground}}>{block.content}</Text>
            {hasSource?<Pressable onPress={openSource} accessibilityRole="button"

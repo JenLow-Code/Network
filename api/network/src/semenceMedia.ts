@@ -4,7 +4,8 @@ import {InputError} from './profile';
 // prevent collisions with music-workspace and publication objects.
 export type MediaBucket={
  put(key:string,body:ArrayBuffer|ReadableStream<Uint8Array>,options?:{httpMetadata:{contentType:string}}):Promise<unknown>;
- get(key:string):Promise<{body:ReadableStream<Uint8Array>;size:number;httpMetadata?:{contentType?:string}}|null>;
+ get(key:string,options?:{range:{offset:number;length:number}}):Promise<{body:ReadableStream<Uint8Array>;size:number;httpMetadata?:{contentType?:string}}|null>;
+ head?(key:string):Promise<{size:number;httpMetadata?:{contentType?:string}}|null>;
  delete(key:string):Promise<void>;
 };
 const uuid='[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
@@ -48,9 +49,28 @@ export function validateUpload(request:Request){
  if(size>MAX_UPLOAD_BYTES)throw new InputError(413,'aspiration_media_too_large');
  return {mime,size,body:request.body};
 }
-export async function readStoredMedia(bucket:MediaBucket,key:string){
- const object=await bucket.get(key);
- const mime=object?.httpMetadata?.contentType||'';
+/** Resolve a single HTTP byte range without downloading the whole object. */
+export function mediaByteRange(header:string,size:number):{offset:number;length:number}|null{
+ const match=/^bytes=(\d*)-(\d*)$/.exec(header.trim());
+ if(!match||(!match[1]&&!match[2])||size<1)return null;
+ if(!match[1]){
+  const suffix=Number(match[2]);if(!Number.isSafeInteger(suffix)||suffix<=0)return null;
+  const length=Math.min(size,suffix);return {offset:size-length,length};
+ }
+ const offset=Number(match[1]),end=match[2]?Number(match[2]):size-1;
+ if(!Number.isSafeInteger(offset)||!Number.isSafeInteger(end)||offset<0||offset>=size||end<offset)return null;
+ return {offset,length:Math.min(size-1,end)-offset+1};
+}
+export async function readStoredMedia(bucket:MediaBucket,key:string,rangeHeader?:string|null){
+ const metadata=rangeHeader&&bucket.head?await bucket.head(key):null;
+ if(rangeHeader&&bucket.head&&!metadata)throw new InputError(404,'aspiration_media_not_found');
+ const range=metadata&&rangeHeader?mediaByteRange(rangeHeader,metadata.size):null;
+ if(metadata&&!range)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+metadata.size,'Accept-Ranges':'bytes','Cache-Control':'no-store'}});
+ const object=await bucket.get(key,range?{range}:undefined);
+ const mime=object?.httpMetadata?.contentType||metadata?.httpMetadata?.contentType||'';
  if(!object||!mediaTypes.has(mime))throw new InputError(404,'aspiration_media_not_found');
- return new Response(object.body,{headers:{'Content-Type':mime,'Content-Length':String(object.size),'Content-Disposition':'attachment','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+ const headers:Record<string,string>={'Content-Type':mime,'Content-Length':String(range?range.length:object.size),'Content-Disposition':mediaKindForMime(mime)==='document'?'attachment':'inline','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+ if(bucket.head)headers['Accept-Ranges']='bytes';
+ if(range&&metadata)headers['Content-Range']='bytes '+range.offset+'-'+(range.offset+range.length-1)+'/'+metadata.size;
+ return new Response(object.body,{status:range?206:200,headers});
 }

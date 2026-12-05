@@ -34,8 +34,8 @@ export async function handle(request:Request,env:Env):Promise<Response>{
     if(allowed&&origin){
       h.set('Access-Control-Allow-Origin',origin);h.set('Vary','Origin');
       h.set('Access-Control-Allow-Methods','GET,POST,PUT,PATCH,DELETE,OPTIONS');
-      h.set('Access-Control-Allow-Headers','Authorization,Content-Type');
-      h.set('Access-Control-Expose-Headers','X-Request-Id');
+      h.set('Access-Control-Allow-Headers',mediaRoute.test(url.pathname)?'Authorization,Content-Type,Range':'Authorization,Content-Type');
+      h.set('Access-Control-Expose-Headers',mediaRoute.test(url.pathname)?'X-Request-Id,Content-Range,Accept-Ranges,Content-Length':'X-Request-Id');
     }
     h.set('Cache-Control','no-store');h.set('X-Content-Type-Options','nosniff');h.set('X-Request-Id',requestId);
     return new Response(response.body,{status:response.status,headers:h});

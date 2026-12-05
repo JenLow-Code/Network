@@ -35,10 +35,10 @@ export async function saveSemenceMedia(id:string,revision:number,block:DreamBloc
  const response=await apiBinary('/api/aspirations/'+id+'/media?'+query.toString(),{method:'POST',body:file,contentType:mime});
  return response.json();
 }
-export async function fetchSemenceMedia(value:string,shareId?:string){
+export async function fetchSemenceMedia(value:string,shareId?:string,options:{range?:string;signal?:AbortSignal}={}){
  const match=ref.exec(value);if(!match)throw Error('Média indisponible.');
  const query=shareId?'?share='+encodeURIComponent(shareId):'';
- return apiBinary('/api/aspirations/'+match[1]+'/media/'+match[2]+query);
+ return apiBinary('/api/aspirations/'+match[1]+'/media/'+match[2]+query,options);
 }
 
 /** Download an authorized private or explicitly shared file without exposing a bearer in its URL. */

@@ -170,17 +170,17 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
 
 
 /** Same authenticated identity bridge for private binary media. No bearer in URLs. */
-export async function apiBinary(path:string,options:{method?:'GET'|'POST'|'PUT';body?:Blob|FormData;contentType?:string}={}):Promise<Response>{
+export async function apiBinary(path:string,options:{method?:'GET'|'POST'|'PUT';body?:Blob|FormData;contentType?:string;range?:string;signal?:AbortSignal}={}):Promise<Response>{
  const semenceMedia=/^\/api\/aspirations\/aspiration-[a-f0-9-]{36}\/media(?:\/[a-f0-9-]{36})?$/.test(path.split('?')[0]);
  const proposalMedia=(options.method==='POST'&&/^\/api\/music\/music-[a-f0-9-]{36}\/proposals$/.test(path.split('?')[0]))||((!options.method||options.method==='GET')&&/^\/api\/music-proposals\/[a-f0-9-]{36}\/audio$/.test(path));
  const transferPart=options.method==='PUT'&&/^\/api\/music-transfers\/[a-f0-9-]{36}\/parts\/[1-9][0-9]*$/.test(path);
  if(!transferPart&&!proposalMedia&&!semenceMedia&&!(options.method==='POST'&&path==='/api/music/posts'&&typeof FormData!=='undefined'&&options.body instanceof FormData)&&!/^\/api\/music-workspaces\/music-[a-z0-9-]{1,80}\/assets(?:\/[a-f0-9-]{36})?$/.test(path)&&!((!options.method||options.method==='GET')&&/^\/api\/publications\/music-[a-f0-9-]{36}\/audio$/.test(path)))throw new ApiRequestError(400,'invalid_music_asset_path');
  let token=currentAccessToken()??await refreshAccessToken();
  if(!token)throw new ApiRequestError(401,'not_authenticated');
- const send=(bearer:string)=>fetch(API_BASE+path,{method:options.method||'GET',headers:{Authorization:'Bearer '+bearer,...(options.body&&!(typeof FormData!=='undefined'&&options.body instanceof FormData)?{'Content-Type':options.contentType||'application/octet-stream'}:{})},body:options.body});
+ const send=(bearer:string)=>fetch(API_BASE+path,{method:options.method||'GET',headers:{Authorization:'Bearer '+bearer,...(options.body&&!(typeof FormData!=='undefined'&&options.body instanceof FormData)?{'Content-Type':options.contentType||'application/octet-stream'}:{}),...(semenceMedia&&options.range?{Range:options.range}:{})},body:options.body,signal:options.signal});
  let response=await send(token);
  if(response.status===401){token=await refreshAccessToken();if(token)response=await send(token);}
  if(response.status===401){setAccessToken(null);listeners.forEach(fn=>fn(false));}
- if(!response.ok){const data=await response.json().catch(()=>null);throw new ApiRequestError(response.status,data?.error?.code||(semenceMedia?'aspiration_media_unavailable':'music_asset_unavailable'));}
+ if(!response.ok&&!(semenceMedia&&options.range&&response.status===416)){const data=await response.json().catch(()=>null);throw new ApiRequestError(response.status,data?.error?.code||(semenceMedia?'aspiration_media_unavailable':'music_asset_unavailable'));}
  return response;
 }
