@@ -619,7 +619,7 @@ shortcutAssert.ok(backSource.includes('router.canGoBack()')&&backSource.includes
 const discoverScreen=read('app/discover.tsx');
 // A talent-only feed is not empty: both gallery and empty states must use the same result.
 shortcutAssert.ok(discoverScreen.includes('items={visibleItems}'));
-shortcutAssert.ok(discoverScreen.includes("filter === 'Tout' ||"));
+shortcutAssert.ok(discoverScreen.includes('filterDiscoveryItems(shuffledFeed,filter,savedTalents')&&read('src/components/publication/DiscoveryFilters.tsx').includes("filter==='Tout'"));
 shortcutAssert.ok(discoverScreen.includes("filter !== 'Pour moi' && visibleItems.length === 0"));
 shortcutAssert.ok(discoverScreen.includes("filter === 'Talents' && visibleItems.length === 0"));
 shortcutAssert.ok(!discoverScreen.includes('const personPublications ='));

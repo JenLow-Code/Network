@@ -18,7 +18,7 @@ export function useDiscovery(params: { type?: string; q?: string; includeMine?:b
   const items=snapshot.profileId===profileId?snapshot.items:[];
   const [state, setState] = useState<LoadState>('loading');
   const [error, setError] = useState<string | null>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [pageCursor,setPageCursor]=useState<{key:string;profileId:typeof profileId;value:string|null}|null>(null);
   const loadingMore = useRef(false);
   const requestId = useRef(0);
   const query = new URLSearchParams();
@@ -26,10 +26,11 @@ export function useDiscovery(params: { type?: string; q?: string; includeMine?:b
   if (params.q) query.set('q', params.q);
   if(params.includeMine)query.set('includeMine','1');
   const key = query.toString();
+  const cursor=pageCursor?.key===key&&pageCursor.profileId===profileId?pageCursor.value:null;
 
   const load = useCallback(async () => {
     const request = ++requestId.current;
-    setCursor(null);
+    setPageCursor(null);
     setState('loading');
     setError(null);
     try {
@@ -38,7 +39,7 @@ export function useDiscovery(params: { type?: string; q?: string; includeMine?:b
       const mapped = toPublications(page.items);
       mapped.forEach(p => cache.set(p.id, p));
       setSnapshot({profileId,items:mapped});
-      setCursor(page.nextCursor);
+      setPageCursor({key,profileId,value:page.nextCursor});
       setState('ready');
     } catch (e) {
       if (request !== requestId.current) return;
@@ -58,7 +59,7 @@ export function useDiscovery(params: { type?: string; q?: string; includeMine?:b
       const mapped = toPublications(page.items);
       mapped.forEach(p => cache.set(p.id, p));
       setSnapshot(prev => ({profileId,items:[...(prev.profileId===profileId?prev.items:[]), ...mapped.filter(m => prev.profileId!==profileId||!prev.items.some(p => p.id === m.id))]}));
-      setCursor(page.nextCursor);
+      setPageCursor({key,profileId,value:page.nextCursor});
     } catch {
       /* keep what is shown; the next scroll retries */
     } finally {

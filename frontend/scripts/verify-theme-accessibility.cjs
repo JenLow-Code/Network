@@ -61,10 +61,13 @@ assert.ok(musicTabs.includes("accessibilityRole=\"tablist\"") &&
   musicTabs.includes("color={selected?'#CB245C':theme.muted}"),
   'Phone Music tabs must keep accessible magenta icon-and-dot selection');
 const discover = source('app/discover.tsx');
-assert.ok(discover.includes('accessibilityRole="tablist"') &&
-  discover.includes('{filters.map(f=>(') &&
-  discover.includes('<Pill key={f} text={filterTitle(f)} active={filter===f}') &&
-  discover.includes('onPress={()=>setFilter(f)}'),
+const discoveryFilters=source('src/components/publication/DiscoveryFilters.tsx');
+const publicationPicker=source('src/components/dream/PublicationSearchPicker.tsx');
+assert.ok(discover.includes('<DiscoveryFilters filter={filter} onChange={setFilter}/>') &&
+  publicationPicker.includes('<DiscoveryFilters filter={filter} onChange={setFilter}/>') &&
+  discoveryFilters.includes('accessibilityRole="tablist"') &&
+  discoveryFilters.includes('<Pill key={f} text={title(f)} active={filter===f}') &&
+  discoveryFilters.includes('onPress={()=>onChange(f)}'),
   'Discovery must preserve the current accessible, labelled filter pills on phone and desktop');
 assert.ok(hero.includes('const iconOnlyPhases = narrow;') &&
   hero.includes("tintColor={selected?activeAccent:reached?theme.muted:theme.border}") &&
@@ -92,11 +95,13 @@ assert.ok(musicTabs.includes("backgroundColor:'transparent',borderWidth:0,paddin
 const semence = source('src/components/dream/SemenceStudio.tsx');
 const inspirations = source('src/components/dream/SemenceInspirations.tsx');
 assert.ok(semence.includes("import SemenceInspirations from './SemenceInspirations'") &&
-  semence.includes('<SemenceInspirations dream={dream} editable={editable} showAddControl={editable}') &&
+  semence.includes('<SemenceInspirations dream={dream} editable={editable} addRequestToken={addRequestToken}') &&
+  semence.includes('stickyHeaderIndices={[2]}') &&
+  semence.includes('onPress={()=>setAddRequestToken(value=>value+1)}') &&
   semence.indexOf('<SemenceInspirations') < semence.indexOf('{!ws.desktop?footer:null}') &&
   inspirations.includes('accessibilityLabel="Ajouter une inspiration"') &&
-  inspirations.includes("kind:'document'") &&
-  inspirations.includes("kind:'link'"),
+  source('src/components/dream/semenceInspirationKinds.ts').includes("kind:'document'") &&
+  source('src/components/dream/semenceInspirationKinds.ts').includes("kind:'link'"),
   'Semence must restore its saved inspiration board and full add-inspiration menu');
 assert.ok(nav.includes('centerOverlayOnMobile') &&
   nav.includes('left:desktop?0:52,right:desktop?224:90') &&
@@ -108,7 +113,7 @@ assert.ok(nav.includes('centerOverlayOnMobile') &&
 const navTree = source('src/components/navigation/Nav.tsx');
 const publishedCard = source('src/components/dream/PublishedSemenceCard.tsx');
 const sharePanel = source('src/components/dream/SemenceShare.tsx');
-assert.ok(inspirations.includes('showAddControl&&blocks.length>0') &&
+assert.ok(semence.includes('accessibilityLabel="Ajouter une inspiration"') &&
   inspirations.includes('accessibilityRole="link"') &&
   inspirations.includes('Ajouter une inspiration') &&
   inspirations.includes("setChoosing(true);setMessage('');"),

@@ -300,15 +300,8 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
       {text:'Annuler',style:'cancel'},{text:'Supprimer',style:'destructive',onPress:run},
     ]);
   };
-  const pickDocument=()=>{
-    pickSemenceMedia(file=>{
-      setPendingMedia(file);setMessage('');
-      patchBlock({kind:'document',title:draft?.title?.trim()||'',caption:file.name.slice(0,160),content:'',media:[]});
-    },showError,true);
-  };
   const pickMedia=()=>{
     if(!draft)return;
-    if(draft.kind==='document'||draft.kind==='pdf'){pickDocument();return;}
     pickSemenceMedia(file=>{
       const block:DreamBlock={...draft,content:'',title:draft.title?.trim()||file.name.slice(0,160),
         kind:semenceMediaMime(file).startsWith('video/')?'video':'audio',media:[],mediaPreview:undefined};
@@ -570,16 +563,16 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
                 selected={!!pendingMedia||!!draft.content} editable={editable&&!savingMedia}
                 uploadLabel="Importer un document" replaceLabel="Remplacer le document" urlLabel="URL du document"
                 onError={showError} onBusyChange={setPhotoBusy}
-                onUpload={(accept,fail)=>pickSemenceMedia(file=>{
-                  setPendingMedia(file);patchBlock({kind:'document',title:draft.title||'',caption:file.name.slice(0,160),content:'',media:[]});accept();
-                },fail,true)}
-                onUrl={async content=>{setPendingMedia(null);patchBlock({content,caption:undefined,media:[]});}}
+                onUpload={(accept,fail)=>pickSemenceMedia(file=>accept(()=>{
+                  setPendingMedia(file);patchBlock({kind:'document',title:draft.title||'',caption:file.name.slice(0,160),content:'',media:[]});
+                }),fail,true)}
+                onUrl={async content=>()=>{setPendingMedia(null);patchBlock({content,caption:undefined,media:[]});}}
                 preview={pendingMedia||draft.content?<SemenceDocumentPreview block={draft} localFile={pendingMedia||undefined} compact/>:null}
                 nameField={input(draft.title||'',title=>patchBlock({title}),'Nom du document')}/>:null}
               {['link','bookmark','embed'].includes(draft.kind)?<InspirationSourceEditor
                 selected={!!draft.content} editable={editable&&!savingMedia} replaceLabel="Modifier le lien" urlLabel="URL du lien"
                 onError={showError} onBusyChange={setPhotoBusy}
-                onUrl={async content=>patchBlock({content})}
+                onUrl={async content=>()=>patchBlock({content})}
                 preview={draft.content?<Text numberOfLines={2} style={{padding:14,fontSize:13,color:palette}}>{draft.content}</Text>:null}
                 nameField={input(draft.title||'',title=>patchBlock({title}),'Nom de la référence')}/>:null}
               {['video','audio','music'].includes(draft.kind)?<>

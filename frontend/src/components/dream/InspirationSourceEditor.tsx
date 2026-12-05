@@ -13,11 +13,11 @@ export function inspirationLink(value:string):string|null{
  }catch{return null;}
 }
 
-type Upload=(accept:()=>void,fail:(message:string)=>void,busy:(value:boolean)=>void)=>void;
+type Upload=(accept:(apply:()=>void)=>void,fail:(message:string)=>void,busy:(value:boolean)=>void)=>void;
 /** Shared two-step media source selection and naming, with the same visual controls. */
 export function InspirationSourceEditor({selected,editable,uploadLabel,replaceLabel,urlLabel,onUpload,onUrl,onError,onBusyChange,preview,nameField}:{
  selected:boolean;editable:boolean;uploadLabel?:string;replaceLabel:string;urlLabel:string;
- onUpload?:Upload;onUrl:(value:string)=>Promise<void>;onError:(message:string)=>void;
+ onUpload?:Upload;onUrl:(value:string)=>Promise<()=>void>;onError:(message:string)=>void;
  onBusyChange:(busy:boolean)=>void;preview:React.ReactNode;nameField:React.ReactNode;
 }){
  const theme=useAppTheme();
@@ -27,14 +27,14 @@ export function InspirationSourceEditor({selected,editable,uploadLabel,replaceLa
  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
  const changeBusy=(value:boolean)=>{if(active.current){setBusy(value);onBusyChange(value);}};
  const fail=(message:string)=>{if(active.current)onError(message);};
- const accept=()=>{if(active.current){onError('');setMode(null);setUrl('');}};
+ const accept=(apply:()=>void)=>{if(active.current){apply();onError('');setMode(null);setUrl('');}};
  const upload=()=>{if(!busy&&editable){onError('');onUpload?.(accept,fail,changeBusy);}};
  const useUrl=async()=>{
   if(busy||!editable)return;
   const value=inspirationLink(url);
   if(!value){fail('Saisis une URL HTTPS valide.');return;}
   changeBusy(true);onError('');
-  try{await onUrl(value);accept();}catch(e){fail(e instanceof Error?e.message:'Impossible de charger cette référence.');}finally{changeBusy(false);}
+  try{accept(await onUrl(value));}catch(e){fail(e instanceof Error?e.message:'Impossible de charger cette référence.');}finally{changeBusy(false);}
  };
  const button=(icon:'cloud-upload-outline'|'link-outline',label:string,onPress:()=>void)=><Pressable
   accessibilityRole="button" disabled={busy||!editable} onPress={onPress}

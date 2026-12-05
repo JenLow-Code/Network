@@ -47,7 +47,7 @@ export function SemenceDocumentPreview({block,shareId,compact=false,localFile}: 
     const mime=(response.headers.get('content-type')||'').split(';')[0];
     const actual=fromMime(mime);setResolvedFormat(actual==='other'?known:actual);
     const total=Number(response.headers.get('content-range')?.split('/').pop()||response.headers.get('content-length')||0);
-    if(actual==='other'&&known==='other'||compact&&total>limit&&actual!=='text'){
+    if((actual==='other'&&known==='other')||(compact&&total>limit&&actual!=='text')){
      void response.body?.cancel();return;
     }
     blob=await response.blob();
@@ -120,8 +120,8 @@ export function SemenceDocumentPreview({block,shareId,compact=false,localFile}: 
          style:{width:'100%',height:'100%',border:0,background:'#FFFFFF'},
        })}
      </View>:null}
-   {format==='image'&&/^(https?:|data:image\/)/i.test(content)?
-     <Image source={{uri:content}} resizeMode="contain"
+   {format==='image'&&(previewUrl||/^(https?:|data:image\/)/i.test(content))?
+     <Image source={{uri:previewUrl||content}} resizeMode="contain"
        style={{height:270,width:'100%'}}/>:null}
    {(format==='text'||format==='word')&&!!textPreview?<View style={{gap:7}}>
      <Text selectable style={{fontSize:13,lineHeight:21,color:theme.foreground,
