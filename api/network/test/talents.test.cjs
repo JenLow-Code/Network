@@ -175,7 +175,13 @@ test('real SQLite: authenticated talent create/edit/read/delete, avatar/identity
  assert.equal((await response('GET','/api/aspirations/'+coverSeed.dream.id,'a')).dream.image,cover);
  assert.equal((await call('GET','/api/aspirations/'+coverSeed.dream.id,'b')).status,404);
  assert.equal((await call('POST','/api/aspirations','a',{title:'Too large',summary:'',image:cover+'AAAAAAAA',needs:[]})).status,400);
- await response('DELETE','/api/aspirations/'+coverSeed.dream.id,'a',{revision:coverSeed.revision});
+ const namedPhoto={id:'photo',kind:'image',content:cover,title:'Photo inspiration',media:[],size:'small',tileSize:'1x1',tone:'clear'};
+ const linkedPhoto={...namedPhoto,id:'linked-photo',content:'https://example.test/photo.png',title:'Photo URL',tileSize:'2x1'};
+ const quotation={id:'quote',kind:'quote',title:'Auteur',content:'Une citation.',size:'small',tone:'clear'};
+ const board=await response('PATCH','/api/aspirations/'+coverSeed.dream.id,'a',{revision:coverSeed.revision,dream:{...coverSeed.dream,blocks:[namedPhoto,linkedPhoto,quotation]}});
+ assert.deepEqual((await response('GET','/api/aspirations/'+coverSeed.dream.id,'a')).dream.blocks,[namedPhoto,linkedPhoto,quotation]);
+ assert.equal((await call('GET','/api/aspirations/'+coverSeed.dream.id,'b')).status,404);
+ await response('DELETE','/api/aspirations/'+coverSeed.dream.id,'a',{revision:board.revision});
  // Original-sized audio/video is streamed to storage; only a reference enters SQLite.
  const mediaDream=await response('POST','/api/aspirations','a',{title:'Media aspiration',summary:'',image:'',needs:[]},201);
  const mediaPath='/api/aspirations/'+mediaDream.dream.id+'/media';

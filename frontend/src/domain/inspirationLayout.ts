@@ -9,6 +9,13 @@ export const tileSizeOf=(block:DreamBlock):TileSize=>block.tileSize??'1x1';
 export const isWideTile=(block:DreamBlock):boolean=>tileSizeOf(block).startsWith('2');
 export const isTallTile=(block:DreamBlock):boolean=>tileSizeOf(block).endsWith('x2');
 
+/** Contain the actual aspect ratio within the available card or viewer height. */
+export function inspirationPhotoHeight(width:number,dimensions:{width:number;height:number}|null,maxHeight=420,minHeight=0):number{
+ const natural=width>0&&dimensions&&dimensions.width>0&&dimensions.height>0?
+   width*dimensions.height/dimensions.width:150;
+ return Math.max(minHeight,Math.min(maxHeight,Math.max(1,natural)));
+}
+
 function estimateHeight(block:DreamBlock):number{
  const wide=isWideTile(block),tall=isTallTile(block);
  if(['image','gallery'].includes(block.kind))
@@ -21,7 +28,7 @@ function estimateHeight(block:DreamBlock):number{
  const approximateLineWidth=wide?44:21;
  const maxLines=tall?15:wide?7:9;
  const lines=Math.min(maxLines,Math.max(1,Math.ceil(length/approximateLineWidth)));
- return Math.max(tall?300:120,12+14+8+lines*(block.kind==='quote'?22:19)+12);
+ return Math.max(tall?300:0,12+14+8+lines*(['quote','poem'].includes(block.kind)?24:19)+12);
 }
 
 function balancedColumns(blocks:DreamBlock[],measurements:Record<string,number>):{

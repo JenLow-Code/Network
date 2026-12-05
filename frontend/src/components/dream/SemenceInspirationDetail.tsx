@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Image, Linking, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Linking, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -15,14 +15,13 @@ import RichInspirationNote from './RichInspirationNote';
 import {SemenceMediaPlayer} from './SemenceMediaPlayer';
 import {isStoredSemenceMedia} from '@/domain/semenceMedia';
 import {PAGE_TITLE_FONT_SIZE,PAGE_TITLE_LINE_HEIGHT} from '@/theme/workspaceLayout';
+import {InspirationPhoto,inspirationPhotoSource} from './InspirationPhoto';
 
 const brown='#B88962';
-const isImage=(b:DreamBlock)=>['image','gallery'].includes(b.kind)
-  && /^(https?:|data:image\/|file:|blob:)/i.test((b.media?.[0]||b.content).trim());
 const kindName=(b:DreamBlock):string=>
   b.kind==='quote'||b.kind==='poem'?QUOTE_POEM_LABEL:b.kind==='bible-verse'?'Verset biblique':
   b.kind==='publication-ref'?'Publication':b.kind==='profile-ref'?'Profil':
-  b.kind==='image'?'Photo':b.kind==='document'?'Document':
+  (b.kind==='image'||b.kind==='gallery')?'Photo':b.kind==='document'?'Document':
   b.kind==='note'?'Note':'Inspiration';
 
 export default function SemenceInspirationDetail({block,initialMenu,editable,onClose,onEdit,onDelete,onShare,onResize,shareId}:{
@@ -31,6 +30,7 @@ export default function SemenceInspirationDetail({block,initialMenu,editable,onC
  onResize?:(size:TileSize)=>void;
 }){
  const theme=useAppTheme();
+ const photo=inspirationPhotoSource(block);
  const [menuOpen,setMenuOpen]=useState(initialMenu);
  const [sizeOpen,setSizeOpen]=useState(false);
  const [error,setError]=useState('');
@@ -72,7 +72,7 @@ export default function SemenceInspirationDetail({block,initialMenu,editable,onC
        <View style={{flexDirection:'row',alignItems:'center',gap:9}}>
          <Text numberOfLines={2} style={{fontSize:PAGE_TITLE_FONT_SIZE,lineHeight:PAGE_TITLE_LINE_HEIGHT,fontWeight:'700',letterSpacing:-0.35,
            color:theme.foreground,flex:1}}>
-           {block.kind==='quote'?QUOTE_POEM_LABEL:block.title||kindName(block)}
+           {block.title?.trim()||kindName(block)}
          </Text>
          {editable||onShare?<Pressable accessibilityRole="button" accessibilityLabel="Options de cette inspiration"
            accessibilityState={{expanded:menuOpen}}
@@ -131,16 +131,9 @@ export default function SemenceInspirationDetail({block,initialMenu,editable,onC
        </View>:null}
        <ScrollView keyboardShouldPersistTaps="handled"
          contentContainerStyle={{paddingBottom:12,gap:15}}>
-         {isImage(block)?<>
-           <Image source={{uri:block.media?.[0]||block.content}}
-             resizeMode="contain" style={{height:310,width:'100%'}}/>
-           {!!block.title?<Text style={{fontSize:13,color:theme.muted}}>{block.title}</Text>:null}
-         </>:block.kind==='quote'?<View style={{gap:8}}>
+         {photo?<InspirationPhoto uri={photo} label={block.title||'Photo'} maxHeight={560}/>:block.kind==='quote'?<View style={{gap:8}}>
            <Text style={{fontSize:22,lineHeight:34,fontFamily:'serif',
              fontStyle:'italic',color:theme.foreground}}>{'“'+block.content+'”'}</Text>
-           {!!block.title?<Text style={{fontSize:13,color:theme.muted}}>
-             — {block.title}
-           </Text>:null}
          </View>:block.kind==='note'?<RichInspirationNote
              blocks={block.noteBlocks||[]} editable={false} onChange={()=>{}}/>:
            block.kind==='poem'?<View style={{gap:8}}>

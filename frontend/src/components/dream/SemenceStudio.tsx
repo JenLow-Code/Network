@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
+import {Ionicons} from '@expo/vector-icons';
 import { useAppTheme } from '@/theme/AppTheme';
 import { workspaceLayout } from '@/theme/workspaceLayout';
 import { useDreams } from '@/domain/dreamRepository';
@@ -22,6 +23,7 @@ export default function SemenceStudio({dream,onBack,onNavigate}:{
  const [confirm,setConfirm]=useState(false);
  const [shareIds,setShareIds]=useState<string[]|null>(null);
  const [shareOpen,setShareOpen]=useState(false);
+ const [addRequestToken,setAddRequestToken]=useState(0);
  const editable=dream.phase==='Rêve';
  const ws=workspaceLayout(width);
  const accent='#B88962';
@@ -74,7 +76,7 @@ export default function SemenceStudio({dream,onBack,onNavigate}:{
   </View>:null;
  return <View style={{flex:1,backgroundColor:theme.background}}>
   <ScrollView showsVerticalScrollIndicator={false} style={{flex:1,backgroundColor:'transparent'}}
-   keyboardShouldPersistTaps="handled"
+   keyboardShouldPersistTaps="handled" stickyHeaderIndices={[2]}
    contentContainerStyle={{paddingLeft:ws.contentGutter,paddingRight:ws.gutter,paddingTop:12,
      paddingBottom:24,maxWidth:ws.maxWidth,width:'100%',alignSelf:'center'}}>
    <DreamPhaseHeader dream={dream} phase="Rêve"
@@ -84,9 +86,16 @@ export default function SemenceStudio({dream,onBack,onNavigate}:{
    </View>
    {/* The private Semence moodboard must always be part of this workspace.
        Keep persisted blocks and the existing add-document/link/photo/verse menu. */}
-   <View style={{marginTop:18,marginBottom:5,gap:12}}>
+   <View style={{marginTop:18,paddingVertical:8,flexDirection:'row',alignItems:'center',gap:9,backgroundColor:theme.background,zIndex:100}}>
      <Text accessibilityRole="header" style={{fontSize:width<700?20:22,fontWeight:'800',letterSpacing:-0.5,color:theme.foreground}}>Inspirations</Text>
-     <SemenceInspirations dream={dream} editable={editable} showAddControl={editable}
+     {editable?<Pressable accessibilityRole="button" accessibilityLabel="Ajouter une inspiration"
+       onPress={()=>setAddRequestToken(value=>value+1)}
+       style={{width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}>
+       <Ionicons name="add" size={25} color="#A5713D"/>
+     </Pressable>:null}
+   </View>
+   <View style={{marginBottom:5,zIndex:0}}>
+     <SemenceInspirations dream={dream} editable={editable} addRequestToken={addRequestToken}
        onShareInspiration={id=>{setShareIds([id]);setShareOpen(true);}}/>
    </View>
    {shareOpen?<SemenceShare key={(shareIds||[]).join('-')||'all'}

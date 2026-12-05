@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, Image, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Alert, Animated, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDreams } from '@/domain/dreamRepository';
-import { pickDreamImage } from '@/lib/pickDreamImage';
+import {SemencePhotoEditor} from './SemencePhotoEditor';
+import {inspirationPhotoSource} from './InspirationPhoto';
 import {isStoredSemenceMedia,pickSemenceMedia,semenceMediaMime,downloadSemenceFile} from '@/domain/semenceMedia';
-import {SemenceMediaCover} from './SemenceMediaCover';
 import {PAGE_TITLE_FONT_SIZE,PAGE_TITLE_LINE_HEIGHT} from '@/theme/workspaceLayout';
 import { usePublication } from '@/lib/api/hooks';
 import PublicationSearchPicker from './PublicationSearchPicker';
@@ -14,147 +14,21 @@ import SemenceInspirationDetail from './SemenceInspirationDetail';
 import SemencePublicationCover from './SemencePublicationCover';
 import SemenceProfileCover from './SemenceProfileCover';
 import SemenceProfilePicker from './SemenceProfilePicker';
-import { documentKind, documentLabel } from './SemenceDocumentPreview';
-import { linkHost } from './SemenceLinkPreview';
-import { layoutInspirations, isTallTile, isWideTile, reorderInspiration, tileSizeOf, type TileSize } from '@/domain/inspirationLayout';
+import { layoutInspirations, reorderInspiration, tileSizeOf, type TileSize } from '@/domain/inspirationLayout';
 import RichInspirationNote from './RichInspirationNote';
 import DreamSaveError from './DreamSaveError';
 import SavedBiblePassagePicker from '@/components/bible/SavedBiblePassagePicker';
 import { bibleReference } from '@/domain/bibleLibrary';
 import { publicationPath } from '@/components/publication/PublicationGallery';
-import { QUOTE_POEM_LABEL, type DreamBlock, type DreamBlockKind, type DreamEntry } from '@/domain/dreamWorkspace';
+import { type DreamBlock, type DreamBlockKind, type DreamEntry } from '@/domain/dreamWorkspace';
+
+import {options,typeLabel} from './semenceInspirationKinds';
+import {InspirationTile} from './InspirationTile';
+export {InspirationTile} from './InspirationTile';
 
 const freshId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const isRemote=(url:string)=>/^https?:\/\/[^ ]+/i.test(url.trim());
-const hasImage=(block:DreamBlock)=>['image','gallery'].includes(block.kind) &&
-  /^(https?:|data:image\/|file:|blob:)/i.test((block.media?.[0]||block.content).trim());
 const palette='#B88962';
-type Option={kind:DreamBlockKind;label:string;icon:keyof typeof Ionicons.glyphMap};
-const options:Option[]=[
-  {kind:'image',label:'Photo',icon:'image-outline'},
-  {kind:'quote',label:QUOTE_POEM_LABEL,icon:'chatbubble-ellipses-outline'},
-  {kind:'note',label:'Note',icon:'create-outline'},
-  {kind:'bible-verse',label:'Verset biblique',icon:'book-outline'},
-  {kind:'publication-ref',label:'Publication',icon:'albums-outline'},
-  {kind:'profile-ref',label:'Profil',icon:'person-outline'},
-  {kind:'document',label:'Document',icon:'document-attach-outline'},
-  {kind:'link',label:'Lien',icon:'link-outline'},
-  {kind:'video',label:'Vidéo / audio',icon:'play-circle-outline'},
-];
-function typeLabel(kind:DreamBlockKind) {
-  return options.find(item=>item.kind===kind)?.label||(
-    kind==='poem'?QUOTE_POEM_LABEL:kind==='pdf'?'Document':kind==='audio'||kind==='music'?'Audio':'Inspiration');
-}
-function typeIcon(kind:DreamBlockKind):keyof typeof Ionicons.glyphMap{
-  if(kind==='pdf'||kind==='document')return 'document-text-outline';
-  if(kind==='poem')return 'book-outline';
-  if(kind==='note')return 'create-outline';
-  if(kind==='publication-ref')return 'albums-outline';
-  if(kind==='profile-ref')return 'person-outline';
-  if(kind==='bible-verse')return 'book-outline';
-  if(kind==='video')return 'videocam-outline';
-  if(kind==='audio'||kind==='music')return 'musical-notes-outline';
-  if(kind==='quote')return 'chatbubble-outline';
-  if(kind==='link'||kind==='bookmark'||kind==='embed')return 'link-outline';
-  if(kind==='image'||kind==='gallery')return 'image-outline';
-  return 'sparkles-outline';
-}
-/** A shared compact card rhythm: same height and typography across reference types. */
-export function InspirationTile({block,onPress,onLongPress,hasFooter=false}:{
- block:DreamBlock;onPress:()=>void;onLongPress:()=>void;hasFooter?:boolean;
-}) {
- const theme=useAppTheme();
- const image=hasImage(block);
- const document=block.kind==='document'||block.kind==='pdf';
- const publication=block.kind==='publication-ref';
- const profile=block.kind==='profile-ref';
- const verse=block.kind==='bible-verse';
- const link=['link','bookmark','embed'].includes(block.kind);
- const quote=block.kind==='quote';
- const poem=block.kind==='poem';
- const note=block.kind==='note';
- const wide=isWideTile(block);
- const tall=isTallTile(block);
- const surface=theme.dark?'#2A2B2D':'#F5F1ED';
- const fullLabel=verse?block.title||'Verset biblique':
-   quote?block.title||QUOTE_POEM_LABEL:block.title||typeLabel(block.kind);
- const label=(verse?block.title||'VERSET BIBLIQUE':
-   quote||poem?block.title?.trim()||QUOTE_POEM_LABEL:
-   note?block.title?.trim()||'NOTE':typeLabel(block.kind)).toUpperCase();
- const noteSummary=(block.noteBlocks||[]).map(b=>b.type==='checklist'
-   ?(b.checked?'☑ ':'☐ ')+b.text:b.title?b.title+' '+b.text:b.text).join('\n');
- const contentLimit=tall?15:wide?7:9;
- const imageHeight=tall?(wide?305:294):wide?190:157;
- return <Pressable accessibilityRole="button"
-   accessibilityLabel={'Ouvrir '+typeLabel(block.kind)+': '+fullLabel}
-   accessibilityHint="Appui long ou clic droit pour modifier, supprimer ou partager"
-   onPress={onPress} onLongPress={onLongPress} delayLongPress={460}
-   {...(Platform.OS==='web'?{onContextMenu:(event:any)=>{
-     event.preventDefault();onLongPress();
-   }} as any:{})}
-   style={{width:'100%',borderRadius:12,overflow:'hidden',
-     borderBottomLeftRadius:hasFooter?0:12,borderBottomRightRadius:hasFooter?0:12,
-     backgroundColor:surface,minHeight:tall?300:110}}>
-   {profile?<SemenceProfileCover handle={block.content} name={block.title}
-     avatar={block.media?.[0]} height={tall?305:wide?190:165}/>:
-    publication?<SemencePublicationCover publicationId={block.content}
-     tileHeight={tall?wide?315:305:wide?190:165}/>:
-    image?<View>
-      <Image source={{uri:block.media?.[0]||block.content}}
-        style={{width:'100%',height:imageHeight}} resizeMode="cover"/>
-      {!!block.title?<Text numberOfLines={2} style={{paddingHorizontal:11,
-        paddingVertical:9,fontSize:12,fontWeight:'600',
-        color:theme.foreground}}>{block.title}</Text>:null}
-    </View>:['audio','music','video'].includes(block.kind)&&isStoredSemenceMedia(block.content)?<SemenceMediaCover block={block} height={tall?260:wide?158:120}/>:document?<View style={{
-      paddingHorizontal:wide?15:12,paddingVertical:14,
-      flexDirection:wide?'row':'column',alignItems:wide?'center':'flex-start',
-      gap:11,minHeight:tall?300:wide?126:165}}>
-      <View style={{width:wide?54:49,height:wide?64:59,
-        borderRadius:9,backgroundColor:theme.dark?'#38383A':'#EDE3D9',
-        justifyContent:'center',alignItems:'center',gap:3}}>
-        <Ionicons name="document-text-outline" size={23} color="#A5713D"/>
-        <Text style={{fontSize:9,color:'#A5713D',fontWeight:'700'}}>
-          {documentKind(block).toUpperCase()}
-        </Text>
-      </View>
-      <View style={{flex:wide?1:undefined,alignSelf:'stretch',gap:6}}>
-        <Text style={{fontSize:9,letterSpacing:.7,fontWeight:'700',
-          color:'#A5713D'}}>DOCUMENT</Text>
-        <Text numberOfLines={tall?8:wide?3:5}
-          style={{fontSize:wide?14:12,lineHeight:wide?20:18,
-            fontWeight:'600',color:theme.foreground}}>
-          {documentLabel(block)}
-        </Text>
-      </View>
-    </View>:
-    <View style={{padding:12,gap:8,minHeight:tall?300:120}}>
-      <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
-        <Ionicons name={typeIcon(block.kind)} size={14} color="#A5713D"/>
-        <Text numberOfLines={1} style={{
-          fontSize:9,letterSpacing:.6,fontWeight:'700',
-          color:'#A5713D',flex:1}}>
-          {label}
-        </Text>
-      </View>
-      {link?<View style={{gap:6}}>
-        {!!block.title?<Text numberOfLines={2}
-          style={{fontSize:13,lineHeight:18,fontWeight:'600',
-            color:theme.foreground}}>{block.title}</Text>:null}
-        <Text numberOfLines={wide?3:2} ellipsizeMode="middle"
-          style={{fontSize:11,lineHeight:17,color:'#A5713D',
-            textDecorationLine:'underline'}}>{block.content}</Text>
-      </View>:
-      <Text numberOfLines={contentLimit}
-        style={{fontFamily:quote||poem||verse?'serif':undefined,
-          fontSize:quote?15:poem?13:verse?13:13,
-          lineHeight:quote?22:19,fontStyle:quote?'italic':'normal',
-          color:verse?'#C02772':theme.foreground}}>
-        {quote?'“'+block.content+'”':note?noteSummary:isStoredSemenceMedia(block.content)?block.title||typeLabel(block.kind):block.content}
-      </Text>}
-    </View>}
- </Pressable>;
-}
-
 
 type MeasurableTile={measureInWindow:(fn:(x:number,y:number,width:number,height:number)=>void)=>void};
 
@@ -288,6 +162,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
   const [draft,setDraft]=useState<DreamBlock|null>(null);
   const [pendingMedia,setPendingMedia]=useState<File|null>(null);
   const [savingMedia,setSavingMedia]=useState(false);
+  const [photoBusy,setPhotoBusy]=useState(false);
   const mediaLock=useRef(false);
   const [selectedBlock,setSelectedBlock]=useState<DreamBlock|null>(null);
   const [selectedMenu,setSelectedMenu]=useState(false);
@@ -374,7 +249,7 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
     setPendingMedia(null);setDraft(base);setChoosing(false);setMessage('');
     setPicker(kind==='bible-verse'?'bible':kind==='publication-ref'?'publication':kind==='profile-ref'?'profile':null);
   };
-  const close=()=>{if(mediaLock.current)return;setPendingMedia(null);setChoosing(false);setDraft(null);setPicker(null);setMessage('');};
+  const close=()=>{if(mediaLock.current)return;setPhotoBusy(false);setPendingMedia(null);setChoosing(false);setDraft(null);setPicker(null);setMessage('');};
   const showError=(msg:string)=>{setMessage(msg);};
   const uploadMedia=async(block:DreamBlock,file:File)=>{
     if(!editable||mediaLock.current)return;
@@ -384,9 +259,10 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
     finally{mediaLock.current=false;setSavingMedia(false);}
   };
   const save=async()=>{
-    if(!draft||!editable||mediaLock.current)return;
+    if(!draft||!editable||mediaLock.current||photoBusy)return;
     const title=draft.title?.trim()||'';
     const content=draft.content.trim();
+    if(['image','gallery'].includes(draft.kind)&&!inspirationPhotoSource(draft))return showError('Ajoute une photo avant d’enregistrer.');
     if(draft.kind==='quote'&&!content)return showError('Écris la citation ou le poème à conserver.');
     if(draft.kind==='note'&&!draft.noteBlocks?.length)return showError('Ajoute au moins un bloc dans cette note.');
     if(draft.kind==='poem'&&!content)return showError('Écris ton poème ou ton texte.');
@@ -428,10 +304,6 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
   };
   const pickMedia=()=>{
     if(!draft)return;
-    if(draft.kind==='image'){
-      pickDreamImage(content=>patchBlock({content,media:[content]}),showError);
-      return;
-    }
     if(draft.kind==='document'||draft.kind==='pdf'){pickDocument();return;}
     pickSemenceMedia(file=>{
       const block:DreamBlock={...draft,content:'',title:draft.title?.trim()||file.name.slice(0,160),
@@ -591,25 +463,16 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
                  setPicker(null);}}
               onDone={()=>setPicker(null)}/>:null}
             {draft&&!picker?<>
-              {draft.kind==='image'||draft.kind==='gallery'?<>
-                <Pressable accessibilityRole="button" onPress={pickMedia} disabled={!editable}
-                  style={{height:105,borderRadius:12,borderWidth:1,borderColor:theme.border,
-                    alignItems:'center',justifyContent:'center',gap:9,
-                    backgroundColor:theme.background}}>
-                  {hasImage(draft)?<Image source={{uri:draft.media?.[0]||draft.content}}
-                    style={{width:'100%',height:105,borderRadius:11}}/>:
-                    <><Ionicons name="image-outline" color={palette} size={23}/>
-                    <Text style={{color:theme.foreground,fontSize:13}}>Choisir une photo</Text></>}
-                </Pressable>
-                {input(draft.title||'',title=>patchBlock({title}),'Légende (facultative)')}
-                {input(draft.content,content=>patchBlock({content,media:[]}),
-                  'Ou coller l’URL de l’image')}
-              </>:null}
+              {draft.kind==='image'||draft.kind==='gallery'?<SemencePhotoEditor
+                uri={inspirationPhotoSource(draft)} editable={editable&&!savingMedia}
+                onChange={content=>patchBlock({content,media:[]})}
+                onBusyChange={setPhotoBusy} onError={showError}
+                nameField={input(draft.title||'',title=>patchBlock({title}),'Nom (facultatif)')}/>:null}
               {draft.kind==='quote'?<>
-                {input(draft.content,content=>patchBlock({content}),
-                  'Écris ta citation ou ton poème…',true)}
                 {input(draft.title||'',title=>patchBlock({title}),
                   'Auteur ou source (facultatif)')}
+                {input(draft.content,content=>patchBlock({content}),
+                  'Écris ta citation ou ton poème…',true)}
               </>:null}
               {draft.kind==='note'?<>
                 {input(draft.title||'',title=>patchBlock({title}),'Titre de la note (facultatif)')}
@@ -736,9 +599,9 @@ export default function SemenceInspirations({dream,editable,onShareInspiration,a
               </>:null}
               {!!message?<Text accessibilityRole="alert"
                 style={{fontSize:12,color:'#BD3858',lineHeight:18}}>{message}</Text>:null}
-              {editable?<View style={{gap:10,marginTop:5}}>
-                <Pressable accessibilityRole="button" onPress={()=>void save()} disabled={savingMedia}
-                  style={{backgroundColor:theme.foreground,opacity:savingMedia ? .6 : 1,
+              {editable&&(!['image','gallery'].includes(draft.kind)||!!inspirationPhotoSource(draft))?<View style={{gap:10,marginTop:5}}>
+                <Pressable accessibilityRole="button" onPress={()=>void save()} disabled={savingMedia||photoBusy}
+                  style={{backgroundColor:theme.foreground,opacity:savingMedia||photoBusy ? .6 : 1,
                     paddingVertical:14,borderRadius:11,alignItems:'center'}}>
                   <Text style={{fontWeight:'700',color:theme.background,fontSize:14}}>
                     {savingMedia?(pendingMedia?'Importation…':'Enregistrement…'):'Enregistrer'}
