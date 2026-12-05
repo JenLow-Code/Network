@@ -24,7 +24,7 @@ test('personal preferences, contact notification events and direct chat: actual 
  const db={prepare(sql){const stmt=raw.prepare(sql);return {bind(...values){return {first:async()=>stmt.get(...values)||null,all:async()=>({results:stmt.all(...values)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...values).changes)}})}}}}};
  const security={fetch:async r=>{
   const token=r.headers.get('authorization');
-  if(!['Bearer a','Bearer b','Bearer c','Bearer tools'].includes(token))return new Response(null,{status:401});
+  if(!['Bearer a','Bearer b','Bearer c','Bearer d','Bearer tools'].includes(token))return new Response(null,{status:401});
   const u=token==='Bearer tools'?'a':token.slice(7);
   return Response.json({user:{id:u,profile_id:'n'+u,product:token==='Bearer tools'?'tools':'network',account_status:'active',email:u+'@example.test'}});
  }};
@@ -147,6 +147,20 @@ test('personal preferences, contact notification events and direct chat: actual 
  assert.equal(pending.actionable,true);assert.equal(pending.message,'J’aimerais jouer ensemble.');
  assert.ok(pending.body.includes('Violon'));assert.equal(pending.actor.avatarUrl,null);
  assert.equal((await ok('GET','/api/notifications','a')).items.some(n=>n.sourceId===collaboration.id),false);
+ const scopedProfile='/api/users/carol?notification='+encodeURIComponent(pending.id);
+ assert.equal((await call('GET','/api/users/carol','b')).status,404);
+ const inspected=(await ok('GET',scopedProfile,'b')).profile;
+ assert.equal(inspected.displayName,'Carol');assert.equal(inspected.visibility,'private');
+ assert.equal(inspected.bio,'');assert.equal(inspected.avatarUrl,null);assert.equal(inspected.church,null);
+ assert.deepEqual(inspected.talents,[]);assert.equal(inspected.contactStatus,'none');
+ assert.equal((await call('GET',scopedProfile,null)).status,401);
+ assert.equal((await call('GET',scopedProfile,'tools')).status,403);
+ // A fourth active account has no existing contact permission with either party.
+ raw.exec("INSERT INTO users VALUES('d','dana','Dana','active'); INSERT INTO product_profiles VALUES('nd','d','network','active'); INSERT INTO net_identity_profiles(id,user_id,handle,display_name) VALUES('nd','d','dana','Dana');");
+ assert.equal((await call('GET','/api/users/dana?notification='+encodeURIComponent(pending.id),'b')).status,404);
+ assert.equal((await call('GET',scopedProfile,'d')).status,404);
+ assert.equal((await call('GET','/api/users/carol?notification=forged','b')).status,404);
+ assert.equal((await ok('GET','/api/notifications','b')).items.find(n=>n.id===pending.id).actionable,true);
  const response='/api/talent-collaborations/'+collaboration.id;
  assert.equal((await call('PATCH',response,'a',{decision:'accept'})).status,404);
  assert.equal((await call('PATCH',response,'c',{decision:'accept'})).status,404);

@@ -108,7 +108,7 @@ export function usePublication(id: string | undefined) {
 }
 
 /** Server-authorized profile and publication feed; self preview never includes locked drafts. */
-export function useMemberProfile(handle: string | undefined) {
+export function useMemberProfile(handle: string | undefined, notificationId?:string) {
   const [profile,setProfile]=useState<ApiProfile|null>(null);
   const [posts,setPosts]=useState<Publication[]>([]);
   const [state,setState]=useState<LoadState|'not_found'>('loading');
@@ -119,7 +119,7 @@ export function useMemberProfile(handle: string | undefined) {
     setProfile(null);setPosts([]);setState('loading');setPublicationsState('loading');
     if(!handle){setState('not_found');return;}
     try{
-      const p=await api<{profile:ApiProfile}>(`/api/users/${encodeURIComponent(handle)}`,{auth:'required'});
+      const p=await api<{profile:ApiProfile}>(`/api/users/${encodeURIComponent(handle)}${notificationId?'?notification='+encodeURIComponent(notificationId):''}`,{auth:'required'});
       if(id!==requestId.current)return;
       if(isRetiredFixture(p.profile)){setState('not_found');return;}
       const projected=p.profile;
@@ -139,7 +139,7 @@ export function useMemberProfile(handle: string | undefined) {
       if(id!==requestId.current)return;
       setProfile(null);setPosts([]);setState(e instanceof ApiRequestError&&e.status===404?'not_found':'error');
     }
-  },[handle]);
+  },[handle,notificationId]);
   useEffect(()=>{void load();return()=>{requestId.current++;};},[load]);
   const current=profile?.handle.toLocaleLowerCase()===handle?.toLocaleLowerCase()?profile:null;
   return {profile:current,posts:current?posts:[],state:!current&&state==='ready'?'loading' as const:state,publicationsState,retry:load};

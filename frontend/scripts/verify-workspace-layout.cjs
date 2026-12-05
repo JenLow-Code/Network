@@ -538,7 +538,9 @@ if(!contactSheet.includes('name="refresh-outline"')||
    contactSpace.includes('contactInbox.incoming.length')||
    !contactNotifications.includes('feed.items')||
    !contactNotifications.includes("decision==='accept'?'accepted':'declined'")||
-   !contactNotifications.includes("pathname:'/space',params:{contacts:'1'}")||
+   !contactNotifications.includes("if(!canRespondToNotification(n)||selectedId!==n.id)return;")||
+   !contactNotifications.includes('<NotificationDetail notification={selected}')||
+   !contactNotifications.includes('inspect(n);return;')||
    !contactSpace.includes("<ContactSheet initiallyOpen={contacts==='1'}")){
   console.error('Contact feedback, responsive refresh or pending notification integration regression.');process.exitCode=1;
 }
@@ -599,8 +601,9 @@ if(contactTopActions.includes('personalFeatures.map(f=>action(f.id))')||contactT
    !communication.includes("'/api/conversations',{auth:'required'")||
    contactSpace.includes("router.push('/notifications')")||contactSpace.includes("router.push('/talent-invitations')")||
    !contactNotifications.includes('dayLabel(date)')||
-   !contactNotifications.includes("act(n,'accept')")||
-   !contactNotifications.includes("act(n,'decline')")){
+   !contactNotifications.includes('onDecision={decision=>void act(selected,decision)}')||
+   !read('src/components/notifications/NotificationDetail.tsx').includes("onDecision('accept')")||
+   !read('src/components/notifications/NotificationDetail.tsx').includes("onDecision('decline')")){
  console.error('Dynamic shortcut, independent messages or chronological notification feed regression.');process.exitCode=1;
 }
 console.log('PASS all 30 ordered shortcut pairs and 360 replacement cases; one shared pin and five overflow destinations on every device.');

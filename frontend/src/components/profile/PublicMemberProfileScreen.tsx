@@ -21,8 +21,8 @@ import {profileTalentToPublication} from '@/lib/api/adapters';
 import {api,ApiRequestError} from '@/lib/api/client';
 
 /** Shared read-only public presentation, for visitors and the owner's preview. */
-export function PublicMemberProfileScreen({handle}:{handle:string}){
-  const remote=useMemberProfile(handle),theme=useAppTheme();
+export function PublicMemberProfileScreen({handle,notificationId}:{handle:string;notificationId?:string}){
+  const remote=useMemberProfile(handle,notificationId),theme=useAppTheme();
   const {width:screenWidth}=useWindowDimensions(),ws=workspaceLayout(screenWidth);
   const [canvasWidth,setCanvasWidth]=useState(0);
   const width=canvasWidth||Math.max(100,Math.min(ws.maxWidth??screenWidth,screenWidth-(ws.desktop?236:0))-ws.contentGutter-ws.gutter);

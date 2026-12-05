@@ -8,18 +8,20 @@ export function MemberAvatar({uri,size}:{uri?:string|null;size:number}){
 }
 
 /** Resolve profiles only from the server-provided handle, never a display name. */
-export function MemberProfileLink({handle,name,children,style,onFallback,disabled=false}:{
+export function MemberProfileLink({handle,name,children,style,onFallback,disabled=false,notificationId,onBeforeNavigate}:{
   handle?:string|null;
   name:string;
   children:React.ReactNode;
   style?:StyleProp<ViewStyle>;
   onFallback?:()=>void;
   disabled?:boolean;
+  notificationId?:string;
+  onBeforeNavigate?:()=>void;
 }){
   if(!handle&&!onFallback)return <View style={style}>{children}</View>;
   return <Pressable style={style} disabled={disabled} accessibilityRole="button"
     accessibilityLabel={handle?'Voir le profil de '+name:name}
-    onPress={()=>{if(handle)router.push({pathname:'/member/[name]',params:{name:handle}});else onFallback?.();}}>
+    onPress={()=>{if(handle){onBeforeNavigate?.();router.push({pathname:'/member/[name]',params:{name:handle,...(notificationId?{notification:notificationId}:{})}});}else onFallback?.();}}>
     {children}
   </Pressable>;
 }

@@ -305,7 +305,16 @@ export async function handleMemberProfile(request:Request,db:ProfileDatabase,sec
   const self=row.id===identity.profile_id;
   const contact=self?null:await relation(db,identity.profile_id,row.id);
   // A pending counterpart may open only the same limited identity already visible in the contact list.
-  if(!self&&row.profile_visibility==='private'&&contact?.status!=='accepted'&&contact?.status!=='pending')throw error(404,'profile_not_found');
+  if(!self&&row.profile_visibility==='private'&&contact?.status!=='accepted'&&contact?.status!=='pending'){
+   // An incoming collaboration already discloses the sender's name and handle.
+   // Only its authenticated recipient can inspect that same minimal identity,
+   // through the actual notification. Never grant public visibility or contact rights.
+   const notification=url.searchParams.get('notification')||'';
+   const related=notification&&notification.length<=160?await db.prepare(
+    "SELECT e.id FROM net_notifications e JOIN net_talent_collaboration_requests c ON c.id=e.source_id AND c.owner_id=e.recipient_id AND c.requester_id=e.actor_id WHERE e.id=? AND e.recipient_id=? AND e.actor_id=? AND e.category='collaboration' AND e.event_type='talent_collaboration_requested'"
+   ).bind(notification,identity.profile_id,row.id).first<{id:string}>():null;
+   if(!related)throw error(404,'profile_not_found');
+  }
   const visible=row.profile_visibility!=='private';
   const talents=visible?(await db.prepare("SELECT id,name,level,description,can_teach,wants_to_learn,wants_tandem,source_language,target_language FROM net_profile_talents WHERE profile_id=? AND visibility IN ('public','members') ORDER BY created_at,id LIMIT 100").bind(row.id).all<TalentRow>()).results:[];
   return Response.json({profile:{id:row.id,handle:row.handle,displayName:row.display_name,avatarUrl:visible?row.image:null,bio:visible?row.bio:'',church:visible&&row.show_church?row.church_name:null,city:null,isSelf:self,isDemo:false,featured:null,visibility:row.profile_visibility,discoverable:visible&&!!row.discoverable,contactStatus:contact?.status||'none',talents:talents.map(t=>({talentId:t.id,showcaseId:null,name:t.name,level:t.level,levelLabel:levelLabels[t.level]||null,illustration:talentIllustration(t.name),sourceLanguage:t.source_language,targetLanguage:t.target_language,description:t.description,experience:null,seeking:[t.can_teach?'Enseigner':null,t.wants_to_learn?'Apprendre':null,t.wants_tandem?'Tandem':null].filter(Boolean)}))}});
