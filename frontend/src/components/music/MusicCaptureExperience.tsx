@@ -325,9 +325,6 @@ export function MusicCaptureExperience({project,patch,onStartVersion,onUseFile,
     picker.onchange=()=>{
       const incoming=Array.from(picker.files||[]);
       if(!incoming.length)return;
-      if(incoming.length===1&&/\.(png|jpg|jpeg|webp)$/i.test(incoming[0].name)){
-        openScanner(null,incoming[0]);return;
-      }
       setBusy(true);setError('');
       void (async()=>{
         const added:MusicProjectFile[]=[];
@@ -808,6 +805,7 @@ export function MusicCaptureExperience({project,patch,onStartVersion,onUseFile,
       </View>
     </Modal>
     <MusicDocumentScanner visible={scanOpen} initialFile={scanExistingFile}
+      projectId={project.id} language={project.originalLanguage}
       sourceFile={scanIncoming}
       onClose={()=>{setScanOpen(false);setScanExisting('');setScanIncoming(null);}}
       onSaved={onScanned}/>
