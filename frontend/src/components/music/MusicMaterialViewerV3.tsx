@@ -240,7 +240,7 @@ export function MusicMaterialViewer({visible,file,project,onClose,onUpdate,onCha
               {file.musicEvents.length} notes / frappes · {compositionTempoStatus(file)==='unset'?'Tempo à définir':(compositionTempoStatus(file)==='estimated'?'≈ ':'')+file.tempoBpm+' BPM'}
             </Text>
             <MusicScoreView events={file.musicEvents} compact={compact}
-              clef={file.scoreClef} bpm={file.tempoBpm} bpmConfirmed={compositionTempoStatus(file)!=='unset'}
+              clef={file.scoreClef} scoreInstrument={file.scoreInstrument} bpm={file.tempoBpm} bpmConfirmed={compositionTempoStatus(file)!=='unset'}
               bpmEstimated={compositionTempoStatus(file)==='estimated'}
               meterBeats={validCompositionMeter(file.timeSignatureNumerator||0,file.timeSignatureDenominator||4)?
                 file.timeSignatureNumerator!*4/(file.timeSignatureDenominator||4):0}/>

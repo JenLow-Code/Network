@@ -4,6 +4,7 @@ import Svg,{Ellipse,Line} from 'react-native-svg';
 import {useAppTheme} from '@/theme/AppTheme';
 import type {MusicProjectFile} from '@/domain/musicWorkspace';
 import type {MusicNotationEvent} from '@/domain/musicNotation';
+import {musicStaffSteps,writtenMusicEvents} from '@/domain/musicComposition';
 import {MusicMidiPreview} from './MusicMidiPreview';
 
 const PINK='#CB245C';
@@ -12,15 +13,7 @@ const LEFT=24;
 const BASE_STAFF_HEIGHT=64;
 const drumHeight=(pitch:number)=>pitch===36?44:pitch===38||pitch===39?30:
   pitch===42||pitch===46?16:23;
-const pianoHeight=(pitch:number,clef:'treble'|'bass')=>{
-  // E4 is the lowest treble line; G2 is the lowest bass line.
-  const reference=clef==='bass'?43:64;
-  const diatonic=(midi:number)=>{
-    const letters=[0,0,1,1,2,3,3,4,4,5,5,6];
-    return Math.floor(midi/12)*7+letters[(midi%12+12)%12];
-  };
-  return 44-(diatonic(pitch)-diatonic(reference))*4;
-};
+const pianoHeight=(pitch:number,clef:'treble'|'bass')=>44-musicStaffSteps(pitch,clef)*4;
 function MiniStaff({events,kind,clef,playheadBeats,scorePartId}:{
   events:MusicNotationEvent[];kind:'piano'|'drum';
   clef:'treble'|'bass';playheadBeats:number|null;
@@ -120,7 +113,7 @@ export function MusicCaptureScoreStrip({file,aligned=false}:{
   file:MusicProjectFile;aligned?:boolean;
 }){
   const [seconds,setSeconds]=useState<number|null>(null);
-  const notes=file.musicEvents||[];
+  const notes=writtenMusicEvents(file.musicEvents||[],file.scoreInstrument);
   const piano=notes.some(n=>n.instrument==='piano');
   const drum=notes.some(n=>n.instrument==='drum');
   const bpm=file.tempoBpm||100;
