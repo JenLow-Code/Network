@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
 function load(relative){
  const source=fs.readFileSync(path.join(__dirname,'..',relative),'utf8');
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- const mod={exports:{}};new Function('module','exports','require',js)(mod,mod.exports,require);return mod.exports;
+ const mod={exports:{}};new Function('module','exports','require',js)(mod,mod.exports,p=>p==='./musicTonality'?load('src/domain/musicTonality.ts'):require(p));return mod.exports;
 }
 const {exportMusicMidi,exportMusicScorePdf,liveNotePosition,liveNoteLength,resizeMusicNote,PIANO_NOTES}=load('src/domain/musicNotation.ts');
 const {parseMusicMidi}=load('src/domain/musicMidiParser.ts');
@@ -65,3 +65,27 @@ assert.equal(compositionTempoStatus({tempoBpm:120}),'confirmed');
 assert.equal(validCompositionMeter(3,8),true);
 assert.equal(validCompositionMeter(0,4),false);
 console.log('Free performance tempo estimation, time-preserving rebasing, written pitch and meter passed.');
+
+const {declareMusicKey,transposeMusicKey,restoreMusicKey,transposeMusicEvents,estimateMusicKey,keyFifths,keyStaffSteps,scoreAccidentals,musicKeyLabel}=load('src/domain/musicTonality.ts');
+const C={tonic:0,mode:'major'},D={tonic:2,mode:'major'},F={tonic:5,mode:'major'};
+const original=declareMusicKey(undefined,C), transposed=transposeMusicKey(original,D);
+assert.equal(transposed.semitones,2);
+const chord=[{id:'a',instrument:'piano',midi:60,startBeats:0,lengthBeats:1,velocity:85},{id:'b',instrument:'piano',midi:64,startBeats:0,lengthBeats:1,velocity:85},{id:'c',instrument:'piano',midi:67,startBeats:0,lengthBeats:1,velocity:85},{id:'d',instrument:'drum',midi:36,startBeats:0,lengthBeats:1,velocity:85}];
+const shifted=transposeMusicEvents(chord,transposed.semitones);
+assert.deepEqual(shifted.map(e=>e.midi),[62,66,69,36]);
+assert.deepEqual(transposeMusicEvents(shifted,restoreMusicKey(transposed).semitones-transposed.semitones),chord);
+assert.deepEqual(shifted.map(({midi,...e})=>e),chord.map(({midi,...e})=>e));
+assert.throws(()=>transposeMusicEvents([{...chord[0],midi:127}],2));
+assert.throws(()=>transposeMusicKey(original,{tonic:0,mode:'minor'}));
+assert.equal(keyFifths(D),2);assert.equal(keyFifths(F),-1);
+assert.equal(musicKeyLabel(F),'Fa majeur');
+assert.equal(keyStaffSteps(70,'treble',F),keyStaffSteps(71,'treble',F));
+const chromatic=[{...chord[0],id:'f',midi:65},{...chord[0],id:'fs',midi:66,startBeats:1}];
+assert.equal(scoreAccidentals(chromatic,D,4).get('f'),'♮');
+assert.equal(scoreAccidentals(chromatic,D,4).get('fs'),'♯');
+assert.ok(Buffer.from(exportMusicMidi(shifted,100,4,4,D)).includes(Buffer.from([255,89,2,2,0])));
+assert.ok(Buffer.from(exportMusicScorePdf(shifted,100,'test','treble',4,4,D)).includes(Buffer.from('Re majeur')));
+assert.equal(estimateMusicKey(chord),null);
+const phrase=[60,64,67,65,62,64,67,60,60,64,67,60].map((midi,i)=>({...chord[0],id:'key'+i,midi,startBeats:i,lengthBeats:i===11?3:1}));
+assert.deepEqual(estimateMusicKey(phrase),C);
+console.log('Tonality: reversible whole-score transposition, key signatures, accidentals and key estimation verified.');

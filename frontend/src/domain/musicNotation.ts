@@ -1,3 +1,5 @@
+import {keyFifths,keyStaffMarks,keyStaffSteps,musicKeyLabel,scoreAccidentals} from './musicTonality';
+import type {MusicKey} from './musicTonality';
 /** Local-first musical sketch. Notes are real MIDI events, not an audio track or a mock score. */
 export type MusicNotationEvent = {
   id: string;
@@ -69,7 +71,7 @@ export function musicNoteName(midi:number) {
 
 /** Standard MIDI File type 1: meta/tempo, piano (ch 1), percussion (ch 10). */
 export function exportMusicMidi(events:MusicNotationEvent[],tempoBpm:number,
-  numerator=4,denominator=4):Uint8Array {
+  numerator=4,denominator=4,key?:MusicKey):Uint8Array {
   const bpm=Math.min(240,Math.max(40,Math.round(tempoBpm||100)));
   const ticksPerBeat=480;
   const number=(value:number,length:number)=>{
@@ -89,6 +91,7 @@ export function exportMusicMidi(events:MusicNotationEvent[],tempoBpm:number,
     0,255,81,3,...number(tempo,3),
     0,255,88,4,Math.max(1,Math.min(32,Math.round(numerator))),
       Math.round(Math.log2(denominator)),24,8,
+    ...(key?[0,255,89,2,keyFifths(key)&255,key.mode==='minor'?1:0]:[]),
     0,255,47,0,
   ];
   const track=(instrument:MusicNotationEvent['instrument'])=>{
@@ -122,11 +125,11 @@ export function exportMusicMidi(events:MusicNotationEvent[],tempoBpm:number,
   return new Uint8Array(bytes);
 }
 export function downloadMusicMidi(events:MusicNotationEvent[],bpm:number,title:string,
-  numerator=4,denominator=4) {
+  numerator=4,denominator=4,key?:MusicKey) {
   if(typeof document==='undefined'||typeof URL==='undefined')
     throw new Error('Export MIDI disponible dans le navigateur web.');
   const safe=(title.trim()||'idee-musicale').replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,70);
-  const bytes=exportMusicMidi(events,bpm,numerator,denominator);
+  const bytes=exportMusicMidi(events,bpm,numerator,denominator,key);
   const blob=new Blob([bytes as BlobPart],{type:'audio/midi'});
   const url=URL.createObjectURL(blob);
   const anchor=document.createElement('a');
@@ -142,7 +145,7 @@ export function downloadMusicMidi(events:MusicNotationEvent[],bpm:number,title:s
  */
 export function exportMusicScorePdf(events:MusicNotationEvent[],bpm:number,
   title:string,clef:'treble'|'bass'='treble',
-  numerator=4,denominator=4):Uint8Array {
+  numerator=4,denominator=4,key?:MusicKey):Uint8Array {
   const ordered=events.filter(e=>Number.isFinite(e.midi)&&Number.isFinite(e.startBeats))
     .slice().sort((a,b)=>a.startBeats-b.startBeats);
   if(!ordered.length)throw Error('Ajoute au moins une note avant d’exporter la partition.');
@@ -152,6 +155,9 @@ export function exportMusicScorePdf(events:MusicNotationEvent[],bpm:number,
   const titleText=esc(title.trim()||'Partition JenLow');
   const barBeats=Math.max(.25,numerator*4/denominator);
   const beatsPerSystem=Math.max(barBeats,Math.floor(8/barBeats)*barBeats);
+  const accidentals=scoreAccidentals(ordered,key,barBeats);
+  const marks=keyStaffMarks(key,clef);
+  const startX=91+marks.length*10,span=440-marks.length*10;
   const maxBeat=ordered.reduce((m,e)=>Math.max(m,e.startBeats+e.lengthBeats),barBeats);
   const instruments=(['piano','drum'] as const)
     .filter(part=>ordered.some(e=>e.instrument===part));
@@ -164,10 +170,6 @@ export function exportMusicScorePdf(events:MusicNotationEvent[],bpm:number,
   const pages:typeof rows[]=[];
   for(let i=0;i<rows.length;i+=6)pages.push(rows.slice(i,i+6));
   const number=(value:number)=>Number(value.toFixed(2));
-  const diatonic=(midi:number)=>{
-    const map=[0,0,1,1,2,3,3,4,4,5,5,6];
-    return (Math.floor(midi/12)-1)*7+map[((midi%12)+12)%12];
-  };
   const pdfPages=pages.map((page,pageIndex)=>{
     const commands:string[]=['0.7 w','0 G'];
     const text=(x:number,y:number,size:number,value:string)=>
@@ -175,7 +177,7 @@ export function exportMusicScorePdf(events:MusicNotationEvent[],bpm:number,
     text(49,787,17,titleText);
     text(49,768,10,'JenLow Music | '+Math.max(40,Math.min(240,Math.round(bpm)))+
       ' BPM | '+numerator+'/'+denominator+' | '+
-      (clef==='treble'?'Treble clef':'Bass clef'));
+      (clef==='treble'?'Treble clef':'Bass clef')+(key?' | '+musicKeyLabel(key).replace('♯','#').replace('♭','b'):''));
     text(487,787,8,'Page '+(pageIndex+1)+' / '+pages.length);
     page.forEach((row,rowIndex)=>{
       const top=705-rowIndex*104;
@@ -183,23 +185,22 @@ export function exportMusicScorePdf(events:MusicNotationEvent[],bpm:number,
       text(48,top+14,9,(row.part==='piano'?(clef==='treble'?'G clef':'F clef'):
         'Percussion')+' | Beats '+row.from+'-'+(row.from+beatsPerSystem));
       for(let i=0;i<5;i++)commands.push('0.5 G 78 '+(bottom+i*10)+' m 532 '+(bottom+i*10)+' l S');
+      if(row.part==='piano')marks.forEach((mark,i)=>text(81+i*10,bottom+mark.step*5-3,11,mark.mark==='♯'?'#':'b'));
       for(let bar=0;bar<=Math.floor(beatsPerSystem/barBeats);bar++){
-        const x=88+bar*barBeats*440/beatsPerSystem;
+        const x=startX-3+bar*barBeats*span/beatsPerSystem;
         commands.push('0.7 G '+x+' '+bottom+' m '+x+' '+top+' l S');
       }
       const sorted=row.items.slice().sort((a,b)=>a.startBeats-b.startBeats);
       let previous=row.from;
       sorted.forEach(e=>{
-        const x=91+(e.startBeats-row.from)*440/beatsPerSystem;
+        const x=startX+(e.startBeats-row.from)*span/beatsPerSystem;
         if(e.startBeats-previous>=.25){
-          const restX=91+(previous-row.from)*440/beatsPerSystem+
-            Math.min(17,(e.startBeats-previous)*440/beatsPerSystem/2);
+          const restX=startX+(previous-row.from)*span/beatsPerSystem+
+            Math.min(17,(e.startBeats-previous)*span/beatsPerSystem/2);
           text(number(restX),number(bottom+18),10,'r');
         }
-        const base=row.part==='drum'?null:
-          diatonic(clef==='treble'?64:43);
         const y=row.part==='drum'?bottom+20:
-          bottom+(diatonic(e.midi)-(base||0))*5;
+          bottom+keyStaffSteps(e.midi,clef,key)*5;
         const yy=number(Math.max(bottom-22,Math.min(top+22,y)));
         const xx=number(x);
         const r=4,k=.55228475;
@@ -217,8 +218,11 @@ export function exportMusicScorePdf(events:MusicNotationEvent[],bpm:number,
         ].join(' '));
         commands.push('0.5 G '+number(xx+4)+' '+yy+' m '+
           number(xx+4)+' '+number(yy+27)+' l S');
-        if(row.part==='piano'&&[1,3,6,8,10].includes(e.midi%12))
-          text(number(xx-12),number(yy+2),11,'#');
+        const accidental=accidentals.get(e.id);
+        if(row.part==='piano'&&accidental){
+          if(accidental==='♮')commands.push('0 G '+number(xx-12)+' '+number(yy-5)+' m '+number(xx-12)+' '+number(yy+7)+' l '+number(xx-7)+' '+number(yy+9)+' m '+number(xx-7)+' '+number(yy-3)+' l '+number(xx-12)+' '+number(yy+1)+' m '+number(xx-7)+' '+number(yy+3)+' l '+number(xx-12)+' '+number(yy-4)+' m '+number(xx-7)+' '+number(yy-2)+' l S');
+          else text(number(xx-12),number(yy+2),11,accidental==='♯'?'#':'b');
+        }
         text(number(xx-5),number(bottom-22),7,
           e.lengthBeats>=1?String(number(e.lengthBeats)):'');
         previous=Math.max(previous,e.startBeats+e.lengthBeats);
@@ -254,10 +258,10 @@ export function exportMusicScorePdf(events:MusicNotationEvent[],bpm:number,
 }
 export function downloadMusicScorePdf(events:MusicNotationEvent[],bpm:number,
   title:string,clef:'treble'|'bass'='treble',
-  numerator=4,denominator=4){
+  numerator=4,denominator=4,key?:MusicKey){
   if(typeof document==='undefined'||typeof URL==='undefined')
     throw Error('Export PDF disponible sur le navigateur web.');
-  const bytes=exportMusicScorePdf(events,bpm,title,clef,numerator,denominator);
+  const bytes=exportMusicScorePdf(events,bpm,title,clef,numerator,denominator,key);
   const blob=new Blob([bytes as BlobPart],{type:'application/pdf'});
   const url=URL.createObjectURL(blob);
   const anchor=document.createElement('a');

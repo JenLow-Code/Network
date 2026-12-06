@@ -240,7 +240,7 @@ export function MusicMaterialViewer({visible,file,project,onClose,onUpdate,onCha
               {file.musicEvents.length} notes / frappes · {compositionTempoStatus(file)==='unset'?'Tempo à définir':(compositionTempoStatus(file)==='estimated'?'≈ ':'')+file.tempoBpm+' BPM'}
             </Text>
             <MusicScoreView events={file.musicEvents} compact={compact}
-              clef={file.scoreClef} scoreInstrument={file.scoreInstrument} bpm={file.tempoBpm} bpmConfirmed={compositionTempoStatus(file)!=='unset'}
+              clef={file.scoreClef} scoreInstrument={file.scoreInstrument} musicKey={file.scoreTonality?.key} bpm={file.tempoBpm} bpmConfirmed={compositionTempoStatus(file)!=='unset'}
               bpmEstimated={compositionTempoStatus(file)==='estimated'}
               meterBeats={validCompositionMeter(file.timeSignatureNumerator||0,file.timeSignatureDenominator||4)?
                 file.timeSignatureNumerator!*4/(file.timeSignatureDenominator||4):0}/>
@@ -249,7 +249,7 @@ export function MusicMaterialViewer({visible,file,project,onClose,onUpdate,onCha
                 try{
                   if(compositionTempoStatus(file)==='unset')throw Error('Configure le tempo avant l’export MIDI.');
                   downloadMusicMidi(file.musicEvents||[],file.tempoBpm||100,file.title,
-                    file.timeSignatureNumerator||4,file.timeSignatureDenominator||4);
+                    file.timeSignatureNumerator||4,file.timeSignatureDenominator||4,file.scoreTonality?.key);
                   setError('');
                 }catch(e){setError(e instanceof Error?e.message:'Export MIDI impossible.');}
               }} style={{minHeight:42,flexDirection:'row',alignItems:'center',

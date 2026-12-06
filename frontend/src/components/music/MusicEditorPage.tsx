@@ -109,6 +109,7 @@ export function MusicEditorPage({kind}:{kind:'lyrics'|'score'}){
       title:result.title||'Idée musicale',
       musicEvents:result.events,tempoBpm:result.bpm,
       scoreTempoStatus:result.tempoStatus,scoreInstrument:result.scoreInstrument,
+      scoreTonality:result.tonality,
       timeSignatureNumerator:result.meterNumerator,
       timeSignatureDenominator:result.meterDenominator,
       instrumentTone:result.tone,

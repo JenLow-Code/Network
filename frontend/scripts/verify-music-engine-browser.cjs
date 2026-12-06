@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
 const {chromium}=require('playwright');
 const modules={};
-for(const name of ['musicMidiAudio','musicMidiParser','musicSampleInstrument','musicVoice','musicNotation']){
+for(const name of ['musicMidiAudio','musicMidiParser','musicSampleInstrument','musicVoice','musicNotation','musicTonality']){
  const source=fs.readFileSync(path.join(__dirname,'../src/domain',name+'.ts'),'utf8');
  modules[name]=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 }

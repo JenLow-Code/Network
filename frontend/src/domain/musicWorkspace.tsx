@@ -7,6 +7,7 @@ import {mergeMusicRevision} from './musicRevisionMerge';
 import type {BiblePassage} from './bibleLibrary';
 import type { MusicNotationEvent } from './musicNotation';
 import type {MusicTempoStatus,MusicScoreInstrument,MusicDrumSamples} from './musicComposition';
+import type {MusicTonality} from './musicTonality';
 
 /** Music workspace contracts. Persistence must be provided by an authenticated API. */
 export type MusicSection = {
@@ -148,6 +149,7 @@ export type MusicProjectFile = {
   scoreTempoStatus?: MusicTempoStatus;
   /** Written-pitch preference; stored MIDI events remain in concert pitch. */
   scoreInstrument?: MusicScoreInstrument;
+  scoreTonality?: MusicTonality;
   /** Explicit metre: no measure lines are inferred from the tempo. */
   timeSignatureNumerator?: number;
   timeSignatureDenominator?: number;

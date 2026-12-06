@@ -1,4 +1,5 @@
 import type {MusicNotationEvent} from './musicNotation';
+import type {MusicTonality} from './musicTonality';
 
 export type MusicTempoStatus='unset'|'estimated'|'confirmed';
 export type MusicScoreInstrument='piano'|'violin'|'trumpet-bb';
@@ -7,6 +8,7 @@ export type MusicDrumSamples=Record<string,{localFileId:string;name:string}>;
 export type MusicCompositionDraft={
   title:string;events:MusicNotationEvent[];bpm:number;tone:string;
   tempoStatus?:MusicTempoStatus;scoreInstrument?:MusicScoreInstrument;
+  tonality?:MusicTonality;
   sampleLocalId?:string;sampleName?:string;
   sampleRootMidi?:number;sampleRootHz?:number;clef?:'treble'|'bass';
   drumSamples?:MusicDrumSamples;meterNumerator?:number;meterDenominator?:number;

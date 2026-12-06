@@ -8,6 +8,9 @@ import {DRUM_PADS,downloadMusicMidi,downloadMusicScorePdf,musicNoteName,liveNote
 import type {MusicNotationEvent} from '@/domain/musicNotation';
 import {compositionTempoStatus,estimatePerformanceTempo,musicStaffSteps,rebaseCompositionTempo,SCORE_INSTRUMENTS,validCompositionMeter,writtenMusicEvents,writtenMusicPitch} from '@/domain/musicComposition';
 import type {MusicCompositionDraft,MusicTempoStatus,MusicScoreInstrument} from '@/domain/musicComposition';
+import {declareMusicKey,estimateMusicKey,keyStaffMarks,keyStaffSteps,restoreMusicKey,scoreAccidentals,shiftMusicKey,transposeMusicEvents,transposeMusicKey} from '@/domain/musicTonality';
+import type {MusicKey,MusicTonality} from '@/domain/musicTonality';
+import {MusicTonalityControl} from './MusicTonalityControl';
 import type {MusicProjectFile} from '@/domain/musicWorkspace';
 import {saveDraftAudio,getDraftAudio} from '@/domain/musicLocalStorage';
 import {analyzeSamplePitch,midiFrequency,samplePlaybackRate,sampleAudioRegion,drumOneShotSeconds} from '@/domain/musicSampleInstrument';
@@ -72,11 +75,11 @@ function NoteValueGlyph({beats,color,size=38}:{
 }
 /** A score remains a preview, while the event editor owns timing and duration. */
 export function MusicScoreView({events,compact=false,instrument,
-  bpm=100,clef='treble',meterBeats=0,meterLabel,bpmConfirmed=true,bpmEstimated=false,scoreInstrument='piano',selectedId,onSelectNote,
+  bpm=100,clef='treble',meterBeats=0,meterLabel,bpmConfirmed=true,bpmEstimated=false,scoreInstrument='piano',musicKey,selectedId,onSelectNote,
   onTempoPress,onClefPress,playheadBeats=null,noteEditor}:{
   events:MusicNotationEvent[];compact?:boolean;instrument?:Instrument;
   bpm?:number;clef?:'treble'|'bass';meterBeats?:number;meterLabel?:string;
-  bpmConfirmed?:boolean;bpmEstimated?:boolean;scoreInstrument?:MusicScoreInstrument;
+  bpmConfirmed?:boolean;bpmEstimated?:boolean;scoreInstrument?:MusicScoreInstrument;musicKey?:MusicKey;
   noteEditor?:React.ReactNode;selectedId?:string;
   onSelectNote?:(id:string)=>void;onTempoPress?:()=>void;onClefPress?:()=>void;
   playheadBeats?:number|null;
@@ -85,14 +88,18 @@ export function MusicScoreView({events,compact=false,instrument,
   const [scrollX,setScrollX]=useState(0);
   const [viewportWidth,setViewportWidth]=useState(640);
   const visible=writtenMusicEvents(instrument?events.filter(e=>e.instrument===instrument):events,scoreInstrument);
+  const writtenKey=shiftMusicKey(musicKey,writtenMusicPitch(60,scoreInstrument)-60);
+  const marks=instrument==='drum'?[]:keyStaffMarks(writtenKey,clef);
+  const noteOrigin=noteOrigin+marks.length*12;
+  const accidentals=scoreAccidentals(visible,writtenKey,meterBeats);
   const maxBeat=visible.reduce((max,e)=>Math.max(max,e.startBeats+e.lengthBeats),4);
   const unit=compact?49:56;
   const scoreWidth=Math.max(compact?540:660,
-    Math.ceil(maxBeat/Math.max(.25,meterBeats||4))*Math.max(.25,meterBeats||4)*unit+105);
+    Math.ceil(maxBeat/Math.max(.25,meterBeats||4))*Math.max(.25,meterBeats||4)*unit+noteOrigin+30);
   const piano=visible.filter(e=>e.instrument==='piano');
   const percussion=visible.filter(e=>e.instrument==='drum');
   const showPiano=instrument!=='drum',showDrum=instrument!=='piano';
-  const rawPitchY=(midi:number)=>122-musicStaffSteps(midi,clef)*6;
+  const rawPitchY=(midi:number)=>122-keyStaffSteps(midi,clef,writtenKey)*6;
   const rawPitches=piano.map(event=>rawPitchY(event.midi));
   const pianoTopInset=showPiano?Math.max(0,40-Math.min(74,...rawPitches)):0;
   const pianoBottomInset=showPiano?Math.max(0,Math.max(134,...rawPitches)-134):0;
@@ -110,7 +117,7 @@ export function MusicScoreView({events,compact=false,instrument,
   const staffRef=useRef<React.ElementRef<typeof ScrollView>>(null);
   useEffect(()=>{
     if(playheadBeats===null||playheadBeats===undefined)return;
-    staffRef.current?.scrollTo({x:Math.max(0,75+playheadBeats*unit-150),animated:false});
+    staffRef.current?.scrollTo({x:Math.max(0,noteOrigin+playheadBeats*unit-150),animated:false});
   },[playheadBeats,unit]);
   const gaps=visible.slice().sort((a,b)=>a.startBeats-b.startBeats)
     .reduce<{from:number;to:number}[]>((out,event,index,list)=>{
@@ -142,19 +149,21 @@ export function MusicScoreView({events,compact=false,instrument,
             y1={y} y2={y} stroke={theme.muted} strokeWidth={.65}/>):null}
         {showPiano?<SvgText x={10} y={112+pianoTopInset} fontSize={40}
           fill={theme.foreground}>{clef==='bass'?'𝄢':'𝄞'}</SvgText>:null}
+        {showPiano?marks.map((mark,index)=><SvgText key={'key'+index} x={52+index*12}
+          y={122+pianoTopInset-mark.step*6+5} fontSize={16} fill={theme.foreground}>{mark.mark}</SvgText>):null}
         {showDrum?<SvgText x={7} y={(showPiano?205:105)+drumInset} fontSize={11}
           fill={theme.muted}>DR</SvgText>:null}
-        {!visible.length?<SvgText x={65} y={showPiano?62+pianoTopInset:66}
+        {!visible.length?<SvgText x={noteOrigin-10} y={showPiano?62+pianoTopInset:66}
           fontSize={11} fill={theme.muted}>
           {showPiano?'Joue une touche pour ajouter des notes':'Joue un pad pour commencer'}
         </SvgText>:null}
         {(meterBeats>0?Array.from({length:Math.ceil(maxBeat/meterBeats)+1},
           (_,i)=>i*meterBeats):[]).map(beat=>
-          <Line key={'bar'+beat} x1={72+beat*unit} x2={72+beat*unit}
+          <Line key={'bar'+beat} x1={noteOrigin-3+beat*unit} x2={noteOrigin-3+beat*unit}
             y1={showPiano?74+pianoTopInset:81} y2={showPiano?122+pianoTopInset:129}
             stroke={theme.muted} strokeWidth={.8}/>)}
         {gaps.map((gap,i)=>{
-          const x=75+(gap.from+Math.min((gap.to-gap.from)/2,.5))*unit;
+          const x=noteOrigin+(gap.from+Math.min((gap.to-gap.from)/2,.5))*unit;
           const y=showPiano?98+pianoTopInset:108;
           return <React.Fragment key={'rest'+i}>
             <Line x1={x-4} y1={y-13} x2={x+5} y2={y-7}
@@ -166,11 +175,11 @@ export function MusicScoreView({events,compact=false,instrument,
           </React.Fragment>;
         })}
         {playheadBeats!==null&&playheadBeats!==undefined?
-          <Line x1={75+playheadBeats*unit} x2={75+playheadBeats*unit}
+          <Line x1={noteOrigin+playheadBeats*unit} x2={noteOrigin+playheadBeats*unit}
             y1={showPiano?65+pianoTopInset:75} y2={showDrum?(showPiano?235:132)+drumInset:126+pianoTopInset+pianoBottomInset}
             stroke={PINK} strokeWidth={1.5} opacity={.6}/>:null}
         {piano.map(event=>{
-          const x=75+event.startBeats*unit,y=pitchY(event.midi);
+          const x=noteOrigin+event.startBeats*unit,y=pitchY(event.midi);
           const selected=selectedId===event.id;
           const sounding=playheadBeats!==null&&playheadBeats!==undefined&&
             !event.draft&&playheadBeats>=event.startBeats&&
@@ -181,8 +190,8 @@ export function MusicScoreView({events,compact=false,instrument,
               stroke={theme.foreground} strokeWidth={1}/>)}
             {selected?<Ellipse cx={x} cy={y} rx={13} ry={10}
               fill="none" stroke={PINK} strokeWidth={1.3}/>:null}
-            {BLACKS.has(event.midi%12)?<SvgText x={x-18} y={y+5}
-              fontSize={15} fill={color}>♯</SvgText>:null}
+            {accidentals.has(event.id)?<SvgText x={x-18} y={y+5}
+              fontSize={15} fill={color}>{accidentals.get(event.id)}</SvgText>:null}
             <Ellipse cx={x} cy={y} rx={sounding?11:7.5} ry={sounding?7:5.2} rotation={-19}
               origin={x+','+y} fill={event.lengthBeats<2?color:'none'}
               stroke={color} strokeWidth={1.6}/>
@@ -199,7 +208,7 @@ export function MusicScoreView({events,compact=false,instrument,
           </React.Fragment>;
         })}
         {percussion.map(event=>{
-          const x=75+event.startBeats*unit,y=drumsY(event.midi);
+          const x=noteOrigin+event.startBeats*unit,y=drumsY(event.midi);
           const sounding=playheadBeats!==null&&playheadBeats!==undefined&&
             !event.draft&&playheadBeats>=event.startBeats&&
             playheadBeats<event.startBeats+event.lengthBeats;
@@ -219,7 +228,7 @@ export function MusicScoreView({events,compact=false,instrument,
           (clef==='treble'?'de sol':'de fa')}
         style={{position:'absolute',top:72+pianoTopInset,left:5,width:44,height:57}}/>:null}
       {visible.map(event=>{
-        const x=75+event.startBeats*unit;
+        const x=noteOrigin+event.startBeats*unit;
         const y=event.instrument==='piano'?pitchY(event.midi):drumsY(event.midi);
         return <Pressable key={'tap'+event.id}
           onPress={()=>onSelectNote?.(event.id)}
@@ -234,7 +243,7 @@ export function MusicScoreView({events,compact=false,instrument,
     </ScrollView>
     {noteEditor&&selectedId&&visible.some(e=>e.id===selectedId)?
       (()=>{const active=visible.find(e=>e.id===selectedId)!;
-        const x=75+active.startBeats*unit-scrollX;
+        const x=noteOrigin+active.startBeats*unit-scrollX;
         const y=active.instrument==='piano'?pitchY(active.midi):drumsY(active.midi);
         return <View style={{position:'absolute',zIndex:20,elevation:20,
           left:Math.max(3,Math.min(Math.max(3,viewportWidth-147),x+22)),
@@ -378,6 +387,8 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   const compact=width<650;
   const [title,setTitle]=useState(initialFile?.title||'');
   const [events,setEvents]=useState<MusicNotationEvent[]>(initialFile?.musicEvents||[]);
+  const [tonality,setTonality]=useState<MusicTonality|undefined>(initialFile?.scoreTonality);
+  const estimatedKey=React.useMemo(()=>tonality?null:estimateMusicKey(events),[events,tonality]);
   const [bpm,setBpm]=useState(initialFile?.tempoBpm||100);
   const [tempoStatus,setTempoStatus]=useState<MusicTempoStatus>(()=>compositionTempoStatus(initialFile));
   const tempoChosen=tempoStatus!=='unset';
@@ -448,6 +459,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
     JSON.stringify(events)!==pristine||
     tempoStatus!==compositionTempoStatus(initialFile)||
     scoreInstrument!==(initialFile?.scoreInstrument||'piano')||
+    JSON.stringify(tonality)!==JSON.stringify(initialFile?.scoreTonality)||
     (tempoChosen?bpm:undefined)!==(compositionTempoStatus(initialFile)==='unset'?undefined:initialFile?.tempoBpm)||
     (meterNumerator||undefined)!==initialFile?.timeSignatureNumerator||
     meterDenominator!==(initialFile?.timeSignatureDenominator||4)||
@@ -463,7 +475,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   const scoreDraft:ScoreResult={
     title:title.trim()||'Idée musicale',events,bpm,tone,
     sampleRootMidi,meterNumerator:validMeter?meterNumerator:undefined,meterDenominator,sampleEndMode,
-    tempoStatus,scoreInstrument,
+    tempoStatus,scoreInstrument,tonality,
     sampleRootHz:sampleRootHz??undefined,clef,
     sampleLocalId:sampleId||undefined,sampleName:sampleName||undefined,
     drumSamples,
@@ -739,6 +751,18 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
       releaseNote(instrument as Instrument,Number(midi));
     }
   };
+  const changeTonality=(next:MusicTonality)=>{
+    if(recording)return;
+    try{
+      const delta=next.semitones-(tonality?.semitones||0);
+      // Validate before making changes; no clamping or partial transposition.
+      transposeMusicEvents(events,delta);
+      if(previewPlaying)stopPreview();
+      releaseHeldNotes();
+      if(delta)setEvents(old=>transposeMusicEvents(old,delta));
+      chordRef.current=null;setTonality(next);setMessage('');
+    }catch(error){setMessage(error instanceof Error?error.message:'Transposition impossible.');}
+  };
   const toggleRecording=()=>{
     if(recording){
       releaseHeldNotes();
@@ -762,7 +786,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
     if(!meterReady){setMessage('Configure le tempo et la mesure avant l’export MIDI.');return;}
     if(!events.length){setMessage('Ajoute des notes avant l’export MIDI.');return;}
     try{downloadMusicMidi(events.map(e=>({...e,draft:false})),
-      bpm,title||'idee-musicale',meterNumerator,meterDenominator);
+      bpm,title||'idee-musicale',meterNumerator,meterDenominator,tonality?.key);
       setMessage('Fichier .mid exporté (piano canal 1, batterie canal 10).');}
     catch(e){setMessage(e instanceof Error?e.message:'Export MIDI impossible.');}
   };
@@ -900,7 +924,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
     try{
       if(!meterReady){setMessage('Configure la mesure et le tempo avant l’export PDF.');return;}
       downloadMusicScorePdf(writtenMusicEvents(events,scoreInstrument),bpm,title||'idee-musicale',clef,
-        meterNumerator,meterDenominator);
+        meterNumerator,meterDenominator,shiftMusicKey(tonality?.key,writtenMusicPitch(60,scoreInstrument)-60));
       setMessage('Partition PDF exportée.');
     }catch(e){setMessage(e instanceof Error?e.message:'Export PDF impossible.');}
   };
@@ -1172,6 +1196,12 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
           </Pressable>)}
       </View>
     </View>
+    <View style={{padding:13,borderWidth:1,borderColor:theme.border,borderRadius:13,backgroundColor:theme.surface}}>
+      <MusicTonalityControl value={tonality} estimated={estimatedKey} disabled={recording}
+        onDeclare={key=>changeTonality(declareMusicKey(tonality,key))}
+        onTranspose={key=>{if(tonality)changeTonality(transposeMusicKey(tonality,key));}}
+        onRestore={()=>{if(tonality)changeTonality(restoreMusicKey(tonality));}}/>
+    </View>
     <View style={{flexDirection:'row',gap:8}}>
       {([{id:'piano',label:'Piano',icon:'musical-notes-outline'},
         {id:'drum',label:'Batterie',icon:'grid-outline'}] as const).map(item=>
@@ -1194,7 +1224,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
          if(item.id!=='piano')setClef('treble');
        },recording,scoreInstrument===item.id)}</React.Fragment>)}
      </View>:null}
-     <MusicScoreView events={events} compact={compact} instrument={part} scoreInstrument={scoreInstrument}
+     <MusicScoreView events={events} compact={compact} instrument={part} scoreInstrument={scoreInstrument} musicKey={tonality?.key}
       bpm={bpm} clef={clef} selectedId={selectedId}
       meterBeats={meterBeats} meterLabel={meterLabel}
       bpmConfirmed={tempoChosen} bpmEstimated={tempoStatus==='estimated'}

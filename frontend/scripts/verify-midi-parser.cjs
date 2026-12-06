@@ -13,7 +13,7 @@ function load(relative){
     module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,
   }}).outputText;
   const module={exports:{}};
-  new Function('module','exports','require',js)(module,module.exports,require);
+  new Function('module','exports','require',js)(module,module.exports,p=>p==='./musicTonality'?load('src/domain/musicTonality.ts'):require(p));
   return module.exports;
 }
 const {exportMusicMidi,resizeMusicNote,liveNoteLength,liveNotePosition}=load('src/domain/musicNotation.ts');
