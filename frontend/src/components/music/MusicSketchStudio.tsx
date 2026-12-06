@@ -754,6 +754,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   const changeTonality=(next:MusicTonality)=>{
     if(recording)return;
     try{
+      if(Math.abs(next.semitones)>127)throw Error('La transposition dépasse la plage MIDI.');
       const delta=next.semitones-(tonality?.semitones||0);
       // Validate before making changes; no clamping or partial transposition.
       transposeMusicEvents(events,delta);

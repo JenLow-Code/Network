@@ -25,6 +25,7 @@ for(const name of ['musicMidiAudio','musicMidiParser','musicSampleInstrument','m
    }
    const {renderMidiPreviewWav,renderMidiSource}=load('musicMidiAudio');
    const {exportMusicMidi}=load('musicNotation');
+   const {transposeMusicEvents}=load('musicTonality');
    const check=(v,label)=>{if(!v)throw Error(label);};
    const note=(midi,startBeats,lengthBeats,instrument='piano')=>({id:'n'+(++serial),midi,startBeats,lengthBeats,instrument,velocity:85});
    const fixtures=[
@@ -58,6 +59,18 @@ for(const name of ['musicMidiAudio','musicMidiParser','musicSampleInstrument','m
    const voices=[];
    for(const tone of ['Piano doux','Orgue','Synthé','Cordes'])voices.push({tone,...await inspect(await renderMidiPreviewWav({...base,instrumentTone:tone}))});
    check(new Set(voices.map(v=>v.hash)).size===4,'Four distinct synth signals');
+   const originalTone={...base,instrumentTone:'Orgue'};
+   const originalWav=await renderMidiPreviewWav(originalTone);
+   const shiftedWav=await renderMidiPreviewWav({...originalTone,musicEvents:transposeMusicEvents(base.musicEvents,2)});
+   async function frequency(wav){
+    const buffer=await new OfflineAudioContext(2,1,44100).decodeAudioData(await wav.arrayBuffer());
+    const data=buffer.getChannelData(0),start=Math.floor(buffer.sampleRate*.15),end=Math.floor(buffer.sampleRate*.75);
+    let crossings=0;for(let i=start+1;i<end;i++)if(data[i-1]<0&&data[i]>=0)crossings++;
+    return {duration:buffer.duration,hz:crossings*buffer.sampleRate/(end-start)};
+   }
+   const a=await frequency(originalWav),b=await frequency(shiftedWav);
+   check(Math.abs(a.duration-b.duration)<1/44100,'Transposition preserves WAV duration');
+   check(Math.abs(b.hz/a.hz-Math.pow(2,2/12))<.015,'Actual audio frequency rises by two semitones');
    const slow=await inspect(await renderMidiPreviewWav({...base,tempoBpm:60}));
    check(Math.abs(slow.duration-2.15)<.002&&Math.abs(voices[0].duration-1.15)<.002,'60 versus 120 BPM');
    assets.set('sample',await renderMidiPreviewWav(base));

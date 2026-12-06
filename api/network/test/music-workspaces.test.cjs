@@ -63,8 +63,8 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[0],scoreTonality:{...tonality,semitones:3}}]}})).status,400);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,musicNext:{versions:[{tracks:[{sourceFileId:'s0',pitchShiftSemitones:100}]}]}}})).status,400);
  assert.equal((await call('PATCH',item,'b',{revision:1,project:changed})).status,404);
- assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[0],localFileId:'fake'}]}})).status,422);
- assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[0],localFileId:'r2:music-other:'+asset.split(':')[2]}]}})).status,422);
+ assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[0],localFileId:'fake'},...files.slice(1)]}})).status,422);
+ assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[0],localFileId:'r2:music-other:'+asset.split(':')[2]},...files.slice(1)]}})).status,422);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[2],externalUrl:'https://evil.example/track'}]}})).status,422);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,musicNext:{versions:[{tracks:[{sourceFileId:'ref1'}]}]}}})).status,422);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,coverLocalId:asset}})).status,422);
