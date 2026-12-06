@@ -931,8 +931,8 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
     .filter(i=>BLACKS.has(i%12));
   const whiteOffsets=Array.from({length:octaves},(_,i)=>i)
     .filter(i=>!BLACKS.has(i%12));
-  const areaWidth=Math.min(compact?Math.max(260,width-68):680,680);
-  const whiteWidth=Math.max(compact?17:27,Math.floor(areaWidth/whiteOffsets.length));
+  const [keyboardWidth,setKeyboardWidth]=useState(0);
+  const whiteWidth=Math.max(compact?17:27,keyboardWidth/whiteOffsets.length);
   const blackWidth=Math.max(11,Math.round(whiteWidth*.6));
   const keyboardHeight=compact?119:155;
   const choosePart=(next:Instrument)=>{
@@ -1412,6 +1412,8 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
             ()=>setOctaves(count),false,octaves===count))}
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}
+          style={{width:'100%'}}
+          onLayout={event=>setKeyboardWidth(event.nativeEvent.layout.width)}
           contentContainerStyle={{paddingBottom:4}}>
           <View style={{height:keyboardHeight,width:whiteOffsets.length*whiteWidth,
             position:'relative',flexDirection:'row'}}>
