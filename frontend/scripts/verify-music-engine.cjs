@@ -41,3 +41,27 @@ assert.equal(musicExternalReference('https://open.spotify.com/track/4yQw7FR9IcvL
 assert.equal(musicExternalReference('https://soundcloud.com/artist/track').provider,'SoundCloud');
 for(const bad of ['javascript:alert(1)','http://youtu.be/y6Flzx030PU','https://youtube.com.evil.example/watch?v=y6Flzx030PU','https://evil.example@youtube.com/watch?v=y6Flzx030PU','https://open.spotify.com/playlist/4yQw7FR9IcvL6RHtegbJBh'])assert.equal(musicExternalReference(bad),null);
 console.log('Reference URL normalization, provider allowlist and rejection of unsafe URLs passed.');
+
+const {estimatePerformanceTempo,rebaseCompositionTempo,writtenMusicEvents,musicStaffSteps,compositionTempoStatus,validCompositionMeter}=load('src/domain/musicComposition.ts');
+assert.equal(estimatePerformanceTempo([0,24,500,520,1000,1500,2000]),120);
+assert.equal(estimatePerformanceTempo([0,667,1334,2000,2667]),90);
+assert.ok(Math.abs(estimatePerformanceTempo([0,495,1005,1490,2003])-120)<=1);
+assert.equal(estimatePerformanceTempo([0,500,1000]),null);
+assert.equal(estimatePerformanceTempo([0,110,830,2590,2695]),null);
+const free=[{id:'p',instrument:'piano',midi:60,startBeats:2,lengthBeats:.5,velocity:95},{id:'d',instrument:'drum',midi:36,startBeats:4,lengthBeats:.25,velocity:95}];
+const rebased=rebaseCompositionTempo(free,100,120);
+for(let i=0;i<free.length;i++){
+ assert.ok(Math.abs(free[i].startBeats*60/100-rebased[i].startBeats*60/120)<1e-9);
+ assert.ok(Math.abs(free[i].lengthBeats*60/100-rebased[i].lengthBeats*60/120)<1e-9);
+}
+assert.equal(writtenMusicEvents(free,'violin')[0].midi,60);
+assert.equal(writtenMusicEvents(free,'trumpet-bb')[0].midi,62);
+assert.equal(writtenMusicEvents(free,'trumpet-bb')[1].midi,36);
+assert.equal(free[0].midi,60);
+assert.equal(musicStaffSteps(64,'treble'),0);
+assert.equal(musicStaffSteps(43,'bass'),0);
+assert.equal(compositionTempoStatus({tempoBpm:100,scoreTempoStatus:'unset'}),'unset');
+assert.equal(compositionTempoStatus({tempoBpm:120}),'confirmed');
+assert.equal(validCompositionMeter(3,8),true);
+assert.equal(validCompositionMeter(0,4),false);
+console.log('Free performance tempo estimation, time-preserving rebasing, written pitch and meter passed.');

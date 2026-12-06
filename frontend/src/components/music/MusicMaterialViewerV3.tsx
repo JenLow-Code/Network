@@ -7,6 +7,7 @@ import {MusicAudioTake} from './MusicAudioTake';
 import {MusicLyricSelection} from './MusicLyricSelection';
 import {MusicNotePreview,MusicWritingStudio,type MusicWritingResult} from './MusicWritingStudio';
 import {MusicScoreView} from './MusicSketchStudio';
+import {compositionTempoStatus,validCompositionMeter} from '@/domain/musicComposition';
 import {downloadMusicMidi} from '@/domain/musicNotation';
 import {getDraftAttachment} from '@/domain/musicLocalStorage';
 import {newMusicId} from '@/domain/musicWorkspace';
@@ -236,13 +237,19 @@ export function MusicMaterialViewer({visible,file,project,onClose,onUpdate,onCha
           {isArtwork(file)?<MusicLocalArt file={file} size={compact?270:360}/>:null}
           {file.musicEvents?.length?<View style={{gap:12}}>
             <Text style={{fontSize:12,color:theme.muted}}>
-              {file.musicEvents.length} notes / frappes · {file.tempoBpm||100} BPM
+              {file.musicEvents.length} notes / frappes · {compositionTempoStatus(file)==='unset'?'Tempo à définir':(compositionTempoStatus(file)==='estimated'?'≈ ':'')+file.tempoBpm+' BPM'}
             </Text>
-            <MusicScoreView events={file.musicEvents} compact={compact}/>
+            <MusicScoreView events={file.musicEvents} compact={compact}
+              clef={file.scoreClef} bpm={file.tempoBpm} bpmConfirmed={compositionTempoStatus(file)!=='unset'}
+              bpmEstimated={compositionTempoStatus(file)==='estimated'}
+              meterBeats={validCompositionMeter(file.timeSignatureNumerator||0,file.timeSignatureDenominator||4)?
+                file.timeSignatureNumerator!*4/(file.timeSignatureDenominator||4):0}/>
             <Pressable accessibilityRole="button"
               onPress={()=>{
                 try{
-                  downloadMusicMidi(file.musicEvents||[],file.tempoBpm||100,file.title);
+                  if(compositionTempoStatus(file)==='unset')throw Error('Configure le tempo avant l’export MIDI.');
+                  downloadMusicMidi(file.musicEvents||[],file.tempoBpm||100,file.title,
+                    file.timeSignatureNumerator||4,file.timeSignatureDenominator||4);
                   setError('');
                 }catch(e){setError(e instanceof Error?e.message:'Export MIDI impossible.');}
               }} style={{minHeight:42,flexDirection:'row',alignItems:'center',

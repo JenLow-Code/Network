@@ -12,7 +12,7 @@ import {PageHeader} from '@/components/navigation/PageHeader';
 import {workspaceCanvas,workspaceLayout} from '@/theme/workspaceLayout';
 import {useAppTheme} from '@/theme/AppTheme';
 import type {MusicProject,MusicProjectFile} from '@/domain/musicWorkspace';
-import type {MusicNotationEvent} from '@/domain/musicNotation';
+import type {MusicCompositionDraft} from '@/domain/musicComposition';
 import {musicNextState} from '@/domain/musicNext';
 
 const PINK='#CB245C';
@@ -27,16 +27,8 @@ type Props={
   initialFile?:MusicProjectFile|null;
   onSave:(result:MusicWritingResult)=>void;
   onAutoSave:(result:MusicWritingResult)=>string|void;
-  onSaveScore:(result:{title:string;events:MusicNotationEvent[];bpm:number;
-    tone:string;sampleLocalId?:string;sampleName?:string;
-    sampleRootMidi?:number;sampleRootHz?:number;clef?:'treble'|'bass';
-    drumSamples?:MusicProjectFile['drumSamples']})=>void;
-  onAutoSaveScore:(result:{title:string;events:MusicNotationEvent[];bpm:number;
-    tone:string;sampleLocalId?:string;sampleName?:string;
-    sampleRootMidi?:number;sampleRootHz?:number;clef?:'treble'|'bass';
-    drumSamples?:MusicProjectFile['drumSamples'];
-    meterNumerator?:number;meterDenominator?:number;
-    sampleEndMode?:'fade'|'repeat'|'slow'})=>void;
+  onSaveScore:(result:MusicCompositionDraft)=>void;
+  onAutoSaveScore:(result:MusicCompositionDraft)=>void;
   onRequestTranslator:(sourceId:string,language:string)=>void;
   requestedLanguages:string[];
   onClose:()=>void;

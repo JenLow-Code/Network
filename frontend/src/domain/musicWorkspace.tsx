@@ -6,6 +6,7 @@ import type { MusicNextState } from './musicNext';
 import {mergeMusicRevision} from './musicRevisionMerge';
 import type {BiblePassage} from './bibleLibrary';
 import type { MusicNotationEvent } from './musicNotation';
+import type {MusicTempoStatus,MusicScoreInstrument,MusicDrumSamples} from './musicComposition';
 
 /** Music workspace contracts. Persistence must be provided by an authenticated API. */
 export type MusicSection = {
@@ -143,6 +144,10 @@ export type MusicProjectFile = {
     staff:number;voice:string;clef:'treble'|'bass'|'alto';noteCount:number}[];
   scoreMeasureCount?:number;
   tempoBpm?: number;
+  /** Distinguishes a provisional timing coordinate from a musical tempo. */
+  scoreTempoStatus?: MusicTempoStatus;
+  /** Written-pitch preference; stored MIDI events remain in concert pitch. */
+  scoreInstrument?: MusicScoreInstrument;
   /** Explicit metre: no measure lines are inferred from the tempo. */
   timeSignatureNumerator?: number;
   timeSignatureDenominator?: number;
@@ -159,7 +164,7 @@ export type MusicProjectFile = {
   /** Drum pads use individual one-shot recordings (MIDI percussion key -> local audio).
    * These are sound assignments, not separate tracks; the original MIDI notes
    * retain their standard channel-10 values for portability. */
-  drumSamples?: Record<string,{localFileId:string;name:string}>;
+  drumSamples?: MusicDrumSamples;
   scoreClef?: 'treble'|'bass';
   instrument?: string;
   localFileId?: string;

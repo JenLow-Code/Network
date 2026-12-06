@@ -6,6 +6,8 @@ import {useAppTheme} from '@/theme/AppTheme';
 import {MusicTitleInput} from './MusicTitleInput';
 import {DRUM_PADS,downloadMusicMidi,downloadMusicScorePdf,musicNoteName,liveNoteLength,liveNotePosition,resizeMusicNote} from '@/domain/musicNotation';
 import type {MusicNotationEvent} from '@/domain/musicNotation';
+import {compositionTempoStatus,estimatePerformanceTempo,rebaseCompositionTempo,validCompositionMeter} from '@/domain/musicComposition';
+import type {MusicCompositionDraft,MusicTempoStatus} from '@/domain/musicComposition';
 import type {MusicProjectFile} from '@/domain/musicWorkspace';
 import {saveDraftAudio,getDraftAudio} from '@/domain/musicLocalStorage';
 import {analyzeSamplePitch,midiFrequency,samplePlaybackRate,sampleAudioRegion,drumOneShotSeconds} from '@/domain/musicSampleInstrument';
@@ -15,12 +17,7 @@ import {musicVoice} from '@/domain/musicVoice';
 const PINK='#CB245C';
 type Instrument='piano'|'drum';
 type SampleEndMode='fade'|'repeat'|'slow';
-type ScoreResult={title:string;events:MusicNotationEvent[];bpm:number;
-  tone:string;sampleLocalId?:string;sampleName?:string;
-  sampleRootMidi?:number;sampleRootHz?:number;clef?:'treble'|'bass';
-  drumSamples?:MusicProjectFile['drumSamples'];
-  meterNumerator?:number;meterDenominator?:number;
-  sampleEndMode?:SampleEndMode};
+type ScoreResult=MusicCompositionDraft;
 type Props={
   projectId?:string;
   initialFile?:MusicProjectFile|null;
@@ -80,11 +77,11 @@ function NoteValueGlyph({beats,color,size=38}:{
 }
 /** A score remains a preview, while the event editor owns timing and duration. */
 export function MusicScoreView({events,compact=false,instrument,
-  bpm=100,clef='treble',meterBeats=0,meterLabel,bpmConfirmed=true,selectedId,onSelectNote,
+  bpm=100,clef='treble',meterBeats=0,meterLabel,bpmConfirmed=true,bpmEstimated=false,selectedId,onSelectNote,
   onTempoPress,onClefPress,playheadBeats=null,noteEditor}:{
   events:MusicNotationEvent[];compact?:boolean;instrument?:Instrument;
   bpm?:number;clef?:'treble'|'bass';meterBeats?:number;meterLabel?:string;
-  bpmConfirmed?:boolean;
+  bpmConfirmed?:boolean;bpmEstimated?:boolean;
   noteEditor?:React.ReactNode;selectedId?:string;
   onSelectNote?:(id:string)=>void;onTempoPress?:()=>void;onClefPress?:()=>void;
   playheadBeats?:number|null;
@@ -251,7 +248,7 @@ export function MusicScoreView({events,compact=false,instrument,
         paddingHorizontal:10,justifyContent:'center',alignItems:'flex-end',
         backgroundColor:theme.surface,borderRadius:8,zIndex:4}}>
       <Text style={{fontSize:17,fontWeight:'600',
-        color:theme.foreground}}>♩ = {bpmConfirmed?bpm:'—'}</Text>
+        color:theme.foreground}}>♩ = {bpmConfirmed?(bpmEstimated?'≈ '+bpm:bpm):'—'}</Text>
     </Pressable>
   </View>;
 }
@@ -376,20 +373,21 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   const [title,setTitle]=useState(initialFile?.title||'');
   const [events,setEvents]=useState<MusicNotationEvent[]>(initialFile?.musicEvents||[]);
   const [bpm,setBpm]=useState(initialFile?.tempoBpm||100);
-  const [tempoChosen,setTempoChosen]=useState(!!initialFile?.tempoBpm);
+  const [tempoStatus,setTempoStatus]=useState<MusicTempoStatus>(()=>compositionTempoStatus(initialFile));
+  const tempoChosen=tempoStatus!=='unset';
   const [meterNumerator,setMeterNumerator]=useState(initialFile?.timeSignatureNumerator||0);
   const [meterDenominator,setMeterDenominator]=useState(
     initialFile?.timeSignatureDenominator||4);
   const [sampleEndMode,setSampleEndMode]=useState<SampleEndMode>(
     initialFile?.instrumentSampleEndMode||'fade');
-  const meterReady=tempoChosen&&meterNumerator>=1&&meterNumerator<=32&&
-    [2,4,8,16].includes(meterDenominator);
-  const meterBeats=meterReady?meterNumerator*4/meterDenominator:0;
-  const meterLabel=meterReady?meterNumerator+'/'+meterDenominator:'Mesure à définir';
+  const validMeter=validCompositionMeter(meterNumerator,meterDenominator);
+  const meterReady=tempoChosen&&validMeter;
+  const meterBeats=validMeter?meterNumerator*4/meterDenominator:0;
+  const meterLabel=validMeter?meterNumerator+'/'+meterDenominator:'Mesure à définir';
   const [part,setPart]=useState<Instrument>('piano');
   const [clef,setClef]=useState<'treble'|'bass'>(initialFile?.scoreClef||'treble');
   const [editor,setEditor]=useState<'note'|'chord'|'tempo'|'clef'|null>(null);
-  const [tempoDraft,setTempoDraft]=useState(initialFile?.tempoBpm?String(initialFile.tempoBpm):'');
+  const [tempoDraft,setTempoDraft]=useState(tempoChosen?String(bpm):'');
   const [toneOpen,setToneOpen]=useState(false);
   const [previewPlaying,setPreviewPlaying]=useState(false);
   const [previewBeat,setPreviewBeat]=useState<number|null>(null);
@@ -402,6 +400,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   const [selectedId,setSelectedId]=useState('');
   const [recording,setRecording]=useState(false);
   const startRef=useRef(0),beatOriginRef=useRef(0);
+  const recordedOnsets=useRef<number[]>([]);
   const liveHeldRef=useRef<Map<string,{id:string;pressedAt:number;startBeats:number}>>(new Map());
   const liveSourcesRef=useRef<Map<string,AudioScheduledSourceNode>>(new Map());
   const releaseRef=useRef<(instrument:Instrument,midi:number)=>void>(()=>{});
@@ -440,7 +439,8 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   const pristine=JSON.stringify(initialFile?.musicEvents||[]);
   const dirty=title!==(initialFile?.title||'')||
     JSON.stringify(events)!==pristine||
-    (tempoChosen?bpm:undefined)!==initialFile?.tempoBpm||
+    tempoStatus!==compositionTempoStatus(initialFile)||
+    (tempoChosen?bpm:undefined)!==(compositionTempoStatus(initialFile)==='unset'?undefined:initialFile?.tempoBpm)||
     (meterNumerator||undefined)!==initialFile?.timeSignatureNumerator||
     meterDenominator!==(initialFile?.timeSignatureDenominator||4)||
     sampleEndMode!==(initialFile?.instrumentSampleEndMode||'fade')||
@@ -454,7 +454,8 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   // Notation edits, MIDI events, pads and instrument settings share a draft.
   const scoreDraft:ScoreResult={
     title:title.trim()||'Idée musicale',events,bpm,tone,
-    sampleRootMidi,meterNumerator,meterDenominator,sampleEndMode,
+    sampleRootMidi,meterNumerator:validMeter?meterNumerator:undefined,meterDenominator,sampleEndMode,
+    tempoStatus,
     sampleRootHz:sampleRootHz??undefined,clef,
     sampleLocalId:sampleId||undefined,sampleName:sampleName||undefined,
     drumSamples,
@@ -463,7 +464,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   const autoSaveRef=useRef(onAutoSave);
   autoSaveRef.current=onAutoSave;
   const lastSavedScore=useRef('');
-  const saveableScore=!!meterReady&&!recording&&
+  const saveableScore=!recording&&
     (!!events.length||!!initialFile?.musicEvents?.length);
   const latestScore=useRef({draft:scoreDraft,snapshot:scoreSnapshot,valid:saveableScore});
   latestScore.current={draft:scoreDraft,snapshot:scoreSnapshot,valid:saveableScore};
@@ -546,7 +547,6 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
     return cached.buffer;
   };
   const trigger=(instrument:Instrument,midi:number)=>{
-    if(!meterReady){setMessage('Choisis d’abord le tempo et la mesure avant de placer des notes.');return;}
     if(instrument==='piano'&&liveHeldRef.current.has(instrument+':'+midi))return;
     // An unavailable uploaded sample must not silently record an unheard note.
     if(instrument==='piano'&&tone==='Échantillon'&&!sampleRef.current){
@@ -560,6 +560,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
       }
     }
     const playedAt=clock();
+    if(recording)recordedOnsets.current.push(playedAt);
     setMessage('');setLast(instrument==='piano'?musicNoteName(midi):
       DRUM_PADS.find(p=>p.midi===midi)?.label||'Percussion');
     if(Platform.OS==='web'){
@@ -676,7 +677,6 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   };
   const playComposition=()=>{
     if(previewPlaying){stopPreview();return;}
-    if(!meterReady){setMessage('Configure le tempo et la mesure avant la lecture.');return;}
     if(!events.length){setMessage('Joue quelques notes pour écouter ta composition.');return;}
     if(Platform.OS!=='web'){setMessage('Préécoute disponible sur navigateur web.');return;}
     try{
@@ -716,21 +716,36 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
     }catch(e){setMessage(e instanceof Error?e.message:
       'Lecture de la composition impossible dans ce navigateur.');}
   };
-  const toggleRecording=()=>{
-    if(!recording&&!meterReady){
-      setMessage('Choisis le tempo et la mesure avant d’enregistrer.');return;
+  const applyTempo=(next:number,status:MusicTempoStatus)=>{
+    if(previewPlaying)stopPreview();
+    if(tempoStatus!=='confirmed'&&next!==bpm){
+      setEvents(old=>rebaseCompositionTempo(old,bpm,next));
+      setCursor(old=>old*next/bpm);
     }
+    chordRef.current=null;
+    setBpm(next);setTempoStatus(status);setTempoDraft(String(next));
+  };
+  const releaseHeldNotes=()=>{
+    for(const key of Array.from(liveHeldRef.current.keys())){
+      const [instrument,midi]=key.split(':');
+      releaseNote(instrument as Instrument,Number(midi));
+    }
+  };
+  const toggleRecording=()=>{
     if(recording){
-      for(const key of Array.from(liveHeldRef.current.keys())){
-        const [instrument,midi]=key.split(':');
-        releaseNote(instrument as Instrument,Number(midi));
-      }
+      releaseHeldNotes();
       setRecording(false);
-      setMessage('Prise enregistrée : les durées et silences reflètent le jeu.');
+      if(tempoStatus==='unset'){
+        const estimate=estimatePerformanceTempo(recordedOnsets.current);
+        if(estimate!==null){applyTempo(estimate,'estimated');setMessage('');}
+        else setMessage('Tempo non estimable : renseigne le BPM si nécessaire.');
+      }else setMessage('');
       return;
     }
     if(previewPlaying)stopPreview();
+    releaseHeldNotes();
     beatOriginRef.current=nextBeat();
+    recordedOnsets.current=[];
     startRef.current=clock();
     chordRef.current=null;
     setRecording(true);setMessage('');
@@ -895,13 +910,18 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
     setEditor(simultaneous.length>1?'chord':'note');
   };
   const openTempo=()=>{setTempoDraft(tempoChosen?String(bpm):'');setEditor('tempo');};
-  const confirmTempo=()=>{
-    const value=Number(tempoDraft.replace(',','.'));
+  const applyTempoText=(text:string)=>{
+    if(recording)return false;
+    const value=Number(text.replace(',','.'));
     if(!Number.isFinite(value)||value<40||value>240){
-      setMessage('Choisis un tempo entre 40 et 240 BPM.');return;
+      setTempoDraft(tempoChosen?String(bpm):'');
+      if(text.trim())setMessage('Choisis un tempo entre 40 et 240 BPM.');
+      return false;
     }
-    setBpm(Math.round(value));setTempoChosen(true);setEditor(null);setMessage('');
+    releaseHeldNotes();applyTempo(Math.round(value),'confirmed');setMessage('');
+    return true;
   };
+  const confirmTempo=()=>{if(applyTempoText(tempoDraft))setEditor(null);};
   useEffect(()=>()=>{previewSources.current.forEach(source=>{
     try{source.stop();}catch{}
   });
@@ -1103,33 +1123,27 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
       </View>:null}
     </View>
     <View style={{gap:9,padding:13,borderWidth:1,
-      borderColor:meterReady?theme.border:PINK,
+      borderColor:theme.border,
       borderRadius:13,backgroundColor:theme.surface}}>
       <Text style={{fontSize:13,color:theme.foreground,fontWeight:'700'}}>
         Tempo et mesure
       </Text>
-      <Text style={{fontSize:11,color:theme.muted,lineHeight:17}}>
-        Choisis le tempo et la signature rythmique avant de jouer.
-        Les barres de mesure suivront exactement ton choix.
-      </Text>
       <View style={{flexDirection:'row',gap:9,flexWrap:'wrap',alignItems:'center'}}>
-        <TextInput value={tempoDraft}
-          onChangeText={value=>{
-            setTempoDraft(value);
-            const number=Number(value.replace(',','.'));
-            const valid=value.trim().length>0&&Number.isFinite(number)&&
-              number>=40&&number<=240;
-            setTempoChosen(valid);
-            if(valid)setBpm(Math.round(number));
-          }}
-          placeholder="BPM" placeholderTextColor={theme.muted}
+        <TextInput value={tempoDraft} editable={!recording}
+           onChangeText={setTempoDraft}
+           onEndEditing={event=>{
+             if(event.nativeEvent.text!==String(bpm)||tempoStatus==='unset')
+               applyTempoText(event.nativeEvent.text);
+           }}
+           placeholder="BPM" placeholderTextColor={theme.muted}
           keyboardType="numeric" accessibilityLabel="Tempo en battements par minute"
           style={{width:77,minHeight:40,borderWidth:1,borderColor:theme.border,
             borderRadius:9,textAlign:'center',color:theme.foreground,
             backgroundColor:theme.background}}/>
         <Text style={{fontSize:11,color:theme.muted}}>BPM</Text>
+         {tempoStatus==='estimated'?control('≈ '+bpm+' · Confirmer',()=>applyTempoText(String(bpm)),recording):null}
         <Text style={{fontSize:12,color:theme.muted}}>Temps</Text>
-        <TextInput value={meterNumerator?String(meterNumerator):''}
+        <TextInput value={meterNumerator?String(meterNumerator):''} editable={!recording}
           onChangeText={value=>setMeterNumerator(/^\d{1,2}$/.test(value)?
             Number(value):0)}
           placeholder="—" placeholderTextColor={theme.muted}
@@ -1138,7 +1152,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
             borderRadius:9,textAlign:'center',color:theme.foreground}}/>
         <Text style={{color:theme.foreground,fontSize:16}}>/</Text>
         {([2,4,8,16] as const).map(denom=>
-          <Pressable key={denom} onPress={()=>setMeterDenominator(denom)}
+          <Pressable key={denom} disabled={recording} onPress={()=>setMeterDenominator(denom)}
             accessibilityRole="button" accessibilityLabel={'Dénominateur '+denom}
             accessibilityState={{selected:meterDenominator===denom}}
             style={{minWidth:37,minHeight:40,alignItems:'center',justifyContent:'center',
@@ -1149,9 +1163,6 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
               fontWeight:'700'}}>{denom}</Text>
           </Pressable>)}
       </View>
-      {!meterReady?<Text style={{fontSize:11,color:PINK}}>
-        Configure ces deux valeurs pour activer la saisie de notes.
-      </Text>:null}
     </View>
     <View style={{flexDirection:'row',gap:8}}>
       {([{id:'piano',label:'Piano',icon:'musical-notes-outline'},
@@ -1171,7 +1182,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
     <MusicScoreView events={events} compact={compact} instrument={part}
       bpm={bpm} clef={clef} selectedId={selectedId}
       meterBeats={meterBeats} meterLabel={meterLabel}
-      bpmConfirmed={tempoChosen}
+      bpmConfirmed={tempoChosen} bpmEstimated={tempoStatus==='estimated'}
       noteEditor={noteEditor}
       playheadBeats={previewBeat}
       onSelectNote={recording?undefined:openNote}
@@ -1221,7 +1232,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
     </View>:null}
 
     <View style={{flexDirection:'row',gap:8,alignItems:'center',flexWrap:'wrap'}}>
-      <Pressable onPress={playComposition} disabled={!meterReady||!events.length||recording}
+      <Pressable onPress={playComposition} disabled={!events.length||recording}
         accessibilityRole="button" accessibilityLabel={previewPlaying?
           'Arrêter l’écoute de la composition':'Écouter ma composition'}
         style={{minHeight:46,flexDirection:'row',gap:7,alignItems:'center',
@@ -1232,7 +1243,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
           {previewPlaying?'Arrêter l’écoute':'Écouter mes notes'}
         </Text>
       </Pressable>
-      <Pressable onPress={toggleRecording} disabled={!recording&&!meterReady}
+      <Pressable onPress={toggleRecording}
         accessibilityRole="button"
         accessibilityLabel={recording?'Arrêter l’enregistrement en direct':
           'Enregistrer les notes en direct'}
@@ -1546,17 +1557,12 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
     </Text>:null}
     <View style={{borderTopWidth:1,borderColor:theme.border,paddingTop:13,
       flexDirection:'row',gap:9,alignItems:'center',justifyContent:'flex-end'}}>
-      <Pressable onPress={()=>onSave({title:title.trim()||'Idée musicale',
-        events,bpm,tone,sampleRootMidi,
-        meterNumerator,meterDenominator,sampleEndMode,
-        sampleRootHz:sampleRootHz??undefined,clef,
-        sampleLocalId:sampleId||undefined,sampleName:sampleName||undefined,
-        drumSamples})}
-        disabled={!meterReady||!events.length||recording}
+      <Pressable onPress={()=>onSave(scoreDraft)}
+        disabled={!events.length||recording}
         accessibilityRole="button"
         style={{minHeight:47,paddingHorizontal:18,borderRadius:12,
           alignItems:'center',justifyContent:'center',
-          backgroundColor:meterReady&&events.length&&!recording?PINK:theme.border}}>
+          backgroundColor:events.length&&!recording?PINK:theme.border}}>
         <Text style={{color:'#fff',fontWeight:'700',fontSize:13}}>
           Conserver la partition
         </Text>

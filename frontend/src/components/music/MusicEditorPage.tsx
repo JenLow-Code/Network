@@ -8,15 +8,10 @@ import type {MusicWritingResult} from '@/components/music/MusicWritingStudio';
 import {lyricStanzas} from '@/domain/musicImportedFiles';
 import {newMusicId,useMusicWorkspaces} from '@/domain/musicWorkspace';
 import type {MusicProjectFile,MusicSection} from '@/domain/musicWorkspace';
-import type {MusicNotationEvent} from '@/domain/musicNotation';
+import type {MusicCompositionDraft} from '@/domain/musicComposition';
 import {PageHeader} from '@/components/navigation/PageHeader';
 
-type ScoreDraft={title:string;events:MusicNotationEvent[];bpm:number;
-  tone:string;sampleLocalId?:string;sampleName?:string;
-  sampleRootMidi?:number;sampleRootHz?:number;clef?:'treble'|'bass';
-  meterNumerator?:number;meterDenominator?:number;
-  sampleEndMode?:'fade'|'repeat'|'slow';
-  drumSamples?:MusicProjectFile['drumSamples']};
+type ScoreDraft=MusicCompositionDraft;
 
 /** Each editor is an independent page. Drafts write to one stable file ID
  * throughout the session; explicit Save remains available and closes the page. */
@@ -113,6 +108,7 @@ export function MusicEditorPage({kind}:{kind:'lyrics'|'score'}){
       sectionIds:current?.sectionIds||[],
       title:result.title||'Idée musicale',
       musicEvents:result.events,tempoBpm:result.bpm,
+      scoreTempoStatus:result.tempoStatus,scoreInstrument:result.scoreInstrument,
       timeSignatureNumerator:result.meterNumerator,
       timeSignatureDenominator:result.meterDenominator,
       instrumentTone:result.tone,
