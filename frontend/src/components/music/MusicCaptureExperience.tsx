@@ -445,7 +445,7 @@ export function MusicCaptureExperience({project,patch,onStartVersion,onUseFile,
           onPress={()=>{setActionsOpen(false);item.run();}}
           accessibilityRole="button" accessibilityLabel={item.label}
           disabled={busy||Platform.OS!=='web'&&!['Écrire','Composer','Lien musical'].includes(item.label)}
-          style={{flexGrow:1,flexBasis:compact?'29%':'18%',minWidth:96,
+          style={{flexGrow:1,flexBasis:compact?'30%':'15%',minWidth:0,
             minHeight:69,borderRadius:13,borderWidth:1,
             borderColor:theme.border,backgroundColor:theme.surface,
             alignItems:'center',justifyContent:'center',gap:7,opacity:(busy||Platform.OS!=='web'&&!['Écrire','Composer','Lien musical'].includes(item.label))?.45:1}}>
