@@ -1,5 +1,6 @@
 import type {MusicNotationEvent} from './musicNotation';
 import type {MusicTonality} from './musicTonality';
+import {keyStaffSteps} from './musicTonality';
 
 export type MusicTempoStatus='unset'|'estimated'|'confirmed';
 export type MusicScoreInstrument='piano'|'violin'|'trumpet-bb';
@@ -73,7 +74,5 @@ export function writtenMusicEvents(events:MusicNotationEvent[],
 
 /** Diatonic staff distance from E4 (treble) or G2 (bass). */
 export function musicStaffSteps(midi:number,clef:'treble'|'bass'){
-  const diatonic=(pitch:number)=>Math.floor(pitch/12)*7+
-    [0,0,1,1,2,3,3,4,4,5,5,6][(pitch%12+12)%12];
-  return diatonic(midi)-diatonic(clef==='treble'?64:43);
+  return keyStaffSteps(midi,clef);
 }

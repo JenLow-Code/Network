@@ -48,6 +48,7 @@ export function MusicStudioTransport({version,files,onPositionChange,onTrackChan
   const [playing,setPlaying]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
+  const playbackGeneration=useRef(0);
   const active=version.tracks.filter(t=>
     isMusicTrackCandidate(files.find(f=>f.id===t.sourceFileId)||({} as MusicProjectFile)));
   const close=(reset=false)=>{
@@ -99,10 +100,12 @@ export function MusicStudioTransport({version,files,onPositionChange,onTrackChan
     }
     if(!active.length){setError('Ajoute au moins une piste audio pour écouter la version.');return;}
     setBusy(true);setError('');
+    const generation=playbackGeneration.current;
     let ctx:AudioContext|null=null;
     try{
       ctx=new AudioContext();await ctx.resume();
       const loaded=await Promise.all(active.map(t=>loadArrangementTrack(ctx!,t,files)));
+      if(generation!==playbackGeneration.current){void ctx.close().catch(()=>{});return;}
       const maximum=Math.max(0,...loaded.map(({track,buffer})=>arrangementClip(track,buffer.duration).finish));
       if(maximum<=0)throw Error('Aucun passage écoutable dans les pistes.');
       const requested=finiteSeconds(at);
@@ -165,10 +168,13 @@ export function MusicStudioTransport({version,files,onPositionChange,onTrackChan
     if(seekRequest)seek(seekRequest.at);
   },[seekRequest?.serial]);
   const timeSignature=version.tracks.map(t=>
-    [t.id,t.sourceFileId,t.offsetSeconds,t.trimStartSeconds,t.trimEndSeconds].join(':')).join('|');
+    [t.id,t.sourceFileId,t.offsetSeconds,t.trimStartSeconds,t.trimEndSeconds,t.pitchShiftSemitones].join(':')).join('|');
   const oldSignature=useRef(timeSignature);
   useEffect(()=>{
-    if(oldSignature.current!==timeSignature&&playingRef.current)pause();
+    if(oldSignature.current!==timeSignature){
+      playbackGeneration.current++;
+      if(playingRef.current)pause();
+    }
     oldSignature.current=timeSignature;
   },[timeSignature]);
   return <View style={{gap:12}}>

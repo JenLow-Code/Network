@@ -89,3 +89,15 @@ assert.equal(estimateMusicKey(chord),null);
 const phrase=[60,64,67,65,62,64,67,60,60,64,67,60].map((midi,i)=>({...chord[0],id:'key'+i,midi,startBeats:i,lengthBeats:i===11?3:1}));
 assert.deepEqual(estimateMusicKey(phrase),C);
 console.log('Tonality: reversible whole-score transposition, key signatures, accidentals and key estimation verified.');
+
+const {changeVersionTonality,versionCanTranspose}=load('src/domain/musicVersionTonality.ts');
+const sources=[{id:'score',kind:'score',musicEvents:chord,tempoBpm:100}];
+const version={id:'v',title:'Version',tracks:[{id:'t',sourceFileId:'score',offsetSeconds:3,trimStartSeconds:.25}],tonality:original};
+assert.equal(versionCanTranspose(version,sources),true);
+const moved=changeVersionTonality(version,sources,transposed);
+assert.equal(moved.tracks[0].pitchShiftSemitones,2);
+assert.equal(moved.tracks[0].offsetSeconds,3);assert.equal(moved.tracks[0].trimStartSeconds,.25);
+assert.equal(sources[0].musicEvents[0].midi,60);
+assert.equal(changeVersionTonality(moved,sources,restoreMusicKey(transposed)).tracks[0].pitchShiftSemitones,undefined);
+assert.throws(()=>changeVersionTonality({...version,tracks:[...version.tracks,{sourceFileId:'audio'}]},[...sources,{id:'audio',kind:'audio'}],transposed));
+console.log('Arrangement transposition: source and timing preserved; raw audio rejected without DSP.');

@@ -22,6 +22,10 @@ import {formatMusicDuration} from '@/domain/musicProjectSelectors';
 import {newMusicId} from '@/domain/musicWorkspace';
 import type {MusicProject,MusicProjectFile,MusicAudioMarker} from '@/domain/musicWorkspace';
 import type {WorkingMusicTrack,WorkingMusicVersion} from '@/domain/musicNext';
+import {changeVersionTonality,declaredVersionTonality,estimateVersionKey,versionCanTranspose} from '@/domain/musicVersionTonality';
+import {declareMusicKey,restoreMusicKey,transposeMusicKey} from '@/domain/musicTonality';
+import type {MusicTonality} from '@/domain/musicTonality';
+import {MusicTonalityControl} from './MusicTonalityControl';
 
 const PINK='#CB245C';
 type Props={project:MusicProject;patch:(changes:Partial<MusicProject>)=>void;onCapture:()=>void};
@@ -35,6 +39,9 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
   // A version exists only when it contains at least one arranged source.
   const versions=state.versions.filter(v=>v.tracks.length>0);
   const version=versions.find(v=>v.id===state.activeVersionId)||versions[0];
+  const versionTonality=version?declaredVersionTonality(version):undefined;
+  const canTranspose=!!version&&versionCanTranspose(version,project.files);
+  const estimatedVersionKey=React.useMemo(()=>version&&!versionTonality?estimateVersionKey(version,project.files):null,[version,versionTonality,project.files]);
   // Rendered WAVs are internal derivatives; Capture and the source bank keep
   // only the original editable MIDI (the WAV stays linked to that original).
   const sources=project.files.filter(file=>
@@ -108,7 +115,6 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
   const [sectionId,setSectionId]=useState('');
   const [tempo,setTempo]=useState('');
   const [meter,setMeter]=useState('');
-  const [tone,setTone]=useState('');
   const [error,setError]=useState('');
   const metronome=useMusicMetronome();
   const [bpmInput,setBpmInput]=useState(String(version?.bpm||100));
@@ -283,9 +289,13 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
   const openSettings=()=>{
     if(!version)return;
     setTempo(version.bpm===undefined?'':String(version.bpm));
-    setTone(version.key||'');
     setMeter(version.meter||'');
     setShowSettings(true);
+  };
+  const setVersionTonality=(next:MusicTonality)=>{
+    if(!version||recording)return;
+    try{edit(changeVersionTonality(version,project.files,next));setError('');}
+    catch(e){setError(e instanceof Error?e.message:'Transposition impossible.');}
   };
   const saveSettings=()=>{
     if(!version)return;
@@ -293,7 +303,7 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
     if(bpm!==undefined&&(!Number.isFinite(bpm)||bpm<1||bpm>400)){
       setError('Le tempo doit être un nombre entre 1 et 400.');return;
     }
-    edit({...version,bpm,key:tone.trim()||undefined,meter:meter.trim()||undefined});
+    edit({...version,bpm,meter:meter.trim()||undefined});
     setBpmInput(String(bpm||100));setError('');setShowSettings(false);
   };
   const button=(label:string,fn:()=>void,primary=false,icon?:keyof typeof Ionicons.glyphMap)=>
@@ -897,13 +907,13 @@ export function MusicCreateExperience({project,patch,onCapture}:Props) {
                     onChangeText={setMeter} placeholder="4/4"
                     placeholderTextColor={theme.muted}/>
                 </View>
-                <View style={{flex:1,minWidth:150,gap:5}}>
-                  <Text style={{fontSize:11,color:theme.muted}}>Tonalité</Text>
-                  <TextInput style={input} value={tone}
-                    onChangeText={setTone} placeholder="Do majeur…"
-                    placeholderTextColor={theme.muted}/>
-                </View>
               </View>
+              <MusicTonalityControl key={version.id} value={versionTonality} estimated={estimatedVersionKey}
+                disabled={recording||!!converting} canTranspose={canTranspose}
+                unavailableReason="La transposition des pistes audio enregistrées à durée constante n’est pas encore disponible."
+                onDeclare={key=>setVersionTonality(declareMusicKey(versionTonality,key))}
+                onTranspose={key=>{if(versionTonality)setVersionTonality(transposeMusicKey(versionTonality,key));}}
+                onRestore={()=>{if(versionTonality)setVersionTonality(restoreMusicKey(versionTonality));}}/>
               <Pressable onPress={()=>edit({...version,
                 snapToBeat:!version.snapToBeat})}
                 accessibilityRole="checkbox"

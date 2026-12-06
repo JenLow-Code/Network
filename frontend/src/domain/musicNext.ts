@@ -1,5 +1,6 @@
 import type { MusicProject, MusicProjectFile, MusicAudioMarker } from './musicWorkspace';
 import { newMusicId } from './musicWorkspace';
+import type {MusicTonality} from './musicTonality';
 
 /** A new music generation deliberately lives alongside the legacy workspace metadata.
  * Old recordings and published versions are never deleted by a UI migration. */
@@ -16,6 +17,8 @@ export type WorkingMusicTrack = {
   offsetSeconds: number;
   trimStartSeconds?: number;
   trimEndSeconds?: number;
+  /** Nondestructive semitone offset for structured MIDI sources only. */
+  pitchShiftSemitones?: number;
   /** Optional annotations for this particular arranged track, independent of the source file. */
   markers?: MusicAudioMarker[];
 };
@@ -40,6 +43,7 @@ export type WorkingMusicVersion = {
    * Key: project section ID, value: start in seconds (not an audio trim). */
   sectionMarkers?: Record<string,number>;
   key?: string;
+  tonality?: MusicTonality;
   meter?: string;
   tracks: WorkingMusicTrack[];
 };

@@ -57,7 +57,11 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  files.push({id:'ref1',title:'Via Dolorosa reference',kind:'idea',sectionIds:[],externalUrl:'https://www.youtube.com/watch?v=y6Flzx030PU'});
  const coverResponse=await upload('a','image/png',new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII=','base64')));
  assert.equal(coverResponse.status,201);const cover=(await coverResponse.json()).id;
- const changed={...created.project,coverLocalId:cover,files,musicNext:{versions:[{id:'v1',tracks:files.filter(f=>!f.externalUrl).map(f=>({sourceFileId:f.id,offsetSeconds:0}))}]}};
+ const tonality={key:{tonic:2,mode:'major'},originalKey:{tonic:0,mode:'major'},semitones:2};
+ files[0].scoreTonality=tonality;
+ const changed={...created.project,coverLocalId:cover,files,musicNext:{versions:[{id:'v1',tonality,key:'Ré majeur',tracks:files.filter(f=>!f.externalUrl).map(f=>({sourceFileId:f.id,offsetSeconds:0,pitchShiftSemitones:2}))}]}};
+ assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[0],scoreTonality:{...tonality,semitones:3}}]}})).status,400);
+ assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,musicNext:{versions:[{tracks:[{sourceFileId:'s0',pitchShiftSemitones:100}]}]}}})).status,400);
  assert.equal((await call('PATCH',item,'b',{revision:1,project:changed})).status,404);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[0],localFileId:'fake'}]}})).status,422);
  assert.equal((await call('PATCH',item,'a',{revision:1,project:{...changed,files:[{...files[0],localFileId:'r2:music-other:'+asset.split(':')[2]}]}})).status,422);
@@ -67,6 +71,9 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  const saved=await ok('PATCH',item,'a',{revision:1,project:changed});
  const reopened=(await ok('GET',base,'a')).items[0].project;
  assert.equal(reopened.coverLocalId,cover);assert.deepEqual(reopened.biblePassage,biblePassage);
+ assert.deepEqual(reopened.files[0].scoreTonality,tonality);
+ assert.deepEqual(reopened.musicNext.versions[0].tonality,tonality);
+ assert.equal(reopened.musicNext.versions[0].tracks[0].pitchShiftSemitones,2);
  assert.equal((await call('GET',media+'/'+cover.split(':')[2],'a')).status,200);
  assert.equal((await call('GET',media+'/'+cover.split(':')[2],'b')).status,404);
  assert.equal(saved.revision,2);

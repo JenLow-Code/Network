@@ -4,6 +4,7 @@ import {getDraftAttachment} from './musicLocalStorage';
 import {apiBinary} from '@/lib/api/client';
 import {isMidiSource,renderMidiPreviewWav} from './musicMidiAudio';
 import {encodePcmWav} from './musicEditing';
+import {transposeMusicEvents} from './musicTonality';
 
 export const finiteSeconds=(value:number|undefined|null,fallback=0)=>typeof value==='number'&&Number.isFinite(value)?Math.max(0,value):fallback;
 export const publicationSource=(id:string)=>'publication:'+id;
@@ -21,7 +22,10 @@ export async function getArrangementAudio(id:string){
 export async function loadArrangementTrack(ctx:BaseAudioContext,track:WorkingMusicTrack,files:MusicProjectFile[]){
  const file=files.find(f=>f.id===track.sourceFileId);
  if(!file)throw Error('Source introuvable : '+track.title);
- const blob=isMidiSource(file)?await renderMidiPreviewWav(file):file.localFileId?await getArrangementAudio(file.localFileId):null;
+ const shift=track.pitchShiftSemitones||0;
+ if(shift&&!file.musicEvents?.length)throw Error('La transposition audio à durée constante n’est pas disponible : '+track.title);
+ const source=shift?{...file,musicEvents:transposeMusicEvents(file.musicEvents!,shift)}:file;
+ const blob=isMidiSource(source)?await renderMidiPreviewWav(source):source.localFileId?await getArrangementAudio(source.localFileId):null;
  if(!blob)throw Error('Audio indisponible : '+track.title);
  const buffer=await ctx.decodeAudioData(await blob.arrayBuffer());
  return {track,buffer};

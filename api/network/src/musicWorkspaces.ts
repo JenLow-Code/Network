@@ -50,6 +50,12 @@ const limit=700_000;
 const arrayFields=['instruments','versions','files','sections','lyrics','layers','needs','suggestions','messages'];
 const object=(x:unknown):x is Obj=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const fail=(status:number,code:string):never=>{throw new InputError(status,code);};
+const validKey=(key:unknown):key is {tonic:number;mode:'major'|'minor'}=>object(key)&&
+ typeof key.tonic==='number'&&Number.isInteger(key.tonic)&&key.tonic>=0&&key.tonic<12&&
+ (key.mode==='major'||key.mode==='minor');
+const validTonality=(value:unknown)=>object(value)&&validKey(value.key)&&validKey(value.originalKey)&&
+ typeof value.semitones==='number'&&Number.isInteger(value.semitones)&&Math.abs(value.semitones)<=127&&
+ value.key.mode===value.originalKey.mode&&((value.originalKey.tonic+value.semitones)%12+12)%12===value.key.tonic;
 function validate(value:unknown,id:string,email:string):Obj{
  if(!object(value))return fail(400,'invalid_music_project');
  if(value.id!==id||typeof value.ownerEmail!=='string'||value.ownerEmail.toLowerCase()!==email.toLowerCase())return fail(403,'music_owner_mismatch');
@@ -68,6 +74,7 @@ function validate(value:unknown,id:string,email:string):Obj{
    if(!object(f)||typeof f.id!=='string'||typeof f.title!=='string'||!Array.isArray(f.sectionIds)||
       !['lyrics','note','idea','score','audio','track','document'].includes(String(f.kind))||
       (f.externalUrl!==undefined&&(f.kind!=='idea'||typeof f.externalUrl!=='string'||!/^https:\/\/(?:www\.youtube\.com\/watch\?v=[a-zA-Z0-9_-]{11}|open\.spotify\.com\/track\/[a-zA-Z0-9]{22}|soundcloud\.com\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+)$/.test(f.externalUrl)||f.localFileId||f.musicEvents)))return fail(422,'music_media_unavailable');
+   if(f.scoreTonality!==undefined&&(f.kind!=='score'||!validTonality(f.scoreTonality)))return fail(400,'invalid_music_tonality');
    if(f.musicEvents!==undefined){
      if(!Array.isArray(f.musicEvents)||f.musicEvents.length>16000)return fail(400,'invalid_music_notes');
      for(const n of f.musicEvents){
@@ -79,6 +86,19 @@ function validate(value:unknown,id:string,email:string):Obj{
  }
  const references=new Set(projectFiles.filter(f=>object(f)&&typeof f.externalUrl==='string').map(f=>(f as Obj).id));
  const state=value.musicNext;
+ if(object(state)&&Array.isArray(state.versions))for(const version of state.versions){
+   if(!object(version))continue;
+   if(version.tonality!==undefined&&!validTonality(version.tonality))return fail(400,'invalid_music_tonality');
+   if(Array.isArray(version.tracks))for(const track of version.tracks){
+     if(!object(track)||track.pitchShiftSemitones===undefined)continue;
+     const shift=track.pitchShiftSemitones;
+     if(typeof shift!=='number'||!Number.isInteger(shift)||Math.abs(shift)>127)return fail(400,'invalid_music_tonality');
+     if(shift!==0){
+       const source=projectFiles.find(f=>object(f)&&f.id===track.sourceFileId);
+       if(!object(source)||!Array.isArray(source.musicEvents)||!source.musicEvents.length||source.musicEvents.some(n=>object(n)&&n.instrument==='piano'&&typeof n.midi==='number'&&(n.midi+shift<0||n.midi+shift>127)))return fail(400,'invalid_music_tonality');
+     }
+   }
+ }
  if(object(state)&&Array.isArray(state.versions)&&state.versions.some(v=>object(v)&&Array.isArray(v.tracks)&&v.tracks.some(t=>object(t)&&references.has(t.sourceFileId))))return fail(422,'music_reference_not_track');
  assetRefs(value);
  return value;
