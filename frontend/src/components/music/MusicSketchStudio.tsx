@@ -6,7 +6,7 @@ import {useAppTheme} from '@/theme/AppTheme';
 import {MusicTitleInput} from './MusicTitleInput';
 import {DRUM_PADS,downloadMusicMidi,downloadMusicScorePdf,musicNoteName,liveNoteLength,liveNotePosition,resizeMusicNote} from '@/domain/musicNotation';
 import type {MusicNotationEvent} from '@/domain/musicNotation';
-import {compositionTempoStatus,estimatePerformanceTempo,musicStaffSteps,rebaseCompositionTempo,SCORE_INSTRUMENTS,validCompositionMeter,writtenMusicEvents,writtenMusicPitch} from '@/domain/musicComposition';
+import {compositionTempoStatus,estimatePerformanceTempo,rebaseCompositionTempo,SCORE_INSTRUMENTS,validCompositionMeter,writtenMusicEvents,writtenMusicPitch} from '@/domain/musicComposition';
 import type {MusicCompositionDraft,MusicTempoStatus,MusicScoreInstrument} from '@/domain/musicComposition';
 import {declareMusicKey,estimateMusicKey,keyStaffMarks,keyStaffSteps,restoreMusicKey,scoreAccidentals,shiftMusicKey,transposeMusicEvents,transposeMusicKey} from '@/domain/musicTonality';
 import type {MusicKey,MusicTonality} from '@/domain/musicTonality';
@@ -90,7 +90,7 @@ export function MusicScoreView({events,compact=false,instrument,
   const visible=writtenMusicEvents(instrument?events.filter(e=>e.instrument===instrument):events,scoreInstrument);
   const writtenKey=shiftMusicKey(musicKey,writtenMusicPitch(60,scoreInstrument)-60);
   const marks=instrument==='drum'?[]:keyStaffMarks(writtenKey,clef);
-  const noteOrigin=noteOrigin+marks.length*12;
+  const noteOrigin=75+marks.length*12;
   const accidentals=scoreAccidentals(visible,writtenKey,meterBeats);
   const maxBeat=visible.reduce((max,e)=>Math.max(max,e.startBeats+e.lengthBeats),4);
   const unit=compact?49:56;
@@ -118,7 +118,7 @@ export function MusicScoreView({events,compact=false,instrument,
   useEffect(()=>{
     if(playheadBeats===null||playheadBeats===undefined)return;
     staffRef.current?.scrollTo({x:Math.max(0,noteOrigin+playheadBeats*unit-150),animated:false});
-  },[playheadBeats,unit]);
+  },[playheadBeats,unit,noteOrigin]);
   const gaps=visible.slice().sort((a,b)=>a.startBeats-b.startBeats)
     .reduce<{from:number;to:number}[]>((out,event,index,list)=>{
       if(index===0){
