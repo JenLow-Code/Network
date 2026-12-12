@@ -776,7 +776,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   };
   const applyTempo=(next:number,status:MusicTempoStatus)=>{
     if(previewPlaying)stopPreview();
-    if(status==='estimated'&&next!==bpm){
+    if(tempoStatus!=='confirmed'&&next!==bpm&&recordedIds.current.size){
       const origin=beatOriginRef.current,ids=new Set(recordedIds.current);
       setEvents(old=>old.map(event=>ids.has(event.id)?
         {...rebaseCompositionTempo([event],bpm,next)[0],startBeats:origin+(event.startBeats-origin)*next/bpm}:event));
