@@ -140,7 +140,7 @@ export function MusicEditorPage({kind}:{kind:'lyrics'|'score'}){
       targetLanguage:targetLanguage.trim(),
     }]});
   };
-  return <View style={{flex:1}}>{error||pending?<Text accessibilityRole="alert" style={{fontSize:12,padding:8,color:theme.foreground}}>{error||'Enregistrement serveur en cours…'}</Text>:null}<MusicWritingOverlay key={[kind,fileId,sourceId].join('-')}
+  return <View style={{flex:1}}>{error||(kind!=='score'&&pending)?<Text accessibilityRole="alert" style={{fontSize:12,padding:8,color:theme.foreground}}>{error||'Enregistrement serveur en cours…'}</Text>:null}<MusicWritingOverlay key={[kind,fileId,sourceId].join('-')}
     project={project} mode={initialFile?.kind==='note'?'note':'lyrics'}
     startTab={kind==='score'?'score':'lyrics'}
     onModeChange={()=>{}} source={source} initialFile={initialFile}
