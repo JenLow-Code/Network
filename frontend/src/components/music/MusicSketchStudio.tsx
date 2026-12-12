@@ -231,7 +231,7 @@ export function MusicScoreView({events,compact=false,instrument,
       {showPiano?<Pressable onPress={onClefPress} disabled={!onClefPress}
         accessibilityRole="button" accessibilityLabel={'Changer la clef '+
           (clef==='treble'?'de sol':'de fa')}
-        style={{position:'absolute',top:72+pianoTopInset,left:5,width:44,height:57}}/>:null}
+        style={{position:'absolute',top:72+pianoTopInset,left:5,width:34,height:57}}/>:null}
       {meterParts?<Pressable onPress={onMeterPress} disabled={!onMeterPress}
         accessibilityRole="button" accessibilityLabel={'Modifier la mesure '+meterLabel}
         style={{position:'absolute',top:showPiano?70+pianoTopInset:77,left:meterX-17,width:34,height:55}}/>:null}
@@ -239,6 +239,10 @@ export function MusicScoreView({events,compact=false,instrument,
         const x=noteOrigin+event.startBeats*unit;
         const y=event.instrument==='piano'?pitchY(event.midi):drumsY(event.midi);
         const select=()=>onSelectNote?.(event.id);
+        const neighbors=visible.filter(note=>note.id!==event.id&&note.instrument===event.instrument);
+        const dx=neighbors.reduce((min,note)=>note.startBeats===event.startBeats?min:Math.min(min,Math.abs(note.startBeats-event.startBeats)*unit),30);
+        const dy=event.instrument==='piano'?neighbors.reduce((min,note)=>note.startBeats===event.startBeats&&note.midi!==event.midi?Math.min(min,Math.abs(pitchY(note.midi)-y)):min,32):32;
+        const hitWidth=Math.max(12,dx),hitHeight=Math.max(6,dy);
         const drag=onMoveNote?PanResponder.create({
           onStartShouldSetPanResponderCapture:()=>true,
           onPanResponderTerminationRequest:()=>false,
@@ -268,7 +272,7 @@ export function MusicScoreView({events,compact=false,instrument,
           },
         }):null;
         return <View key={'tap'+event.id} {...drag?.panHandlers}
-          style={{position:'absolute',top:y-16,left:x-15,width:30,height:32,
+          style={{position:'absolute',top:y-hitHeight/2,left:x-hitWidth/2,width:hitWidth,height:hitHeight,
             ...(Platform.OS==='web'&&drag?{touchAction:'none' as const}:{})}}>
           <Pressable onPress={select} disabled={!onSelectNote}
             accessibilityRole="button"
@@ -511,7 +515,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   autoSaveRef.current=onAutoSave;
   const lastSavedScore=useRef('');
   const saveableScore=!recording&&
-    (!!events.length||!!initialFile?.musicEvents?.length);
+    (!!events.length||!!initialFile?.musicEvents?.length||!!lastSavedScore.current);
   const latestScore=useRef({draft:scoreDraft,snapshot:scoreSnapshot,valid:saveableScore});
   latestScore.current={draft:scoreDraft,snapshot:scoreSnapshot,valid:saveableScore};
   useEffect(()=>{
@@ -1212,9 +1216,12 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
          setScoreInstrument(item.id);
          if(item.id!=='piano')setClef('treble');
        },recording,scoreInstrument===item.id)}</React.Fragment>)}
-       <MusicTonalityControl value={tonality} estimated={estimatedKey} disabled={recording}
+       <MusicTonalityControl value={tonality} estimated={estimatedKey} disabled={recording} allowEstimatedTranspose
          onDeclare={key=>changeTonality(declareMusicKey(tonality,key))}
-         onTranspose={key=>{if(tonality)changeTonality(transposeMusicKey(tonality,key));}}
+         onTranspose={key=>{
+           const source=tonality??(estimatedKey?declareMusicKey(undefined,estimatedKey):undefined);
+           if(source)changeTonality(transposeMusicKey(source,key));
+         }}
          onRestore={()=>{if(tonality)changeTonality(restoreMusicKey(tonality));}}/>
      </View>:null}
      <MusicScoreView events={events} compact={compact} instrument={part} scoreInstrument={scoreInstrument} musicKey={effectiveKey}
