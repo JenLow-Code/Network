@@ -70,3 +70,39 @@ assert.ok(!read('app/music-hub.tsx').includes('Partager un lien musical'));
 assert.ok(read('app/publish/music.tsx').includes(':<FinishedMusicUpload/>'));
 assert.ok(direct.includes("apiBinary('/api/music/posts'")&&direct.includes("form.append('rightsConfirmed','true')"));
 console.log('PASS finished recording and official link share metadata, optional verse and one publication form');
+
+const {musicScoreLayout,musicScoreFollowOffset,SCORE_ACCIDENTAL_OFFSET}=load('musicScoreLayout');
+for(const beatWidth of [49,56]){
+  for(const meter of [3,4,2.5]){
+    const geometry=musicScoreLayout(91,beatWidth,meter);
+    const boundary=geometry.xAtBeat(meter);
+    assert.ok(boundary-SCORE_ACCIDENTAL_OFFSET-geometry.barlineX(meter)>=12,
+      'Accidental at the start of a measure has space after its barline');
+    assert.ok(geometry.barlineX(meter)-geometry.xAtBeat(meter-.25)>=18,
+      'Previous sixteenth note remains before barline');
+    for(const beat of [0,.25,meter-.25,meter,meter+.25,2*meter,2*meter+.5]){
+      assert.ok(Math.abs(geometry.beatAtX(geometry.xAtBeat(beat))-beat)<1e-8,
+        'Drag positions and note positions share one coordinate system');
+    }
+    assert.equal(geometry.beatAtX(boundary-10),meter,'Engraving gap adds no beats');
+    assert.ok(geometry.width(meter,1000)>=1000,'Staff fills the viewport');
+    assert.ok(geometry.width(8*meter,300)>300,'Long score extends past viewport');
+  }
+}
+for(const viewport of [320,390,880]){
+  const geometry=musicScoreLayout(91,49,4);
+  const width=geometry.width(48,viewport);
+  let scroll=0;
+  for(let beat=0;beat<48;beat++){
+    const target=geometry.xAtBeat(beat);
+    const next=musicScoreFollowOffset(target,scroll,viewport,width);
+    assert.ok(next>=scroll,'Sequential entry never scrolls backward');
+    assert.ok(target>=next&&target<=next+viewport,'Every new note remains visible');
+    assert.ok(next<=width-viewport,'Scroll never exceeds the content bounds');
+    scroll=next;
+  }
+  assert.equal(musicScoreFollowOffset(120,0,viewport,width),0,'Visible notes do not move the viewport');
+  assert.equal(musicScoreFollowOffset(91,scroll,viewport,width),55,'Playback can return to the beginning');
+}
+assert.equal(musicScoreFollowOffset(100,20,400,400),0,'No scrolling when the score fits');
+console.log('PASS score barline clearance, note/drag geometry and desktop/mobile viewport following');
