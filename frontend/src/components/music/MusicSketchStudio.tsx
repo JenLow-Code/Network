@@ -76,25 +76,26 @@ function NoteValueGlyph({beats,color,size=38}:{
 /** A score remains a preview, while the event editor owns timing and duration. */
 export function MusicScoreView({events,compact=false,instrument,
   bpm=100,clef='treble',meterBeats=0,meterLabel,bpmConfirmed=true,bpmEstimated=false,scoreInstrument='piano',musicKey,selectedId,onSelectNote,
-  onTempoPress,onClefPress,playheadBeats=null,noteEditor}:{
+  onTempoPress,onClefPress,onMeterPress,playheadBeats=null,noteEditor}:{
   events:MusicNotationEvent[];compact?:boolean;instrument?:Instrument;
   bpm?:number;clef?:'treble'|'bass';meterBeats?:number;meterLabel?:string;
   bpmConfirmed?:boolean;bpmEstimated?:boolean;scoreInstrument?:MusicScoreInstrument;musicKey?:MusicKey;
   noteEditor?:React.ReactNode;selectedId?:string;
-  onSelectNote?:(id:string)=>void;onTempoPress?:()=>void;onClefPress?:()=>void;
+  onSelectNote?:(id:string)=>void;onTempoPress?:()=>void;onClefPress?:()=>void;onMeterPress?:()=>void;
   playheadBeats?:number|null;
 }){
   const theme=useAppTheme();
-  const [scrollX,setScrollX]=useState(0);
-  const [viewportWidth,setViewportWidth]=useState(640);
+  const [viewportWidth,setViewportWidth]=useState(0);
   const visible=writtenMusicEvents(instrument?events.filter(e=>e.instrument===instrument):events,scoreInstrument);
   const writtenKey=shiftMusicKey(musicKey,writtenMusicPitch(60,scoreInstrument)-60);
   const marks=instrument==='drum'?[]:keyStaffMarks(writtenKey,clef);
-  const noteOrigin=75+marks.length*12;
+  const meterX=56+marks.length*12;
+  const meterParts=meterLabel?.match(/^(\d+)\/(\d+)$/);
+  const noteOrigin=meterX+(meterParts?35:18);
   const accidentals=scoreAccidentals(visible,writtenKey,meterBeats);
   const maxBeat=visible.reduce((max,e)=>Math.max(max,e.startBeats+e.lengthBeats),4);
   const unit=compact?49:56;
-  const scoreWidth=Math.max(compact?540:660,
+  const scoreWidth=Math.max(viewportWidth,
     Math.ceil(maxBeat/Math.max(.25,meterBeats||4))*Math.max(.25,meterBeats||4)*unit+noteOrigin+30);
   const piano=visible.filter(e=>e.instrument==='piano');
   const percussion=visible.filter(e=>e.instrument==='drum');
@@ -136,21 +137,24 @@ export function MusicScoreView({events,compact=false,instrument,
     overflow:'visible'}}>
     <ScrollView ref={staffRef} horizontal showsHorizontalScrollIndicator={false}
       onLayout={e=>setViewportWidth(e.nativeEvent.layout.width)}
-      onScroll={e=>setScrollX(e.nativeEvent.contentOffset.x)} scrollEventThrottle={16}
       accessibilityLabel="Partition interactive, défilement horizontal"
       style={{height}}>
       <View style={{position:'relative',width:scoreWidth,height}}>
       <Svg width={scoreWidth} height={height} viewBox={'0 0 '+scoreWidth+' '+height}>
         {showPiano?[74,86,98,110,122].map(y=>y+pianoTopInset).map(y=><Line key={'p'+y}
-          x1={52} x2={scoreWidth-15}
+          x1={12} x2={scoreWidth-15}
           y1={y} y2={y} stroke={theme.muted} strokeWidth={.65}/>):null}
         {showDrum?(showPiano?[184,196,208,220,232]:[81,93,105,117,129])
-          .map(y=>y+drumInset).map(y=><Line key={'d'+y} x1={52} x2={scoreWidth-15}
+          .map(y=>y+drumInset).map(y=><Line key={'d'+y} x1={12} x2={scoreWidth-15}
             y1={y} y2={y} stroke={theme.muted} strokeWidth={.65}/>):null}
         {showPiano?<SvgText x={10} y={112+pianoTopInset} fontSize={40}
           fill={theme.foreground}>{clef==='bass'?'𝄢':'𝄞'}</SvgText>:null}
-        {showPiano?marks.map((mark,index)=><SvgText key={'key'+index} x={52+index*12}
+        {showPiano?marks.map((mark,index)=><SvgText key={'key'+index} x={43+index*12}
           y={122+pianoTopInset-mark.step*6+5} fontSize={16} fill={theme.foreground}>{mark.mark}</SvgText>):null}
+        {meterParts?<React.Fragment>
+          <SvgText x={meterX} y={showPiano?94+pianoTopInset:101} textAnchor="middle" fontSize={23} fontWeight="700" fill={theme.foreground}>{meterParts[1]}</SvgText>
+          <SvgText x={meterX} y={showPiano?118+pianoTopInset:125} textAnchor="middle" fontSize={23} fontWeight="700" fill={theme.foreground}>{meterParts[2]}</SvgText>
+        </React.Fragment>:null}
         {showDrum?<SvgText x={7} y={(showPiano?205:105)+drumInset} fontSize={11}
           fill={theme.muted}>DR</SvgText>:null}
         {!visible.length?<SvgText x={noteOrigin-10} y={showPiano?62+pianoTopInset:66}
@@ -158,8 +162,8 @@ export function MusicScoreView({events,compact=false,instrument,
           {showPiano?'Joue une touche pour ajouter des notes':'Joue un pad pour commencer'}
         </SvgText>:null}
         {(meterBeats>0?Array.from({length:Math.ceil(maxBeat/meterBeats)+1},
-          (_,i)=>i*meterBeats):[]).map(beat=>
-          <Line key={'bar'+beat} x1={noteOrigin-3+beat*unit} x2={noteOrigin-3+beat*unit}
+          (_,i)=>i*meterBeats):[]).filter(beat=>beat>0).map(beat=>
+          <Line key={'bar'+beat} x1={noteOrigin-14+beat*unit} x2={noteOrigin-14+beat*unit}
             y1={showPiano?74+pianoTopInset:81} y2={showPiano?122+pianoTopInset:129}
             stroke={theme.muted} strokeWidth={.8}/>)}
         {gaps.map((gap,i)=>{
@@ -227,6 +231,9 @@ export function MusicScoreView({events,compact=false,instrument,
         accessibilityRole="button" accessibilityLabel={'Changer la clef '+
           (clef==='treble'?'de sol':'de fa')}
         style={{position:'absolute',top:72+pianoTopInset,left:5,width:44,height:57}}/>:null}
+      {meterParts?<Pressable onPress={onMeterPress} disabled={!onMeterPress}
+        accessibilityRole="button" accessibilityLabel={'Modifier la mesure '+meterLabel}
+        style={{position:'absolute',top:showPiano?70+pianoTopInset:77,left:meterX-17,width:34,height:55}}/>:null}
       {visible.map(event=>{
         const x=noteOrigin+event.startBeats*unit;
         const y=event.instrument==='piano'?pitchY(event.midi):drumsY(event.midi);
@@ -241,22 +248,7 @@ export function MusicScoreView({events,compact=false,instrument,
       })}
       </View>
     </ScrollView>
-    {noteEditor&&selectedId&&visible.some(e=>e.id===selectedId)?
-      (()=>{const active=visible.find(e=>e.id===selectedId)!;
-        const x=noteOrigin+active.startBeats*unit-scrollX;
-        const y=active.instrument==='piano'?pitchY(active.midi):drumsY(active.midi);
-        return <View style={{position:'absolute',zIndex:20,elevation:20,
-          left:Math.max(3,Math.min(Math.max(3,viewportWidth-147),x+22)),
-          top:Math.max(3,Math.min(height-35,y-24)),width:142}}>
-          {noteEditor}
-        </View>;
-      })():null}
-    {meterLabel?<View pointerEvents="none" style={{position:'absolute',
-      top:7,left:9,zIndex:3}}>
-      <Text style={{fontSize:11,fontWeight:'700',color:theme.foreground}}>
-        {meterLabel}
-      </Text>
-    </View>:null}
+    {noteEditor&&selectedId&&visible.some(e=>e.id===selectedId)?noteEditor:null}
     <Pressable onPress={onTempoPress} disabled={!onTempoPress}
       accessibilityRole="button" accessibilityLabel={'Modifier le tempo '+bpm+' BPM'}
       style={{position:'absolute',top:3,right:9,minHeight:39,
@@ -383,7 +375,7 @@ function playSound(ctx:AudioContext,pitch:number,drum:boolean,level:number,
 
 export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDirtyChange,active=true}:Props){
   const theme=useAppTheme();
-  const {width,height}=useWindowDimensions();
+  const {width}=useWindowDimensions();
   const compact=width<650;
   const [title,setTitle]=useState(initialFile?.title||'');
   const [events,setEvents]=useState<MusicNotationEvent[]>(initialFile?.musicEvents||[]);
@@ -401,11 +393,12 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   const validMeter=validCompositionMeter(meterNumerator,meterDenominator);
   const meterReady=tempoChosen&&validMeter;
   const meterBeats=validMeter?meterNumerator*4/meterDenominator:0;
-  const meterLabel=validMeter?meterNumerator+'/'+meterDenominator:'Mesure à définir';
+  const meterLabel=validMeter?meterNumerator+'/'+meterDenominator:undefined;
   const [part,setPart]=useState<Instrument>('piano');
   const [clef,setClef]=useState<'treble'|'bass'>(initialFile?.scoreClef||'treble');
   const [scoreInstrument,setScoreInstrument]=useState<MusicScoreInstrument>(initialFile?.scoreInstrument||'piano');
-  const [editor,setEditor]=useState<'note'|'chord'|'tempo'|'clef'|null>(null);
+  const [editor,setEditor]=useState<'note'|'chord'|'tempo'|'clef'|'meter'|null>(null);
+  const [meterDraft,setMeterDraft]=useState({numerator:String(meterNumerator),denominator:meterDenominator});
   const [tempoDraft,setTempoDraft]=useState(tempoChosen?String(bpm):'');
   const [toneOpen,setToneOpen]=useState(false);
   const [previewPlaying,setPreviewPlaying]=useState(false);
@@ -955,6 +948,12 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
     setEditor(simultaneous.length>1?'chord':'note');
   };
   const openTempo=()=>{setTempoDraft(tempoChosen?String(bpm):'');setEditor('tempo');};
+  const openMeter=()=>{setMeterDraft({numerator:String(meterNumerator),denominator:meterDenominator});setEditor('meter');};
+  const confirmMeter=()=>{
+    const numerator=Number(meterDraft.numerator);
+    if(!validCompositionMeter(numerator,meterDraft.denominator)){setMessage('Mesure invalide.');return;}
+    setMeterNumerator(numerator);setMeterDenominator(meterDraft.denominator);setEditor(null);setMessage('');
+  };
   const applyTempoText=(text:string)=>{
     if(recording)return false;
     const value=Number(text.replace(',','.'));
@@ -1006,13 +1005,9 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   const instrumentEvents=events.filter(e=>e.instrument===part)
     .slice().sort((a,b)=>a.startBeats-b.startBeats);
   const noteEditor=selected&&(editor==='note'||editor==='chord')?
-        <View style={{width:142,maxHeight:Math.max(250,Math.min(520,height-90)),
-          borderRadius:16,borderWidth:1,borderColor:theme.border,
-          backgroundColor:theme.surface,marginRight:12,
-          shadowOpacity:.15,shadowRadius:15,elevation:9,overflow:'hidden'}}>
-          <ScrollView keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{padding:8,gap:4,alignItems:'center'}}>
-            <View style={{height:39,width:'100%',flexDirection:'row',
+        <View style={{width:'100%',padding:9,gap:6,borderTopWidth:1,
+           borderColor:theme.border,backgroundColor:theme.surface,borderBottomLeftRadius:14,borderBottomRightRadius:14}}>
+             <View style={{height:39,width:'100%',flexDirection:'row',
               alignItems:'center',justifyContent:'space-between'}}>
               <Text style={{fontSize:14,fontWeight:'600',color:theme.foreground}}>
                 {selected?musicNoteName(selected.instrument==='piano'?writtenMusicPitch(selected.midi,scoreInstrument):selected.midi):''}
@@ -1024,12 +1019,13 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
                 <Ionicons name="close" size={19} color={theme.muted}/>
               </Pressable>
             </View>
-            {editor==='chord'?chordNotes.map(note=>
+            <View style={{flexDirection:'row',flexWrap:'wrap',gap:5,alignItems:'center'}}>
+             {editor==='chord'?chordNotes.map(note=>
               <Pressable key={note.id} onPress={()=>{
                 setSelectedId(note.id);setEditor('note');
               }} accessibilityRole="button"
                 accessibilityLabel={'Modifier '+musicNoteName(note.instrument==='piano'?writtenMusicPitch(note.midi,scoreInstrument):note.midi)}
-                style={{width:'100%',height:44,borderRadius:10,borderWidth:1,
+                style={{minWidth:52,paddingHorizontal:9,height:44,borderRadius:10,borderWidth:1,
                   justifyContent:'center',alignItems:'center',borderColor:theme.border}}>
                 <Text style={{fontWeight:'600',fontSize:13,color:theme.foreground}}>
                   {musicNoteName(note.instrument==='piano'?writtenMusicPitch(note.midi,scoreInstrument):note.midi)}
@@ -1041,7 +1037,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
                 onPress={()=>selected&&applyDuration(option.beats)}
                 accessibilityRole="button" accessibilityLabel={option.label}
                 accessibilityState={{selected:current}}
-                style={{width:69,height:45,borderRadius:9,borderWidth:1,
+                style={{minWidth:44,flexGrow:1,height:45,borderRadius:9,borderWidth:1,
                   borderColor:current?PINK:theme.border,
                   alignItems:'center',justifyContent:'center',
                   backgroundColor:current?(theme.dark?'#452935':'#FAE9EF'):
@@ -1050,7 +1046,8 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
                   color={current?PINK:theme.foreground} size={30}/>
               </Pressable>;
             })}
-            {editor==='note'&&selected?<View style={{gap:8,alignItems:'center',
+            </View>
+             {editor==='note'&&selected?<View style={{gap:5,alignItems:'center',flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',
               width:'100%',paddingTop:6,
               borderTopWidth:1,borderColor:theme.border}}>
               <View style={{flexDirection:'row',justifyContent:'center',gap:7}}>
@@ -1102,8 +1099,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
                 </Pressable>
               </View>
             </View>:null}
-          </ScrollView>
-        </View>:null;
+         </View>:null;
   return <View style={{gap:compact?13:19}}>
     <View style={{gap:6}}>
       <MusicTitleInput compact={compact} value={title} onChangeText={setTitle}
@@ -1167,54 +1163,6 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
         }):null}
       </View>:null}
     </View>
-    <View style={{gap:9,padding:13,borderWidth:1,
-      borderColor:theme.border,
-      borderRadius:13,backgroundColor:theme.surface}}>
-      <Text style={{fontSize:13,color:theme.foreground,fontWeight:'700'}}>
-        Tempo et mesure
-      </Text>
-      <View style={{flexDirection:'row',gap:9,flexWrap:'wrap',alignItems:'center'}}>
-        <TextInput value={tempoDraft} editable={!recording}
-           onChangeText={setTempoDraft}
-           onEndEditing={event=>{
-             if(event.nativeEvent.text!==String(bpm)||tempoStatus==='unset')
-               applyTempoText(event.nativeEvent.text);
-           }}
-           placeholder="BPM" placeholderTextColor={theme.muted}
-          keyboardType="numeric" accessibilityLabel="Tempo en battements par minute"
-          style={{width:77,minHeight:40,borderWidth:1,borderColor:theme.border,
-            borderRadius:9,textAlign:'center',color:theme.foreground,
-            backgroundColor:theme.background}}/>
-        <Text style={{fontSize:11,color:theme.muted}}>BPM</Text>
-         {tempoStatus==='estimated'?control('≈ '+bpm+' · Confirmer',()=>applyTempoText(String(bpm)),recording):null}
-        <Text style={{fontSize:12,color:theme.muted}}>Temps</Text>
-        <TextInput value={meterNumerator?String(meterNumerator):''} editable={!recording}
-          onChangeText={value=>setMeterNumerator(/^\d{1,2}$/.test(value)?
-            Number(value):0)}
-          placeholder="—" placeholderTextColor={theme.muted}
-          keyboardType="number-pad" accessibilityLabel="Nombre de temps par mesure"
-          style={{width:48,minHeight:40,borderWidth:1,borderColor:theme.border,
-            borderRadius:9,textAlign:'center',color:theme.foreground}}/>
-        <Text style={{color:theme.foreground,fontSize:16}}>/</Text>
-        {([2,4,8,16] as const).map(denom=>
-          <Pressable key={denom} disabled={recording} onPress={()=>setMeterDenominator(denom)}
-            accessibilityRole="button" accessibilityLabel={'Dénominateur '+denom}
-            accessibilityState={{selected:meterDenominator===denom}}
-            style={{minWidth:37,minHeight:40,alignItems:'center',justifyContent:'center',
-              borderRadius:9,borderWidth:1,
-              backgroundColor:meterDenominator===denom?PINK:theme.background,
-              borderColor:meterDenominator===denom?PINK:theme.border}}>
-            <Text style={{color:meterDenominator===denom?'#FFFFFF':theme.foreground,
-              fontWeight:'700'}}>{denom}</Text>
-          </Pressable>)}
-      </View>
-    </View>
-    <View style={{padding:13,borderWidth:1,borderColor:theme.border,borderRadius:13,backgroundColor:theme.surface}}>
-      <MusicTonalityControl value={tonality} estimated={estimatedKey} disabled={recording}
-        onDeclare={key=>changeTonality(declareMusicKey(tonality,key))}
-        onTranspose={key=>{if(tonality)changeTonality(transposeMusicKey(tonality,key));}}
-        onRestore={()=>{if(tonality)changeTonality(restoreMusicKey(tonality));}}/>
-    </View>
     <View style={{flexDirection:'row',gap:8}}>
       {([{id:'piano',label:'Piano',icon:'musical-notes-outline'},
         {id:'drum',label:'Batterie',icon:'grid-outline'}] as const).map(item=>
@@ -1236,6 +1184,10 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
          setScoreInstrument(item.id);
          if(item.id!=='piano')setClef('treble');
        },recording,scoreInstrument===item.id)}</React.Fragment>)}
+       <MusicTonalityControl value={tonality} estimated={estimatedKey} disabled={recording}
+         onDeclare={key=>changeTonality(declareMusicKey(tonality,key))}
+         onTranspose={key=>{if(tonality)changeTonality(transposeMusicKey(tonality,key));}}
+         onRestore={()=>{if(tonality)changeTonality(restoreMusicKey(tonality));}}/>
      </View>:null}
      <MusicScoreView events={events} compact={compact} instrument={part} scoreInstrument={scoreInstrument} musicKey={effectiveKey}
       bpm={bpm} clef={clef} selectedId={selectedId}
@@ -1245,8 +1197,25 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
       playheadBeats={previewBeat}
       onSelectNote={recording?undefined:openNote}
       onTempoPress={recording?undefined:openTempo}
+       onMeterPress={recording?undefined:openMeter}
       onClefPress={recording?undefined:()=>setEditor('clef')}/>
-    {editor==='tempo'?<View style={{gap:10,padding:13,borderRadius:14,
+    {editor==='meter'?<View style={{gap:8,padding:10,borderRadius:12,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}>
+       <View style={{flexDirection:'row',alignItems:'center',gap:6,flexWrap:'wrap'}}>
+         <TextInput value={meterDraft.numerator} onChangeText={numerator=>setMeterDraft(old=>({...old,numerator}))}
+           keyboardType="number-pad" maxLength={2} accessibilityLabel="Nombre de temps par mesure"
+           style={{width:48,minHeight:40,borderWidth:1,borderColor:theme.border,borderRadius:9,textAlign:'center',color:theme.foreground}}/>
+         <Text style={{color:theme.foreground,fontSize:18}}>/</Text>
+         {([2,4,8,16] as const).map(denominator=><React.Fragment key={denominator}>
+           {control(String(denominator),()=>setMeterDraft(old=>({...old,denominator})),false,meterDraft.denominator===denominator)}
+         </React.Fragment>)}
+         {control('Appliquer',confirmMeter)}
+         <Pressable onPress={()=>setEditor(null)} accessibilityRole="button" accessibilityLabel="Fermer"
+           style={{width:40,height:40,alignItems:'center',justifyContent:'center'}}>
+           <Ionicons name="close" size={20} color={theme.muted}/>
+         </Pressable>
+       </View>
+     </View>:null}
+     {editor==='tempo'?<View style={{gap:10,padding:13,borderRadius:14,
       borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}>
       <View style={{flexDirection:'row',alignItems:'center',
         justifyContent:'space-between'}}>
