@@ -389,10 +389,11 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   const [events,setEvents]=useState<MusicNotationEvent[]>(initialFile?.musicEvents||[]);
   const [tonality,setTonality]=useState<MusicTonality|undefined>(initialFile?.scoreTonality);
   const estimatedKey=React.useMemo(()=>tonality?null:estimateMusicKey(events),[events,tonality]);
+  const effectiveKey=tonality?.key??estimatedKey??undefined;
   const [bpm,setBpm]=useState(initialFile?.tempoBpm||100);
   const [tempoStatus,setTempoStatus]=useState<MusicTempoStatus>(()=>compositionTempoStatus(initialFile));
   const tempoChosen=tempoStatus!=='unset';
-  const [meterNumerator,setMeterNumerator]=useState(initialFile?.timeSignatureNumerator||0);
+  const [meterNumerator,setMeterNumerator]=useState(initialFile?.timeSignatureNumerator||4);
   const [meterDenominator,setMeterDenominator]=useState(
     initialFile?.timeSignatureDenominator||4);
   const [sampleEndMode,setSampleEndMode]=useState<SampleEndMode>(
@@ -412,13 +413,14 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   const previewTick=useRef<ReturnType<typeof setInterval>|null>(null);
   const previewTimeout=useRef<ReturnType<typeof setTimeout>|null>(null);
   const previewSources=useRef<AudioScheduledSourceNode[]>([]);
-  const [duration,setDuration]=useState<number>(.5);
+  const [duration,setDuration]=useState<number>(1);
   const [cursor,setCursor]=useState(()=>(initialFile?.musicEvents||[])
     .reduce((v,e)=>Math.max(v,e.startBeats+e.lengthBeats),0));
   const [selectedId,setSelectedId]=useState('');
   const [recording,setRecording]=useState(false);
   const startRef=useRef(0),beatOriginRef=useRef(0);
   const recordedOnsets=useRef<number[]>([]);
+  const recordedIds=useRef<Set<string>>(new Set());
   const liveHeldRef=useRef<Map<string,{id:string;pressedAt:number;startBeats:number}>>(new Map());
   const liveSourcesRef=useRef<Map<string,AudioScheduledSourceNode>>(new Map());
   const releaseRef=useRef<(instrument:Instrument,midi:number)=>void>(()=>{});
@@ -461,7 +463,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
     scoreInstrument!==(initialFile?.scoreInstrument||'piano')||
     JSON.stringify(tonality)!==JSON.stringify(initialFile?.scoreTonality)||
     (tempoChosen?bpm:undefined)!==(compositionTempoStatus(initialFile)==='unset'?undefined:initialFile?.tempoBpm)||
-    (meterNumerator||undefined)!==initialFile?.timeSignatureNumerator||
+    meterNumerator!==(initialFile?.timeSignatureNumerator||4)||
     meterDenominator!==(initialFile?.timeSignatureDenominator||4)||
     sampleEndMode!==(initialFile?.instrumentSampleEndMode||'fade')||
     tone!==(initialFile?.instrumentTone||'Piano doux')||
@@ -556,8 +558,15 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   const drafts=events.filter(e=>e.draft);
   const confirmed=events.filter(e=>!e.draft);
   const nextBeat=()=>events.reduce((max,e)=>Math.max(max,e.startBeats+e.lengthBeats),cursor);
+  const scoreEnd=(notes:MusicNotationEvent[])=>notes.reduce((end,note)=>Math.max(end,note.startBeats+note.lengthBeats),0);
+  const replaceEvents=(next:MusicNotationEvent[])=>{
+    const previousEnd=scoreEnd(events),nextEnd=scoreEnd(next);
+    setEvents(next);
+    setCursor(old=>Math.max(0,nextEnd+Math.max(0,old-previousEnd)));
+    chordRef.current=null;
+  };
   const patchEvent=(id:string,changes:Partial<MusicNotationEvent>)=>
-    setEvents(old=>old.map(e=>e.id===id?{...e,...changes}:e));
+    replaceEvents(events.map(e=>e.id===id?{...e,...changes}:e));
   const drumBuffer=(midi:number)=>{
     const assigned=drumSamples[String(midi)];
     if(!assigned)return null;
@@ -606,23 +615,23 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
       }catch{setMessage('Sortie MIDI déconnectée.');}
     }
     const chord=!recording&&!!chordRef.current&&
-      playedAt-chordRef.current.at<130;
+      (instrument==='piano'?liveHeldRef.current.size>0:playedAt-chordRef.current.at<130);
     const beat=recording?
       liveNotePosition(startRef.current,playedAt,bpm,beatOriginRef.current):
       chord?chordRef.current!.beat:cursor;
-    const startBeats=recording?beat:Math.max(0,Math.round(beat*4)/4);
+    const startBeats=recording?beat:Math.max(0,beat);
     const event:MusicNotationEvent={id:newId(),instrument,midi,
-      startBeats,lengthBeats:instrument==='piano'?.125:
-        instrument==='drum'?.25:duration,velocity:95,
+      startBeats,lengthBeats:instrument==='piano'?(recording ? .125 : duration):.25,velocity:95,
       draft:!recording};
-    setEvents(old=>[...old,event]);setSelectedId(event.id);
+    if(recording)recordedIds.current.add(event.id);
+    setEvents(old=>[...old,event]);setSelectedId(event.id);setEditor(null);
     if(instrument==='piano'){
       liveHeldRef.current.set(instrument+':'+midi,
         {id:event.id,pressedAt:playedAt,startBeats});
     }
     if(!recording){
       chordRef.current={at:playedAt,beat:startBeats};
-      if(!chord)setCursor(startBeats+event.lengthBeats);
+      setCursor(old=>Math.max(old,startBeats+event.lengthBeats));
     }
   };
   const releaseNote=(instrument:Instrument,midi:number)=>{
@@ -630,10 +639,11 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
     const held=liveHeldRef.current.get(key);
     if(!held)return;
     liveHeldRef.current.delete(key);
-    const lengthBeats=liveNoteLength(held.pressedAt,clock(),bpm);
-    setEvents(old=>old.map(event=>event.id===held.id?
-      {...event,lengthBeats}:event));
-    setCursor(old=>Math.max(old,held.startBeats+lengthBeats));
+    if(recordedIds.current.has(held.id)){
+      const lengthBeats=liveNoteLength(held.pressedAt,clock(),bpm);
+      setEvents(old=>old.map(event=>event.id===held.id?{...event,lengthBeats}:event));
+      setCursor(old=>Math.max(old,held.startBeats+lengthBeats));
+    }
     const source=liveSourcesRef.current.get(key);
     if(source){releaseSound(source);liveSourcesRef.current.delete(key);}
     if(Platform.OS==='web'&&midiRef.current){
@@ -738,9 +748,11 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   };
   const applyTempo=(next:number,status:MusicTempoStatus)=>{
     if(previewPlaying)stopPreview();
-    if(tempoStatus!=='confirmed'&&next!==bpm){
-      setEvents(old=>rebaseCompositionTempo(old,bpm,next));
-      setCursor(old=>old*next/bpm);
+    if(status==='estimated'&&next!==bpm){
+      const origin=beatOriginRef.current,ids=new Set(recordedIds.current);
+      setEvents(old=>old.map(event=>ids.has(event.id)?
+        {...rebaseCompositionTempo([event],bpm,next)[0],startBeats:origin+(event.startBeats-origin)*next/bpm}:event));
+      setCursor(old=>origin+Math.max(0,old-origin)*next/bpm);
     }
     chordRef.current=null;
     setBpm(next);setTempoStatus(status);setTempoDraft(String(next));
@@ -778,7 +790,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
     if(previewPlaying)stopPreview();
     releaseHeldNotes();
     beatOriginRef.current=nextBeat();
-    recordedOnsets.current=[];
+    recordedOnsets.current=[];recordedIds.current.clear();
     startRef.current=clock();
     chordRef.current=null;
     setRecording(true);setMessage('');
@@ -787,7 +799,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
     if(!meterReady){setMessage('Configure le tempo et la mesure avant l’export MIDI.');return;}
     if(!events.length){setMessage('Ajoute des notes avant l’export MIDI.');return;}
     try{downloadMusicMidi(events.map(e=>({...e,draft:false})),
-      bpm,title||'idee-musicale',meterNumerator,meterDenominator,tonality?.key);
+      bpm,title||'idee-musicale',meterNumerator,meterDenominator,effectiveKey);
       setMessage('Fichier .mid exporté (piano canal 1, batterie canal 10).');}
     catch(e){setMessage(e instanceof Error?e.message:'Export MIDI impossible.');}
   };
@@ -925,7 +937,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
     try{
       if(!meterReady){setMessage('Configure la mesure et le tempo avant l’export PDF.');return;}
       downloadMusicScorePdf(writtenMusicEvents(events,scoreInstrument),bpm,title||'idee-musicale',clef,
-        meterNumerator,meterDenominator,shiftMusicKey(tonality?.key,writtenMusicPitch(60,scoreInstrument)-60));
+        meterNumerator,meterDenominator,shiftMusicKey(effectiveKey,writtenMusicPitch(60,scoreInstrument)-60));
       setMessage('Partition PDF exportée.');
     }catch(e){setMessage(e instanceof Error?e.message:'Export PDF impossible.');}
   };
@@ -1082,7 +1094,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
                   <Ionicons name="checkmark-outline" size={21} color={PINK}/>
                 </Pressable>:null}
                 <Pressable onPress={()=>{
-                  setEvents(old=>old.filter(event=>event.id!==selected.id));
+                  replaceEvents(events.filter(event=>event.id!==selected.id));
                   setSelectedId('');setEditor(null);
                 }} accessibilityRole="button" accessibilityLabel="Supprimer la note"
                   style={{width:39,height:42,alignItems:'center',justifyContent:'center'}}>
@@ -1225,7 +1237,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
          if(item.id!=='piano')setClef('treble');
        },recording,scoreInstrument===item.id)}</React.Fragment>)}
      </View>:null}
-     <MusicScoreView events={events} compact={compact} instrument={part} scoreInstrument={scoreInstrument} musicKey={tonality?.key}
+     <MusicScoreView events={events} compact={compact} instrument={part} scoreInstrument={scoreInstrument} musicKey={effectiveKey}
       bpm={bpm} clef={clef} selectedId={selectedId}
       meterBeats={meterBeats} meterLabel={meterLabel}
       bpmConfirmed={tempoChosen} bpmEstimated={tempoStatus==='estimated'}
@@ -1595,7 +1607,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
       {control('1 temps',()=>{setCursor(v=>v+1);chordRef.current=null;},
         recording)}
       <View style={{flex:1}}/>
-      {control('Annuler',()=>{setEvents(old=>old.slice(0,-1));setEditor(null);},
+      {control('Annuler',()=>{replaceEvents(events.slice(0,-1));setSelectedId('');setEditor(null);},
         !events.length||recording)}
     </View>
     {message?<Text style={{fontSize:11,color:theme.muted,lineHeight:18}}>
