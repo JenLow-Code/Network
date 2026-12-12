@@ -7,15 +7,16 @@ import type {MusicKey,MusicTonality} from '@/domain/musicTonality';
 
 const PINK='#CB245C';
 type Props={value?:MusicTonality;estimated?:MusicKey|null;disabled?:boolean;
-  canTranspose?:boolean;unavailableReason?:string;
+  canTranspose?:boolean;allowEstimatedTranspose?:boolean;unavailableReason?:string;
   onDeclare:(key:MusicKey)=>void;onTranspose:(key:MusicKey)=>void;onRestore:()=>void};
 
 export function MusicTonalityControl({value,estimated,disabled=false,canTranspose=true,
-  unavailableReason,onDeclare,onTranspose,onRestore}:Props){
+  allowEstimatedTranspose=false,unavailableReason,onDeclare,onTranspose,onRestore}:Props){
   const theme=useAppTheme();
   const [open,setOpen]=useState<'source'|'target'|null>(null);
   const [mode,setMode]=useState<MusicKey['mode']>('major');
   const current=value?.key;
+  const source=current??(allowEstimatedTranspose?estimated??undefined:undefined);
   const button=(label:string,action:()=>void,active=false,blocked=false)=>
     <Pressable key={label} accessibilityRole="button" disabled={disabled||blocked}
       accessibilityState={{selected:active,disabled:disabled||blocked}}
@@ -40,14 +41,14 @@ export function MusicTonalityControl({value,estimated,disabled=false,canTranspos
         <Ionicons name="chevron-down" size={14} color={theme.muted}/>
       </Pressable>
       {!current&&estimated?button('Confirmer',()=>onDeclare(estimated)):null}
-      {button('Transposer',()=>{setMode(current!.mode);setOpen(open==='target'?null:'target');},open==='target',!current||!canTranspose)}
+      {button('Transposer',()=>{if(!source)return;setMode(source.mode);setOpen(open==='target'?null:'target');},open==='target',!source||!canTranspose)}
       {value?.semitones?button('Tonalité originale',()=>{onRestore();setOpen(null);},false,!canTranspose):null}
     </View>
     {open==='source'&&!disabled?<View style={{flexDirection:'row',gap:6}}>
       {button('Majeur',()=>setMode('major'),mode==='major')}
       {button('Mineur',()=>setMode('minor'),mode==='minor')}
     </View>:null}
-    {open&&!disabled&&(open==='source'||canTranspose&&current)?<View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}>
+    {open&&!disabled&&(open==='source'||canTranspose&&source)?<View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}>
       {Array.from({length:12},(_,tonic)=>button(keyTonicLabel(tonic,mode),
         ()=>choose({tonic,mode}),current?.tonic===tonic&&current.mode===mode))}
     </View>:null}
