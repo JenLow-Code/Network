@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Platform,Pressable,ScrollView,Text,TextInput,View,useWindowDimensions} from 'react-native';
+import {PanResponder,Platform,Pressable,ScrollView,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import Svg,{Circle,Ellipse,Line,Path,Text as SvgText} from 'react-native-svg';
 import {Ionicons} from '@expo/vector-icons';
 import {useAppTheme} from '@/theme/AppTheme';
@@ -76,12 +76,13 @@ function NoteValueGlyph({beats,color,size=38}:{
 /** A score remains a preview, while the event editor owns timing and duration. */
 export function MusicScoreView({events,compact=false,instrument,
   bpm=100,clef='treble',meterBeats=0,meterLabel,bpmConfirmed=true,bpmEstimated=false,scoreInstrument='piano',musicKey,selectedId,onSelectNote,
-  onTempoPress,onClefPress,onMeterPress,playheadBeats=null,noteEditor}:{
+  onTempoPress,onClefPress,onMeterPress,onMoveNote,playheadBeats=null,noteEditor}:{
   events:MusicNotationEvent[];compact?:boolean;instrument?:Instrument;
   bpm?:number;clef?:'treble'|'bass';meterBeats?:number;meterLabel?:string;
   bpmConfirmed?:boolean;bpmEstimated?:boolean;scoreInstrument?:MusicScoreInstrument;musicKey?:MusicKey;
   noteEditor?:React.ReactNode;selectedId?:string;
   onSelectNote?:(id:string)=>void;onTempoPress?:()=>void;onClefPress?:()=>void;onMeterPress?:()=>void;
+  onMoveNote?:(id:string,changes:Partial<MusicNotationEvent>)=>void;
   playheadBeats?:number|null;
 }){
   const theme=useAppTheme();
@@ -237,14 +238,44 @@ export function MusicScoreView({events,compact=false,instrument,
       {visible.map(event=>{
         const x=noteOrigin+event.startBeats*unit;
         const y=event.instrument==='piano'?pitchY(event.midi):drumsY(event.midi);
-        return <Pressable key={'tap'+event.id}
-          onPress={()=>onSelectNote?.(event.id)}
-          disabled={!onSelectNote}
-          accessibilityRole="button"
-          accessibilityLabel={'Modifier '+musicNoteName(event.midi)+
-            ', temps '+beatLabel(event.startBeats)}
-          style={{position:'absolute',top:y-19,left:x-16,
-            width:34,height:39,borderRadius:18}}/>;
+        const select=()=>onSelectNote?.(event.id);
+        const drag=onMoveNote?PanResponder.create({
+          onStartShouldSetPanResponderCapture:()=>true,
+          onPanResponderTerminationRequest:()=>false,
+          onPanResponderRelease:(_,gesture)=>{
+            if(Math.abs(gesture.dx)<7&&Math.abs(gesture.dy)<7){select();return;}
+            const changes:Partial<MusicNotationEvent>={};
+            if(Math.abs(gesture.dx)>=unit/8)
+              changes.startBeats=Math.max(0,Math.round((event.startBeats+gesture.dx/unit)*4)/4);
+            if(event.instrument==='piano'&&Math.abs(gesture.dy)>=3){
+              const offset=writtenMusicPitch(60,scoreInstrument)-60;
+              const step=keyStaffSteps(event.midi,clef,writtenKey);
+              const target=step-Math.round(gesture.dy/6);
+              if(target!==step){
+                let best=event.midi-offset,bestCost=Infinity;
+                for(let midi=0;midi<=127;midi++){
+                  const written=midi+offset;
+                  const distance=Math.abs(keyStaffSteps(written,clef,writtenKey)-target);
+                  const accidental=scoreAccidentals([{...event,midi:written}],writtenKey).has(event.id);
+                  const cost=distance*1000+(accidental?100:0)+Math.abs(written-event.midi);
+                  if(cost<bestCost){best=midi;bestCost=cost;}
+                }
+                changes.midi=best;
+              }
+            }
+            if(Object.keys(changes).length)onMoveNote(event.id,changes);
+            select();
+          },
+        }):null;
+        return <View key={'tap'+event.id} {...drag?.panHandlers}
+          style={{position:'absolute',top:y-16,left:x-15,width:30,height:32,
+            ...(Platform.OS==='web'&&drag?{touchAction:'none' as const}:{})}}>
+          <Pressable onPress={select} disabled={!onSelectNote}
+            accessibilityRole="button"
+            accessibilityLabel={'Modifier '+musicNoteName(event.midi)+
+              ', temps '+beatLabel(event.startBeats)}
+            style={{flex:1,borderRadius:16}}/>
+        </View>;
       })}
       </View>
     </ScrollView>
@@ -985,10 +1016,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
   const applyDuration=(length:number)=>{
     setDuration(length);
     if(selected){
-      const previousEnd=selected.startBeats+selected.lengthBeats;
-      setEvents(old=>resizeMusicNote(old,selected.id,length));
-      setCursor(old=>old>=previousEnd-.00001?
-        Math.max(0,Math.round((old+length-selected.lengthBeats)*1000)/1000):old);
+      replaceEvents(resizeMusicNote(events,selected.id,length));
     }
   };
   const blackOffsets=Array.from({length:octaves},(_,i)=>i)
@@ -1198,6 +1226,7 @@ export function MusicSketchStudio({projectId,initialFile,onSave,onAutoSave,onDir
       onSelectNote={recording?undefined:openNote}
       onTempoPress={recording?undefined:openTempo}
        onMeterPress={recording?undefined:openMeter}
+       onMoveNote={recording?undefined:patchEvent}
       onClefPress={recording?undefined:()=>setEditor('clef')}/>
     {editor==='meter'?<View style={{gap:8,padding:10,borderRadius:12,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}>
        <View style={{flexDirection:'row',alignItems:'center',gap:6,flexWrap:'wrap'}}>
