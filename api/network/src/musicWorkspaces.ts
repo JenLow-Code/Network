@@ -1,3 +1,4 @@
+import {handleMusicScoreScan,type MusicScanEngine} from './musicScoreScan';
 import {handleMusicWorkspaceMessages} from './musicWorkspaceMessages';
 import {albumTitleForWorkspace,handleMusicAlbums} from './musicAlbums';
 import {authenticate,readJson,InputError,findPublication,type ProfileDatabase} from './profile';
@@ -117,7 +118,7 @@ const accessSql="SELECT w.id,w.document,w.revision,w.owner_profile_id,CASE WHEN 
 const editCondition="(owner_profile_id=? OR EXISTS (SELECT 1 FROM net_music_memberships m WHERE m.workspace_id=net_music_workspaces.id AND m.profile_id=? AND m.status='accepted' AND m.role IN ('co-owner','active')))";
 type Membership={id:string;profile_id:string;invited_by:string;role:Exclude<Role,'owner'>;status:string};
 
-export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,security:Security,requestId:string,bucket?:MusicBucket):Promise<Response>{
+export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,security:Security,requestId:string,bucket?:MusicBucket,scanEngine:MusicScanEngine={}):Promise<Response>{
  try{
   const identity=await authenticate(request,security);
   const owner=await db.prepare("SELECT n.display_name,n.handle FROM net_identity_profiles n JOIN product_profiles p ON p.id=n.id AND p.user_id=n.user_id JOIN users u ON u.id=p.user_id WHERE n.id=? AND n.user_id=? AND p.product='network' AND p.status='active' AND u.account_status='active'").bind(identity.profile_id,identity.id).first<{display_name:string;handle:string}>();
@@ -178,6 +179,16 @@ export async function handleMusicWorkspaces(request:Request,db:ProfileDatabase,s
   if(collection)return fail(405,'method_not_allowed');
   const row=await db.prepare(accessSql+' AND w.id=?').bind(viewer,viewer,viewer,id).first<Row>();
   if(!row)return fail(404,'music_workspace_not_found');
+  if(segments[4]==='scan'&&segments.length===5){
+    if(!canEdit(row.role))return fail(403,'music_edit_forbidden');
+    const result=await handleMusicScoreScan(request,scanEngine);
+    // Do not return private recognition results to a member revoked during recognition.
+    if(request.method==='POST'){
+      const current=await db.prepare(accessSql+' AND w.id=?').bind(viewer,viewer,viewer,id).first<Row>();
+      if(!current||!canEdit(current.role))return fail(403,'music_edit_forbidden');
+    }
+    return result;
+  }
   if(segments[4]==='assets'){
     if(!bucket)return fail(503,'music_storage_unavailable');
 
