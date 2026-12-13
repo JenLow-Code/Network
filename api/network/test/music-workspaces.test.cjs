@@ -38,6 +38,36 @@ test('private scores: authenticated creation, real persistence, ownership, revis
  assert.equal(created.project.originalLanguage,'japonais');
  assert.equal(created.revision,1);assert.equal(created.project.ownerName,'Alice');
  assert.deepEqual((await ok('GET',base,'b')).items,[]);
+ const scan=item+'/scan';
+ assert.equal((await call('GET',scan,null)).status,401);
+ assert.equal((await call('GET',scan,'b')).status,404);
+ assert.equal((await call('GET',scan,'tools')).status,403);
+ assert.deepEqual(await ok('GET',scan,'a'),{available:false});
+ assert.equal((await call('POST',scan,'a',{consent:true,image:'data:image/png;base64,AAAA'})).status,503);
+ // Transport contract fixture only; genuine Audiveris recognition is tested in Core.
+ let engineCalls=0;
+ const engineFixture={engine:'audiveris',status:'needs_review',title:'Fixture',
+   musicXml:'<score-partwise/>',parts:[{id:'P1:staff-1:voice-1'}],notes:[{id:'n1',midi:60}]};
+ const token='s'.repeat(40);
+ env.MUSIC_OMR_TOKEN=token;
+ env.MUSIC_OMR={fetch:async request=>{
+   if(new URL(request.url).pathname==='/health')return Response.json({engine:'audiveris',available:true});
+   engineCalls++;
+   assert.equal(request.headers.get('authorization'),'Bearer '+token);
+   const payload=await request.json();
+   assert.deepEqual(Object.keys(payload).sort(),['image','rotation']);
+   assert.equal(new URL(request.url).hostname,'music-omr.internal');
+   return Response.json(engineFixture);
+ }};
+ assert.deepEqual(await ok('GET',scan,'a'),{available:true});
+ const scanInput={consent:true,image:'data:image/png;base64,AAAA'};
+ assert.equal((await call('POST',scan,'a',{...scanInput,consent:false})).status,400);
+ assert.equal((await call('POST',scan,'b',scanInput)).status,404);
+ assert.equal((await call('POST',scan,'a',{...scanInput,image:'data:text/html;base64,AAAA'})).status,415);
+ assert.equal(engineCalls,0);
+ assert.deepEqual(await ok('POST',scan,'a',scanInput),engineFixture);
+ assert.equal(engineCalls,1);
+ assert.equal((await ok('GET',base,'a')).items[0].revision,1);
  const media=item+'/assets',data=new Uint8Array([82,73,70,70,0,0,0,0,87,65,86,69]);
  const upload=(token,contentType='audio/wav',body=data)=>handle(new Request('https://api-network.jenlow.net'+media,{method:'POST',headers:{...(token?{authorization:'Bearer '+token}:{}),'content-type':contentType},body}),env);
  assert.equal((await upload(null)).status,401);
