@@ -106,3 +106,41 @@ for(const viewport of [320,390,880]){
 }
 assert.equal(musicScoreFollowOffset(100,20,400,400),0,'No scrolling when the score fits');
 console.log('PASS score barline clearance, note/drag geometry and desktop/mobile viewport following');
+
+function loadWithDependencies(name,dependencies){
+  const source=read('src/domain/'+name+'.ts');
+  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+  const module={exports:{}};
+  new Function('module','exports','require',js)(module,module.exports,key=>{
+    if(Object.hasOwn(dependencies,key))return dependencies[key];
+    throw Error('Unexpected dependency '+key);
+  });
+  return module.exports;
+}
+const {recognizedScore}=loadWithDependencies('musicScoreRecognition',{'@/lib/api/client':{}});
+const scoreParts=[
+  {id:'upper',name:'Right',originalPart:'Piano',staff:1,voice:'1',clef:'treble',noteCount:2},
+  {id:'lower',name:'Left',originalPart:'Piano',staff:2,voice:'2',clef:'bass',noteCount:2},
+];
+const scoreNote=(id,midi,start,part)=>({id,instrument:'piano',midi,startBeats:start,lengthBeats:1,velocity:90,
+  scorePartId:part.id,scoreStaff:part.staff,scoreVoice:part.voice,scoreClef:part.clef,scoreMeasure:1});
+const coreResult={engine:'audiveris',status:'needs_review',title:'Contract fixture',musicXml:'<score-partwise/>',
+  parts:scoreParts,notes:[scoreNote('a',67,0,scoreParts[0]),scoreNote('b',69,1,scoreParts[0]),
+    scoreNote('c',43,0,scoreParts[1]),scoreNote('d',50,1,scoreParts[1])],
+  bpm:null,numerator:3,denominator:4,measureCount:1,warnings:['Verify the score']};
+const scan=recognizedScore(coreResult);
+assert.equal(scan.kind,'score');
+assert.equal(scan.scoreTempoStatus,'unset');
+assert.equal(scan.tempoBpm,100);
+assert.equal(scan.musicXml,coreResult.musicXml);
+assert.deepEqual(scan.scoreParts,scoreParts);
+assert.deepEqual(scan.musicEvents.map(n=>[n.midi,n.startBeats,n.scorePartId]),[[67,0,'upper'],[69,1,'upper'],[43,0,'lower'],[50,1,'lower']]);
+assert.equal(scan.id,undefined,'Conversion must not replace the original resource identity');
+assert.equal(scan.localFileId,undefined,'Conversion must not overwrite original R2 bytes');
+assert.throws(()=>recognizedScore({...coreResult,notes:coreResult.notes.slice(0,3)}));
+assert.throws(()=>recognizedScore({...coreResult,notes:[{...coreResult.notes[0],midi:999},...coreResult.notes.slice(1)]}));
+const notation=loadWithDependencies('musicNotation',{'./musicTonality':load('musicTonality')});
+const resized=notation.resizeMusicNote(scan.musicEvents,'a',2);
+assert.equal(resized.find(n=>n.id==='b').startBeats,2);
+assert.deepEqual(resized.filter(n=>n.scorePartId==='lower'),scan.musicEvents.filter(n=>n.scorePartId==='lower'));
+console.log('PASS private Core score mapping, original identity and independent voice editing');
