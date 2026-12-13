@@ -21,6 +21,7 @@ const palette={
 } as const;
 const types:MusicProjectFile['kind'][]=['lyrics','audio','track','score','note','idea','document'];
 const isArtwork=(file:MusicProjectFile)=>/\.(png|jpg|jpeg|webp)$/i.test(file.originalFilename||'');
+const isScannable=(file:MusicProjectFile)=>file.kind==='document'&&/\.(png|jpg|jpeg|webp|pdf)$/i.test(file.originalFilename||'');
 const isAudio=(file:MusicProjectFile)=>/\.(mp3|wav|m4a|webm|ogg|aac)$/i.test(file.originalFilename||'')||
   !!file.mimeType?.startsWith('audio/');
 const formats=(s:string)=>s.replace(/\r\n?/g,'\n').trim();
@@ -194,7 +195,7 @@ export function MusicMaterialViewer({visible,file,project,onClose,onUpdate,onCha
                 if(onEdit){onClose();onEdit(file);}
                 else{setDraft(textOf(file));setEditing(true);setMenu('none');}
               }):null}
-              {onScan&&isArtwork(file)?row('scan-outline',
+              {onScan&&isScannable(file)?row('scan-outline',
                 'Reconnaître le texte ou les notes',()=>{
                   onClose();onScan(file);
                 }):null}
@@ -385,7 +386,7 @@ export function MusicMaterialViewer({visible,file,project,onClose,onUpdate,onCha
                 <Ionicons name="language-outline" size={16} color={pink}/>
                 <Text style={{color:pink,fontSize:12,fontWeight:'600'}}>Traduire</Text>
               </Pressable>:null}
-            {onScan&&isArtwork(file)?<Pressable
+            {onScan&&isScannable(file)?<Pressable
     onPress={()=>{onClose();onScan(file);}}
     accessibilityRole="button"
     style={{flexDirection:'row',alignItems:'center',gap:7,paddingVertical:9}}>
