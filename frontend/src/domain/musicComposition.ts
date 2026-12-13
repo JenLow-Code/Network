@@ -1,4 +1,5 @@
 import type {MusicNotationEvent} from './musicNotation';
+import type {MusicProjectFile} from './musicWorkspace';
 import type {MusicTonality} from './musicTonality';
 import {keyStaffSteps} from './musicTonality';
 
@@ -14,6 +15,7 @@ export type MusicCompositionDraft={
   sampleRootMidi?:number;sampleRootHz?:number;clef?:'treble'|'bass';
   drumSamples?:MusicDrumSamples;meterNumerator?:number;meterDenominator?:number;
   sampleEndMode?:'fade'|'repeat'|'slow';
+  scoreParts?:MusicProjectFile['scoreParts'];
 };
 
 export const SCORE_INSTRUMENTS=[
