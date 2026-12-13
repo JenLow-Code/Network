@@ -11,7 +11,7 @@ import {musicProposalRoute,handleMusicProposals} from './musicProposals';
 import {musicTransferRoute,handleMusicTransfers} from './musicTransfers';
 import {deliverPushJobs,handlePushDevice} from './pushDelivery';
 type Fetcher={fetch(request:Request):Promise<Response>};
-type Env={SECURITY?:Fetcher;ALLOWED_ORIGIN?:string;PROFILE_DB?:ProfileDatabase;MUSIC_MEDIA?:MusicBucket;EXPO_PUSH_ENABLED?:string;EXPO_PUSH_ACCESS_TOKEN?:string};
+type Env={SECURITY?:Fetcher;ALLOWED_ORIGIN?:string;PROFILE_DB?:ProfileDatabase;MUSIC_MEDIA?:MusicBucket;MUSIC_OMR?:Fetcher;MUSIC_OMR_TOKEN?:string;EXPO_PUSH_ENABLED?:string;EXPO_PUSH_ACCESS_TOKEN?:string};
 const routes=new Map<string,{method:string;path:string}>([
   ['/core/identity',{method:'GET',path:'/v1/auth/me'}],
   ['/core/auth/supabase/exchange',{method:'POST',path:'/v1/auth/supabase/exchange'}],
@@ -57,7 +57,7 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   const collaborationMethods=/^\/api\/publications\/talent-[a-f0-9-]{36}\/collaboration$/i.test(url.pathname)?['GET','POST']:/^\/api\/talent-collaborations\/[a-f0-9-]{36}$/i.test(url.pathname)?['PATCH']:null;
   const discoveryRoute=!!env.PROFILE_DB&&(url.pathname==='/api/discovery'||/^\/api\/publications\/talent-[a-f0-9-]{36}$/i.test(url.pathname));
   const publicationRoute=mediaRoute.test(url.pathname)||/^\/api\/(?:bible\/(?:books|posts)|music\/(?:posts|reposts)|me\/(?:publications(?:\/[^/]+)?|featured-post|semence-shares|bible-bookmarks|bible-prayer-verses|bible-fire-verses)|users\/[^/]+\/(?:publications|semence-shares)|semence-shares(?:\/[^/]+)?|aspirations(?:\/[^/]+)?|publications\/(?:bible|music|dream)-[a-f0-9-]{36}(?:\/audio)?)$/.test(url.pathname);
-  const workspaceRoute=/^\/api\/music-workspaces(?:\/music-[a-z0-9-]{1,80}(?:\/(?:members|assets|messages)(?:\/[a-f0-9-]{36})?)?|\/(?:invitations|albums)(?:\/[a-f0-9-]{36})?)?$/.test(url.pathname);
+  const workspaceRoute=/^\/api\/music-workspaces(?:\/music-[a-z0-9-]{1,80}(?:\/(?:(?:members|assets|messages)(?:\/[a-f0-9-]{36})?|scan))?|\/(?:invitations|albums)(?:\/[a-f0-9-]{36})?)?$/.test(url.pathname);
   const proposalRoute=musicProposalRoute.test(url.pathname);
   const transferRoute=musicTransferRoute.test(url.pathname);
   const route=routes.get(url.pathname);
@@ -81,7 +81,7 @@ export async function handle(request:Request,env:Env):Promise<Response>{
   }
   if(workspaceRoute){
     if(!env.SECURITY||!env.PROFILE_DB)return error('music_workspace_unavailable',503);
-    return finish(await handleMusicWorkspaces(request,env.PROFILE_DB,env.SECURITY,requestId,env.MUSIC_MEDIA));
+    return finish(await handleMusicWorkspaces(request,env.PROFILE_DB,env.SECURITY,requestId,env.MUSIC_MEDIA,{service:env.MUSIC_OMR,token:env.MUSIC_OMR_TOKEN}));
   }
   if(collaborationMethods){
     if(!collaborationMethods.includes(request.method))return error('method_not_allowed',405);
