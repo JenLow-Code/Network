@@ -42,7 +42,7 @@ export function resizeMusicNote(
   const delta=nextLength-selected.lengthBeats;
   return events.map(event=>{
     if(event.id===id)return {...event,lengthBeats:nextLength};
-    if(event.instrument===selected.instrument&&
+    if(event.instrument===selected.instrument&&event.scorePartId===selected.scorePartId&&
       event.startBeats>=oldEnd-0.00001&&Math.abs(delta)>0.00001)
       return {...event,startBeats:Math.max(0,
         Math.round((event.startBeats+delta)*1000)/1000)};
